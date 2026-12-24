@@ -9,6 +9,10 @@
 3. 設定 → Builds → Build watch paths：Include 只填 `landing/*`（改 app 時不重建）。
 4. Custom domains → 加 `thinkspace.page`（Cloudflare 自動加根網域的 DNS 紀錄；`*.thinkspace.page` 的萬用字元紀錄不受影響）。
 
+## GitHub 與自架
+
+頁首、頁尾與「自己架一份」區塊（`#self-host`）連到公開的 repo。區塊裡的指令和 [README 的「自架」](../README.md#自架)一樣，README 改了指令或標題，這裡要一起改（「自架說明」連到 README 的 `#自架`）。
+
 ## 聯絡的信箱
 
 `invite@thinkspace.page`：Cloudflare Email Routing 轉寄到 Paul 的 Gmail（thinkspace.page 的 Email → Routing rules）。
