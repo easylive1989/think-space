@@ -1096,7 +1096,13 @@ async function books(h: Harness) {
   if (SHOTS) await owner.screenshot({ path: `${SHOTS}/connector-books-proposal.png` });
   await owner.getByRole("region", { name: "AI 的提議" }).getByRole("button", { name: "全部套用" }).click();
   await eventually(async () => (await getElements(h, boardId)).filter((e) => e.kind === "quote").map((e) => e.cardId), [made[0].id], "applied: the highlight's card");
+  // on the board itself, once the preview is gone: still the highlight's card (not taken for a copy of one, which
+  // becomes a sticky), and nothing written over it
+  await preview.waitFor({ state: "detached" });
   await visible(owner.locator(".card.quote", { hasText: "標記4" }));
+  await owner.waitForTimeout(1500);
+  equal(await owner.locator(".card.quote", { hasText: "標記4" }).count(), 1, "it stays the highlight's card");
+  equal(await owner.getByText("這個白板有新的變更").count(), 0, "no notice of someone else's change");
   const placed = await highlightsOf(h, pdf.id);
   equal(placed.find((x) => x.highlight.id === made[0].id)?.placements.map((p) => p.spaceId), [boardId], "the highlight lists the board");
   refusedWith(await call(writes, "add_to_space", { space: boardId, items: [{ type: "highlight", highlight: made[0].id, x: 400, y: 0 }] }), "只放一張", "the same highlight again");
