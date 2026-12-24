@@ -78,12 +78,12 @@ jobs:
           audience: ${{ vars.TS_AUDIENCE }}
           tags: tag:ci
           # wait until the VPS is reachable before going on
-          ping: ${{ vars.VPS_TAILNET_HOST }}
+          ping: ${{ secrets.VPS_TAILNET_HOST }}
       - name: ssh access to the VPS
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-          VPS_TAILNET_HOST: ${{ vars.VPS_TAILNET_HOST }}
+          VPS_TAILNET_HOST: ${{ secrets.VPS_TAILNET_HOST }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/think_deploy && chmod 600 ~/.ssh/think_deploy

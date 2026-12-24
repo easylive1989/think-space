@@ -57,14 +57,15 @@
 - 手動部署：GitHub 的 Actions 頁面 →「test and deploy」→「Run workflow」，分支選 `main`。手動的一定部署（就算網站已經是這個 commit，可以用來重新部署）；選別的分支只跑測試（Tailscale 只認 `main`）。
 - 同一時間只會有一個部署在跑；新的會排隊等前一個做完；排隊的只留最新的一個。
 
-只有設了變數 `DEPLOY_ENABLED=true` 的 repo 會部署，fork 與複製出去的 repo 只跑測試。需要的 repo variables：`DEPLOY_ENABLED`、`TS_OAUTH_CLIENT_ID`、`TS_AUDIENCE`（Tailscale 的 trust credential）、`VPS_TAILNET_HOST`（VPS 的 tailnet 位址）。Actions 的 log 可能是公開的，所以在那裡部署失敗時不印容器的 log，只說到主機上看。
+只有設了變數 `DEPLOY_ENABLED=true` 的 repo 會部署，fork 與複製出去的 repo 只跑測試。需要的 repo variables：`DEPLOY_ENABLED`、`TS_OAUTH_CLIENT_ID`、`TS_AUDIENCE`（Tailscale 的 trust credential）。Actions 的 log 可能是公開的，所以在那裡部署失敗時不印容器的 log，只說到主機上看。
 
 需要的 repo secrets（Settings → Secrets and variables → Actions）：
 
-- `DEPLOY_SSH_KEY`：部署專用的 SSH 私鑰。對應的公鑰在 VPS `~/.ssh/authorized_keys`，註解是 `github-actions easylive1989/think-space deploy`。要撤銷權限，就從 authorized_keys 刪掉那一行。
+- `VPS_TAILNET_HOST`：VPS 的 tailnet 位址。不是秘密，放在 secret 是因為公開 repo 的 log 誰都看得到，secret 會被遮住。
+- `DEPLOY_SSH_KEY`：部署專用的 SSH 私鑰。對應的公鑰在 VPS `~/.ssh/authorized_keys`，註解是 `github-actions think-space public deploy`。要撤銷權限，就從 authorized_keys 刪掉那一行。
 - `VPS_KNOWN_HOSTS`：VPS 的 host key，防止連到假冒的主機。照 `ssh-keyscan <VPS 的公網 IP>` 的輸出存（這個 repo 是公開的，IP 不寫在這裡）；workflow 把每一筆改記在 `think-vps` 這個名字底下，連的是 tailnet 位址，靠 ssh 設定的 `HostKeyAlias think-vps` 對到它。
 
-部署經 Tailscale 連 VPS，不走公網的 SSH port：deploy job 先用 `tailscale/github-action` 加入 tailnet（臨時的 `tag:ci` 節點，job 結束就移除），再連 VPS 的 tailnet 位址（變數 `VPS_TAILNET_HOST`；tailnet 以外連不到）。認證是 GitHub OIDC（workload identity federation），不需要 secret；Tailscale 那邊的 trust credential 只認這個 repo 的 `main` 分支，所以其他分支跑不了部署。tailnet 的設定與 policy 記在 vm-ops 的 `hosts/free-arm-vm/`。
+部署經 Tailscale 連 VPS，不走公網的 SSH port：deploy job 先用 `tailscale/github-action` 加入 tailnet（臨時的 `tag:ci` 節點，job 結束就移除），再連 VPS 的 tailnet 位址（secret `VPS_TAILNET_HOST`；tailnet 以外連不到）。認證是 GitHub OIDC（workload identity federation），不需要 secret；Tailscale 那邊的 trust credential 只認這個 repo 的 `main` 分支，所以其他分支跑不了部署。tailnet 的設定與 policy 記在 vm-ops 的 `hosts/free-arm-vm/`。
 
 e2e 測試要用到 Chrome 和效能量測，所以沒有放進 GitHub Actions，仍在本機跑（`npm run e2e -w web`）。
 
