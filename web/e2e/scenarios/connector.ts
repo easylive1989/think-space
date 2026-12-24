@@ -127,6 +127,7 @@ export async function run(h: Harness) {
   await page.getByRole("button", { name: "登入", exact: true }).click();
   await visible(page.getByRole("heading", { name: "允許 Claude 使用你的 Think Space？" }));
   equal(new URL(page.url()).pathname, "/oauth/authorize", "back on the authorization page after logging in");
+  await visible(page.getByText(/只有你自己剛才從 Claude 發起的連線，才按「允許」。.*請按「拒絕」，不然對方的 Claude 會讀得到你的內容。/));
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/授權頁.png` });
@@ -269,6 +270,7 @@ async function chatgpt(h: Harness, stickyId: string) {
   await page.goto(`${h.baseUrl}/oauth/authorize?${authorizeQuery(h, stable.body.client_id, "gpt-1", CHATGPT_CALLBACK)}`);
   await visible(page.getByRole("heading", { name: "允許 ChatGPT 使用你的 Think Space？" }));
   await visible(page.getByText(/授權會送回 chatgpt\.com/));
+  await visible(page.getByText(/只有你自己剛才從 ChatGPT 發起的連線，才按「允許」。.*請按「拒絕」，不然對方的 ChatGPT 會讀得到你的內容。/));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/授權頁-ChatGPT.png` });
   await page.getByRole("button", { name: "允許" }).click();
   const callback = await back;
@@ -1096,7 +1098,13 @@ async function books(h: Harness) {
   if (SHOTS) await owner.screenshot({ path: `${SHOTS}/connector-books-proposal.png` });
   await owner.getByRole("region", { name: "AI 的提議" }).getByRole("button", { name: "全部套用" }).click();
   await eventually(async () => (await getElements(h, boardId)).filter((e) => e.kind === "quote").map((e) => e.cardId), [made[0].id], "applied: the highlight's card");
+  // on the board itself, once the preview is gone: still the highlight's card (not taken for a copy of one, which
+  // becomes a sticky), and nothing written over it
+  await preview.waitFor({ state: "detached" });
   await visible(owner.locator(".card.quote", { hasText: "標記4" }));
+  await owner.waitForTimeout(1500);
+  equal(await owner.locator(".card.quote", { hasText: "標記4" }).count(), 1, "it stays the highlight's card");
+  equal(await owner.getByText("這個白板有新的變更").count(), 0, "no notice of someone else's change");
   const placed = await highlightsOf(h, pdf.id);
   equal(placed.find((x) => x.highlight.id === made[0].id)?.placements.map((p) => p.spaceId), [boardId], "the highlight lists the board");
   refusedWith(await call(writes, "add_to_space", { space: boardId, items: [{ type: "highlight", highlight: made[0].id, x: 400, y: 0 }] }), "只放一張", "the same highlight again");

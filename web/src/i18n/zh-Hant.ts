@@ -1377,6 +1377,7 @@ export const zhHant = {
   "pages.cantConnect": "無法連接",
   "pages.returning": "正在回到 {app}…",
   "pages.allow": "允許 {who} 使用你的 Think Space？",
+  "pages.allowOnlyYours": "只有你自己剛才從 {who} 發起的連線，才按「允許」。如果這個連結是別人傳給你的，請按「拒絕」，不然對方的 {who} 會讀得到你的內容。",
   "pages.allowRead": "允許後，{who} 可以讀取你看得到的所有內容：白板、文件裡的文章與筆記、收件匣、書庫與畫線，包括隱藏的。",
   "pages.allowWrite": "也允許修改：新增筆記與資料夾、改文章、存網址、處理收件匣、建白板、在白板上加卡片與箭頭、改便利貼",
   "pages.canWrite": "{who} 可以新增與修改，但不能刪除任何東西。",

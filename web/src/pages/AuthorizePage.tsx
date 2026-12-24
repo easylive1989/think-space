@@ -85,6 +85,8 @@ export function AuthorizePage() {
           return (
           <>
             <h1>{t("pages.allow", { who })}</h1>
+            {/* anyone can start connecting their own AI and send the owner this link: allowed, that AI reads all of it */}
+            <p className="notice warn">{t("pages.allowOnlyYours", { who })}</p>
             <p>{t("pages.allowRead", { who })}</p>
             <label className="authorize-write">
               <input type="checkbox" checked={allowWrite} onChange={(e) => setAllowWrite(e.target.checked)} />

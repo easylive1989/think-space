@@ -752,6 +752,8 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
       knownVersion: (id) => queue?.knownVersion(id),
     });
     queue?.adopt(adopt);
+    // before they are shown: a highlight's card not known here is taken for a copy of one, and made a sticky
+    for (const rec of fresh.elements) if (rec.kind === "quote" && rec.cardId) quotes.add(rec.id, rec.cardId);
     if (touched.length > 0) {
       const files = filesForScene(touched.filter((el) => !el.isDeleted));
       if (files.length) excalidraw.addFiles(files);
