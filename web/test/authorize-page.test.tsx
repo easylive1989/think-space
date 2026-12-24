@@ -48,6 +48,8 @@ describe("AuthorizePage", () => {
     render(<AuthorizePage />);
     expect(await screen.findByRole("heading", { name: "允許 ChatGPT 使用你的 Think Space？" })).toBeTruthy();
     expect(screen.getByText(/chatgpt\.com/)).toBeTruthy();
+    // the link may be someone else's, for their own ChatGPT
+    expect(screen.getByText(/只有你自己剛才從 ChatGPT 發起的連線，才按「允許」/)).toBeTruthy();
   });
 
   it("names Muse by where the code goes back to (2026-12-10)", async () => {

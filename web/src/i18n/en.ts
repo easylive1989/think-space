@@ -1364,6 +1364,7 @@ export const en: Messages = {
   "pages.cantConnect": "Can't connect",
   "pages.returning": "Returning to {app}…",
   "pages.allow": "Allow {who} to use your Think Space?",
+  "pages.allowOnlyYours": "Only choose “Allow” if you just started this connection from {who} yourself. If someone sent you this link, choose “Deny”, or their {who} will be able to read your content.",
   "pages.allowRead": "Once allowed, {who} can read everything you can see: boards, articles and notes in Documents, the inbox, the library and highlights, hidden ones included.",
   "pages.allowWrite": "Also allow changes: add notes and folders, edit articles, save URLs, handle the inbox, create boards, add cards and arrows to boards, edit sticky notes",
   "pages.canWrite": "{who} can add and change things, but can't delete anything.",

@@ -127,6 +127,7 @@ export async function run(h: Harness) {
   await page.getByRole("button", { name: "登入", exact: true }).click();
   await visible(page.getByRole("heading", { name: "允許 Claude 使用你的 Think Space？" }));
   equal(new URL(page.url()).pathname, "/oauth/authorize", "back on the authorization page after logging in");
+  await visible(page.getByText(/只有你自己剛才從 Claude 發起的連線，才按「允許」。.*請按「拒絕」，不然對方的 Claude 會讀得到你的內容。/));
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/授權頁.png` });
@@ -269,6 +270,7 @@ async function chatgpt(h: Harness, stickyId: string) {
   await page.goto(`${h.baseUrl}/oauth/authorize?${authorizeQuery(h, stable.body.client_id, "gpt-1", CHATGPT_CALLBACK)}`);
   await visible(page.getByRole("heading", { name: "允許 ChatGPT 使用你的 Think Space？" }));
   await visible(page.getByText(/授權會送回 chatgpt\.com/));
+  await visible(page.getByText(/只有你自己剛才從 ChatGPT 發起的連線，才按「允許」。.*請按「拒絕」，不然對方的 ChatGPT 會讀得到你的內容。/));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/授權頁-ChatGPT.png` });
   await page.getByRole("button", { name: "允許" }).click();
   const callback = await back;
