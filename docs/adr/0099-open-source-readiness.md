@@ -10,7 +10,7 @@
 
 ## 決定與做法
 
-- **部署要打開才有**：`deploy.yml` 只在 repo 變數 `DEPLOY_ENABLED=true` 時部署。Tailscale 的識別碼與 VPS 的 tailnet 位址改放 repo variables。
+- **部署要打開才有**：`deploy.yml` 只在 repo 變數 `DEPLOY_ENABLED=true` 時部署。Tailscale 的識別碼改放 repo variables；VPS 的 tailnet 位址放 secret，公開的 log 才會遮住它。
 - **在 GitHub Actions 部署失敗時不印容器的 log**（`deploy.sh` 的 `show_logs`），只說到主機上看；從本機部署照舊印最後 80 行。
 - **connector 註冊的上限**（`domain/oauth.ts`）：一個 redirect URI 最多 512 個字元；沒連上過的 client 最多留 1000 個，超過時忘掉最舊的。不用「滿了就拒絕」：那樣任何人都能讓擁有者連不上。連上過的不受影響。
 - **第三方授權**：pdf.js 的字型、cMap、解碼器連同它們的 LICENSE 一起輸出；foliate-js 內嵌的 zip.js 與 fflate 列進授權頁。
