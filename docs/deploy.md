@@ -62,7 +62,7 @@
 需要的 repo secrets（Settings → Secrets and variables → Actions）：
 
 - `VPS_TAILNET_HOST`：VPS 的 tailnet 位址。不是秘密，放在 secret 是因為公開 repo 的 log 誰都看得到，secret 會被遮住。
-- `DEPLOY_SSH_KEY`：部署專用的 SSH 私鑰。對應的公鑰在 VPS `~/.ssh/authorized_keys`，註解是 `github-actions easylive1989/think-space deploy`。要撤銷權限，就從 authorized_keys 刪掉那一行。
+- `DEPLOY_SSH_KEY`：部署專用的 SSH 私鑰。對應的公鑰在 VPS `~/.ssh/authorized_keys`，註解是 `github-actions think-space public deploy`。要撤銷權限，就從 authorized_keys 刪掉那一行。
 - `VPS_KNOWN_HOSTS`：VPS 的 host key，防止連到假冒的主機。照 `ssh-keyscan <VPS 的公網 IP>` 的輸出存（這個 repo 是公開的，IP 不寫在這裡）；workflow 把每一筆改記在 `think-vps` 這個名字底下，連的是 tailnet 位址，靠 ssh 設定的 `HostKeyAlias think-vps` 對到它。
 
 部署經 Tailscale 連 VPS，不走公網的 SSH port：deploy job 先用 `tailscale/github-action` 加入 tailnet（臨時的 `tag:ci` 節點，job 結束就移除），再連 VPS 的 tailnet 位址（secret `VPS_TAILNET_HOST`；tailnet 以外連不到）。認證是 GitHub OIDC（workload identity federation），不需要 secret；Tailscale 那邊的 trust credential 只認這個 repo 的 `main` 分支，所以其他分支跑不了部署。tailnet 的設定與 policy 記在 vm-ops 的 `hosts/free-arm-vm/`。
