@@ -1,0 +1,50 @@
+# Litestream backs think.db up to Cloudflare R2 (docs/superpowers/specs/2026-11-04-r2-backup-design.md), and (多帳號,
+# docs/superpowers/specs/2026-11-13-multi-account-design.md) accounts.db and every other account's think.db.
+# ${...} comes from the container's environment (.env on the VPS).
+snapshot:
+  interval: 24h
+  # how far back a point-in-time restore reaches (2026-11-19, Paul: one day, to keep R2 small); older days come from the
+  # daily snapshots kept 7 days, a separate layer
+  retention: 24h
+# how often old L0 files are looked for: each look lists the bucket twice (Class A on R2); the default 15s would be
+# about 350,000 lists a month even with nothing written
+l0-retention-check-interval: 10m
+dbs:
+  - path: ${DB_PATH}
+    replica:
+      type: s3
+      endpoint: https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com
+      region: auto
+      bucket: ${R2_BUCKET}
+      path: db
+      access-key-id: ${R2_ACCESS_KEY_ID}
+      secret-access-key: ${R2_SECRET_ACCESS_KEY}
+      # at most one upload a minute (R2's free tier is 1 million writes a month); a crash loses up to a minute
+      sync-interval: 1m
+  # 多帳號: which accounts there are, their hosts and Google accounts
+  - path: ${ACCOUNTS_DB_PATH}
+    replica:
+      type: s3
+      endpoint: https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com
+      region: auto
+      bucket: ${R2_BUCKET}
+      path: accounts.db
+      access-key-id: ${R2_ACCESS_KEY_ID}
+      secret-access-key: ${R2_SECRET_ACCESS_KEY}
+      sync-interval: 1m
+  # 多帳號: every other account's database, data/accounts/<id>/think.db, to accounts/<id>/think.db. Watched: an
+  # account made while the server runs is backed up from its first write (only think.db: not the temporary copies
+  # under files/tmp)
+  - dir: ${ACCOUNTS_DIR}
+    pattern: think.db
+    recursive: true
+    watch: true
+    replica:
+      type: s3
+      endpoint: https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com
+      region: auto
+      bucket: ${R2_BUCKET}
+      path: accounts
+      access-key-id: ${R2_ACCESS_KEY_ID}
+      secret-access-key: ${R2_SECRET_ACCESS_KEY}
+      sync-interval: 1m

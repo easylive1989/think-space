@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { reviewProgress, savedNoteJob, shortDay } from "../src/ask/review";
+
+const jobs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `j${i}`, status: "done" as const, steps: [] }));
+
+describe("和 AI 一起回顧's progress", () => {
+  it("counts the question asked now, and about how many of the planned are left", () => {
+    expect(reviewProgress([], 4, false)).toEqual({ kind: "none" });
+    expect(reviewProgress(jobs(1), 4, false)).toEqual({ kind: "asking", n: 1, left: 3 });
+    expect(reviewProgress(jobs(2), 4, false)).toEqual({ kind: "asking", n: 2, left: 2 });
+    // past the plan: the last one, none left
+    expect(reviewProgress(jobs(6), 4, false)).toEqual({ kind: "asking", n: 4, left: 0 });
+    expect(reviewProgress(jobs(2), undefined, false)).toEqual({ kind: "asking", n: 2 });
+    expect(reviewProgress(jobs(3), 4, true)).toEqual({ kind: "done" });
+  });
+
+  it("counts no question for a message that failed or was stopped", () => {
+    const ended = (status: "failed" | "stopped" | "running") => ({ id: status, status, steps: [] });
+    expect(reviewProgress([ended("failed")], undefined, false)).toEqual({ kind: "none" });
+    expect(reviewProgress([...jobs(1), ended("stopped"), ended("failed")], 4, false)).toEqual({ kind: "asking", n: 1, left: 3 });
+    expect(reviewProgress([...jobs(1), ended("running")], 4, false)).toEqual({ kind: "asking", n: 2, left: 2 });
+  });
+
+  it("finds the message that saved the note, the newest", () => {
+    const saved = (id: string, ok: boolean) => ({ id, steps: [{ tool: "save_review_note", summary: "", ok }] });
+    expect(savedNoteJob([...jobs(2), saved("a", true), saved("b", false)])).toBe("a");
+    expect(savedNoteJob([saved("a", true), saved("b", true)])).toBe("b");
+    expect(savedNoteJob(jobs(2))).toBeUndefined();
+  });
+
+  it("says a day short", () => {
+    expect(shortDay("2026-12-22")).toBe("12/22");
+    expect(shortDay("2027-01-05")).toBe("1/5");
+  });
+});

@@ -1,0 +1,84 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { api } from "../api/client";
+import { hideSplash } from "../ui/splash";
+
+interface Auth {
+  owner: boolean;
+  loading: boolean;
+  /** the trial's Service Worker answered (it says trial: true); always false off the trial */
+  trial: boolean;
+  /** the trial's data cannot be brought up to date: only 清空重來 is left */
+  dataOld: boolean;
+  login(password: string): Promise<void>;
+  logout(): Promise<void>;
+  /** 登出所有裝置: this one and every other */
+  logoutAll(): Promise<void>;
+}
+
+/**
+ * the AI keys this browser keeps go before the server hears of signing out, so they are gone even when it cannot be
+ * told. Not when the session runs out, nor when another device signs every device out: the keys are no use without
+ * the owner's session, and typing them in again every 30 days would be. The vault is loaded only now
+ */
+async function forgetAiKeys() {
+  try {
+    await (await import("../settings/ai-key-vault")).clearKeys();
+  } catch {
+    // a browser that keeps no keys has none to forget
+  }
+}
+
+const AuthContext = createContext<Auth | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [owner, setOwner] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [trial, setTrial] = useState(false);
+  const [dataOld, setDataOld] = useState(false);
+
+  useEffect(() => {
+    api.me().then((m) => {
+      setOwner(m.owner);
+      setTrial(!!m.trial); setDataOld(!!m.dataOld);
+    }).catch(() => setOwner(false)).finally(() => setLoading(false));
+  }, []);
+  // the launch screen (index.html) stays until the first real page, not a loader on a white page
+  useEffect(() => { if (!loading) hideSplash(); }, [loading]);
+
+  const value: Auth = {
+    owner,
+    loading,
+    trial,
+    dataOld,
+    async login(password) {
+      await api.login(password);
+      setOwner(true);
+    },
+    async logout() {
+      await forgetAiKeys();
+      await api.logout();
+      setOwner(false);
+    },
+    async logoutAll() {
+      await forgetAiKeys();
+      await api.logoutAll();
+      setOwner(false);
+    },
+  };
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/**
+ * What is inside sees this page as a visitor does, whoever is signed in: a board embedded in an article
+ * (embed/EmbedBoard.tsx) is read-only for its owner too. The server still answers as it would the session.
+ */
+export function ViewOnly({ children }: { children: ReactNode }) {
+  const auth = useAuth();
+  return <AuthContext.Provider value={{ ...auth, owner: false }}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): Auth {
+  const auth = useContext(AuthContext);
+  if (!auth) throw new Error("useAuth outside AuthProvider");
+  return auth;
+}

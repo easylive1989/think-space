@@ -1,0 +1,206 @@
+import type { Page } from "playwright-core";
+import Database from "better-sqlite3";
+import { join } from "node:path";
+import { equal, eventually, gone, visible } from "../assert";
+import { FAKE_CLAUDE_KEY } from "../fake-claude";
+import { FAKE_REVIEW_NEXT, FAKE_REVIEW_NOTE } from "../fake-agent";
+import { keepAiKeys } from "../fixtures";
+import type { Harness } from "../harness";
+
+const SHOTS = process.env.E2E_SHOTS;
+
+/** today in Taipei (YYYY-MM-DD), and as the invitation says it (12/22) */
+const taipeiToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+const short = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
+
+/**
+ * 和 AI 一起回顧 (2026-12-23, docs/superpowers/specs/2026-12-23-review-chat-design.md): opening the site, the owl asks
+ * whether to go over the day of the newest daily review (made here at once with POST /api/daily-review); 開始回顧 goes
+ * over it in 問 AI's dialog a question at a time (the fake AI: fake-agent.ts's reviewAnswer), and 好了，幫我整理 saves a
+ * note in 文件 › 回顧. Which day is asked about, two days at most, the tools and a note the owner changed are the
+ * server's unit tests (test/http-review-chat.test.ts).
+ */
+export async function run(h: Harness) {
+  const json = async (path: string, init?: RequestInit) => (await h.api(path, init)).json() as Promise<any>;
+  const post = (path: string, body: unknown) => json(path, { method: "POST", body: JSON.stringify(body) });
+  const day = taipeiToday();
+  const name = `${short(day)} 的回顧`;
+  const article = (await post("/api/articles", { title: "慢慢讀", body: "慢慢讀反而記得更多。" })).id as string;
+  await post("/api/highlights", {
+    quote: "慢慢讀反而記得更多", color: "yellow", doc: { kind: "article", id: article },
+    locator: { kind: "article", start: 0, prefix: "", suffix: "。" }, where: "",
+  });
+  equal((await h.api("/api/views", { method: "POST", body: JSON.stringify({ kind: "article", id: article }) })).status, 204, "opened");
+  await post("/api/daily-review", { day });
+
+  /** a page of the site, first opened (the invitation is read once as the site opens) */
+  const fresh = async (p: Page, path = "/inbox") => {
+    const read = p.waitForResponse((r) => r.url().endsWith("/api/review/invite"));
+    await p.goto(`${h.baseUrl}${path}`);
+    await read;
+  };
+  const bubbleOf = (p: Page) => p.getByRole("region", { name: "和 AI 一起回顧" });
+  const page = await h.newPage({ loggedIn: true });
+  await keepAiKeys(h, page, { claude: FAKE_CLAUDE_KEY });
+  const bubble = bubbleOf(page);
+
+  // 1. opening the site with a day to go over, on a device with the key: the owl asks, with what the day had
+  await fresh(page);
+  await visible(bubble.getByText(`要一起回顧 ${short(day)} 嗎？`));
+  await visible(bubble.getByText(`${short(day)} 讀了 1 篇文章、畫了 1 條線、寫了 1 篇筆記。大約 5 分鐘。`));
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/review-invite.png` });
+
+  // 5. not asked: a device without the key, the asking turned off on 設定 › 閱讀
+  const noKey = await h.newPage({ loggedIn: true });
+  await fresh(noKey);
+  await noKey.waitForTimeout(500);
+  equal(await bubbleOf(noKey).count(), 0, "no key on this device: not asked");
+  await noKey.close();
+  await page.goto(`${h.baseUrl}/settings/reading`);
+  const ask = page.getByRole("region", { name: "每日回顧" }).getByRole("checkbox", { name: /打開網站時問我要不要回顧/ });
+  await visible(ask);
+  await eventually(() => ask.isChecked(), true, "on until turned off");
+  await ask.uncheck();
+  await eventually(async () => (await json("/api/settings/review")).invite, false, "turned off on the server");
+  await fresh(page);
+  await page.waitForTimeout(500);
+  equal(await bubble.count(), 0, "turned off: not asked");
+  await page.goto(`${h.baseUrl}/settings/reading`);
+  await ask.check();
+  await eventually(async () => (await json("/api/settings/review")).invite, true, "on again");
+
+  // 4. 晚點: put off until the site is opened again; 今天不用: not asked about that day again, on any device
+  await fresh(page);
+  await bubble.getByRole("button", { name: "晚點", exact: true }).click();
+  await gone(bubble);
+  await page.locator(".app-ribbon").getByRole("link", { name: "文件" }).click();
+  await eventually(async () => new URL(page.url()).pathname, "/read", "文件 opened");
+  await page.waitForTimeout(300);
+  equal(await bubble.count(), 0, "put off while the site stays open");
+  await fresh(page);
+  await visible(bubble);
+  await bubble.getByRole("button", { name: "今天不用" }).click();
+  await gone(bubble);
+  await fresh(page);
+  await page.waitForTimeout(500);
+  equal(await bubble.count(), 0, "今天不用: not asked again");
+  const other = await h.newPage({ loggedIn: true });
+  await keepAiKeys(h, other, { claude: FAKE_CLAUDE_KEY });
+  await fresh(other);
+  await other.waitForTimeout(500);
+  equal(await bubbleOf(other).count(), 0, "nor on another device");
+  await other.close();
+  // (asked again for the rest: the day is as it was before)
+  const db = new Database(join(h.dataDir, "e2e.db"));
+  db.prepare("DELETE FROM review_chats").run();
+  db.close();
+
+  // the day's conversation could not be read: nothing is begun by itself (it may have one), the owner begins it
+  const dialog = page.locator("dialog.ask-dialog");
+  await page.route("**/api/review/*/ai/threads", (route) => route.abort());
+  await fresh(page);
+  await bubble.getByRole("button", { name: "開始回顧" }).click();
+  const begin = dialog.locator(".ask-empty").getByRole("button", { name: "開始回顧" });
+  await visible(begin);
+  equal(await dialog.locator(".ask-message").count(), 0, "nothing sent by itself");
+  await page.unroute("**/api/review/*/ai/threads");
+  await begin.click();
+  await visible(dialog.getByText("你畫了「慢慢讀反而記得更多」，畫它的時候想到什麼？"));
+  for (const th of (await json("/api/ai/threads")).threads.filter((x: any) => x.scope === "review")) {
+    equal(await page.evaluate(async (path) => (await fetch(path, { method: "DELETE" })).ok, `/api/review/${th.scopeId}/ai/threads/${th.id}`), true, "that conversation deleted");
+  }
+
+  // 2. 開始回顧: the dialog on that day's conversation; the AI says what the day was about and asks the first question
+  await fresh(page);
+  await bubble.getByRole("button", { name: "開始回顧" }).click();
+  await visible(dialog.getByRole("heading", { name: name }));
+  await visible(dialog.locator(".ask-head-review", { hasText: "回顧" }));
+  await visible(dialog.getByText("你畫了「慢慢讀反而記得更多」，畫它的時候想到什麼？"));
+  await visible(dialog.getByText("第 1 題 · 大約還有 2 題"));
+  // what was read is named in the sentence, not a citation's number
+  const reply = dialog.locator(".ask-message").first().locator(".ask-reply");
+  equal((await reply.textContent())!.trim().startsWith("那天你讀了《慢慢讀》。"), true, "the article's name in the sentence");
+  equal(await dialog.locator("a.ask-cite, .ask-sources").count(), 0, "no numbers, no list of them");
+  await reply.locator("a.ask-name").hover();
+  await visible(dialog.locator(".ask-card"));
+  await gone(bubble);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/review-first.png` });
+  const box = dialog.getByRole("textbox", { name: "問題" });
+  equal(await box.getAttribute("placeholder"), "回答，或說「好了」結束回顧…", "the box asks for an answer");
+
+  // 3. an answer, and the next question; a quick reply says its words
+  await box.fill("想到我一直切去看訊息。");
+  await box.press("Enter");
+  await visible(dialog.getByText(FAKE_REVIEW_NEXT).first());
+  await visible(dialog.getByText("第 2 題 · 大約還有 1 題"));
+  const quick = dialog.getByRole("group", { name: "快速回覆" });
+  await quick.getByRole("button", { name: "跳過這題" }).click();
+  await visible(dialog.locator(".ask-said", { hasText: "跳過這題" }));
+  await visible(dialog.getByText("第 3 題", { exact: true }));
+  await dialog.getByRole("button", { name: "關閉" }).click();
+
+  // 6. a phone: started, not done, so asked again; the bubble is above the tab bar; the same conversation, to go on with
+  const phone = await h.newPage({ loggedIn: true, device: "phone" });
+  await keepAiKeys(h, phone, { claude: FAKE_CLAUDE_KEY });
+  await fresh(phone);
+  const phoneBubble = bubbleOf(phone);
+  await visible(phoneBubble);
+  const [b, tabs] = await Promise.all([phoneBubble.boundingBox(), phone.locator(".app-tabs").boundingBox()]);
+  equal(!!b && !!tabs && b.y + b.height <= tabs.y, true, "the bubble is above the tab bar");
+  if (SHOTS) await phone.screenshot({ path: `${SHOTS}/review-invite-phone.png` });
+  await phoneBubble.getByRole("button", { name: "開始回顧" }).click();
+  const phoneDialog = phone.locator("dialog.ask-dialog");
+  await visible(phoneDialog.getByText("想到我一直切去看訊息。"));
+  equal(await phoneDialog.locator(".ask-message").count(), 3, "the same conversation, not begun again");
+  const phoneBox = phoneDialog.getByRole("textbox", { name: "問題" });
+  await phoneBox.fill("我想試著關掉通知。");
+  await phoneBox.press("Enter");
+  await eventually(() => phoneDialog.getByText(FAKE_REVIEW_NEXT).count(), 3, "answered on the phone");
+  if (SHOTS) await phone.screenshot({ path: `${SHOTS}/review-phone.png` });
+  await phone.close();
+
+  // 3. 好了，幫我整理: a note in 文件 › 回顧, said under the message; done, so the owl asks no more
+  await fresh(page);
+  await bubble.getByRole("button", { name: "開始回顧" }).click();
+  await visible(dialog.getByText("我想試著關掉通知。"));
+  await dialog.getByRole("group", { name: "快速回覆" }).getByRole("button", { name: "好了，幫我整理" }).click();
+  const note = dialog.locator(".ask-review-note");
+  await visible(note.getByText(FAKE_REVIEW_NOTE.title));
+  await visible(note.getByText("文件 › 回顧"));
+  await visible(dialog.getByText("已完成"));
+  equal(await dialog.locator(".ask-message").last().locator("details.ask-steps summary").textContent(), "存了回顧筆記", "what it did");
+  equal(await dialog.getByRole("group", { name: "快速回覆" }).count(), 0, "no quick replies once done");
+  if (SHOTS) { await note.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/review-done.png` }); }
+  await note.getByRole("link", { name: "打開筆記" }).click();
+  await eventually(async () => new URL(page.url()).pathname.startsWith("/read/"), true, "the note opened");
+  await visible(page.getByRole("heading", { name: FAKE_REVIEW_NOTE.title }));
+  equal(await dialog.evaluate((el: HTMLDialogElement) => el.open), false, "the dialog makes way for the note");
+  const folders = await json("/api/folders");
+  const noteId = decodeURIComponent(new URL(page.url()).pathname.split("/").at(-1)!);
+  const saved = await json(`/api/articles/${noteId}`);
+  equal(folders.find((f: any) => f.id === saved.folderId)?.name, "回顧", "in 文件 › 回顧");
+  await fresh(page);
+  await page.waitForTimeout(500);
+  equal(await bubble.count(), 0, "done: not asked again");
+  equal(await json("/api/review/invite"), { invite: null }, "nothing to ask");
+
+  // …and the conversation is among the ones before, to go on with
+  await page.getByRole("button", { name: "問 AI" }).click();
+  await dialog.getByRole("button", { name: new RegExp(name) }).first().click();
+  await visible(dialog.getByRole("heading", { name }));
+  await visible(dialog.locator(".ask-review-note"));
+  await box.fill("再補一句：週末要讀完。");
+  await box.press("Enter");
+  await eventually(() => dialog.getByText(FAKE_REVIEW_NEXT).count(), 4, "talked on after it was done");
+
+  // over an article: the review is not about that page, so its tag is not in the box
+  await page.goto(`${h.baseUrl}/read/${encodeURIComponent(noteId)}`);
+  await page.getByRole("button", { name: "問 AI" }).click();
+  await visible(dialog.locator(".ask-named-tag"));
+  await dialog.getByRole("button", { name: new RegExp(name) }).first().click();
+  await visible(dialog.locator(".ask-review-note"));
+  equal(await dialog.locator(".ask-named-tag, .ask-here").count(), 0, "no tag of the page under it");
+  // its note is the page under it already: 打開筆記 still closes the dialog
+  await dialog.locator(".ask-review-note").getByRole("link", { name: "打開筆記" }).click();
+  await eventually(() => dialog.evaluate((el: HTMLDialogElement) => el.open), false, "closed on the note's own page");
+}

@@ -1,0 +1,43 @@
+# Someone else's Think Space on Paul's VPS: one container, volume and .env per person
+# (docs/superpowers/specs/2026-12-10-instances-design.md). deploy.sh runs it from that person's folder:
+#   cd ~/think-space/instances/<name> && THINK_INSTANCE=<name> THINK_TAG=<tag> \
+#     docker compose --env-file limits.env -p think-space-<name> -f ~/think-space/compose.instance.yml --project-directory . up -d
+# The shared Caddy reaches it by its container name: <name>.thinkspace.page goes to think-space-<name>:8787.
+services:
+  # not "think-space": a service's name is also a name on the edge network, and "think-space" there is Paul's container
+  site:
+    image: think-space:${THINK_TAG:-latest}
+    container_name: think-space-${THINK_INSTANCE:?THINK_INSTANCE names whose site this is}
+    restart: unless-stopped
+    init: true
+    # the server stops its background work first, then Litestream takes up to 30s for its last upload
+    stop_grace_period: 60s
+    # one person's heavy import must not slow the others down; THINK_MEMORY and THINK_CPUS in that person's limits.env
+    # change it (compose is told to fill ${…} from that file and never from the .env)
+    mem_limit: ${THINK_MEMORY:-1g}
+    cpus: ${THINK_CPUS:-1.5}
+    # raw: values are taken literally, so a password or token containing $ is not cut short
+    env_file:
+      - path: .env
+        format: raw
+    environment:
+      # only the shared Caddy reaches this container, and it writes the visitor's address in X-Forwarded-For
+      # (Caddyfile.think-space): the limits on guessing passwords and tokens go by it
+      TRUST_PROXY: "true"
+    volumes:
+      - think-data:/data
+    networks:
+      - edge
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  think-data:
+
+networks:
+  edge:
+    name: edge
+    external: true

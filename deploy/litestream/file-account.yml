@@ -1,0 +1,6 @@
+# Only for deploy/test-image.sh: r2-account.yml, from the local folder file.yml backs up to.
+dbs:
+  - path: ${ACCOUNT_DB_PATH}
+    replica:
+      type: file
+      path: ${LITESTREAM_FILE_REPLICA}/accounts/${ACCOUNT_ID}/think.db

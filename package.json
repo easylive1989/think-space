@@ -1,0 +1,29 @@
+{
+  "name": "think-space",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "web",
+    "cli",
+    "trial"
+  ],
+  "scripts": {
+    "test": "npm test -w shared && npm test -w server && npm test -w web && npm test -w cli && npm test -w trial"
+  },
+  "overrides": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lodash-es": "^4.18.1",
+    "katex": "^0.19.1",
+    "htmlparser2": "^12.0.0",
+    "@excalidraw/excalidraw": {
+      "nanoid": "3.3.20"
+    },
+    "@excalidraw/mermaid-to-excalidraw": {
+      "nanoid": "^5.1.16"
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Think Space 剪輯",
+  "description": "把正在看的網頁存到 Think Space 的收件匣（存網址），讀過再放到文件；收件匣的 YouTube 影片也由它來存。",
+  "version": "0.6.0",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "存到 Think Space",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://m.youtube.com/*",
+    "https://youtube.com/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  }
+}

@@ -1,0 +1,117 @@
+# Every push and pull request runs the tests. Every push (a merge) to main whose tests pass is deployed to
+# https://paul.thinkspace.page (skipped when the site already runs that commit), and so is main whenever "Run workflow"
+# is pressed on it. The image is built on the VPS (arm64) from the commit's source:
+# see deploy/deploy.sh and docs/deploy.md.
+# Only a repository with the variable DEPLOY_ENABLED=true deploys, so a copy or a fork just runs the tests.
+name: test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # the trial is checked in its own job below
+      - run: npm run typecheck --if-present -w shared -w server -w web -w cli
+      - run: npm test -w shared
+      - run: npm test -w server
+      - run: npm test -w web
+      - run: npm test -w cli
+      - run: bash deploy/test-deploy.sh
+      - run: bash deploy/test-deploy-failures.sh
+
+  # The trial (try.thinkspace.page) is made once and deployed by hand (docs/superpowers/specs/2026-11-19-trial-design.md):
+  # it is checked on every push, but deploy does not wait for it, so it never holds the site back.
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck -w trial
+      - run: npm test -w trial
+      # the whole site still builds, within Cloudflare Pages' limits and with the trial's own Service Worker
+      - run: npm run build:site -w trial
+      - run: node trial/scripts/check-site.mjs
+
+  deploy:
+    needs: test
+    # a merge to main and a manual run on main deploy; a pull request only runs the tests
+    if: vars.DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # one deploy at a time; a newer run waits instead of cutting a running deploy short
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # Tailscale trades the job's GitHub OIDC token for a short-lived key; no long-lived secret is stored for it
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: join the tailnet
+        # The VPS is reached over Tailscale, not its public IP. The runner joins as an ephemeral tag:ci node and is
+        # removed when the job ends; the tailnet policy lets tag:ci reach only SSH on the VPS. The client ID and
+        # audience identify the trust credential (bound to this repo's main branch); they are not secrets.
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+          # wait until the VPS is reachable before going on
+          ping: ${{ vars.VPS_TAILNET_HOST }}
+      - name: ssh access to the VPS
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_TAILNET_HOST: ${{ vars.VPS_TAILNET_HOST }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/think_deploy && chmod 600 ~/.ssh/think_deploy
+          # HostName is the VPS's tailnet address. VPS_KNOWN_HOSTS records the host key under the VPS's public
+          # address, which this file does not name: each entry is filed under "think-vps" instead, and HostKeyAlias
+          # checks against that. Same machine, same key, different route.
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | awk 'NF >= 3 && $1 !~ /^[#@]/ { $1 = "think-vps"; print }' > ~/.ssh/known_hosts
+          test -s ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host oracle-arm
+            HostName $VPS_TAILNET_HOST
+            HostKeyAlias think-vps
+            User ubuntu
+            IdentityFile ~/.ssh/think_deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          EOF
+      - name: is this commit already running?
+        id: running
+        # a merge skips when the container already runs this commit (its image tag is the short sha: deployed by hand);
+        # a manual run always deploys, so it can also redeploy the same commit
+        run: |
+          tag=$(ssh oracle-arm "docker inspect -f '{{.Config.Image}}' think-space 2>/dev/null | cut -d: -f2" || true)
+          echo "running: ${tag:-nothing}, this commit: $GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$tag" ] && [ "$tag" != latest ] && [[ "$GITHUB_SHA" == "$tag"* ]]; then
+            echo "skip=yes" >> "$GITHUB_OUTPUT"
+            echo "the site already runs $tag: nothing to deploy" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: deploy
+        if: steps.running.outputs.skip != 'yes'
+        run: THINK_BUILD=remote ./deploy/deploy.sh

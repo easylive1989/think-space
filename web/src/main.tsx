@@ -1,0 +1,38 @@
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import { DEFAULT_SIDE_WIDTH, readSideWidth, showSideWidth } from "./shell/side-width";
+import { AGENT_COLUMN, READER_SIDE_COLUMN, readEdgeWidth, showEdgeWidth } from "./shell/edge-width";
+import { deviceStorage } from "./ui/device-storage";
+import { hideSplash } from "./ui/splash";
+import { showScrollBarsWhileScrolling } from "./ui/scroll-hint";
+import { browserPage, browserWorker, takeOver } from "./trial/take-over";
+import { TrialUnsupported } from "./trial/TrialPages";
+import { htmlLang } from "./i18n/locale";
+
+// the page's language (index.html says zh-Hant until here)
+document.documentElement.lang = htmlLang();
+
+// the side columns' width dragged on this device, before anything is drawn
+const sideWidth = readSideWidth(deviceStorage());
+if (sideWidth !== DEFAULT_SIDE_WIDTH) showSideWidth(sideWidth);
+for (const column of [READER_SIDE_COLUMN, AGENT_COLUMN]) {
+  const width = readEdgeWidth(column, deviceStorage());
+  if (width !== column.initial) showEdgeWidth(column, width);
+}
+// the article's thin scroll bar, seen only while it scrolls
+showScrollBarsWhileScrolling(document, ".reader-main");
+
+const root = createRoot(document.getElementById("root")!);
+if (__TRIAL__) {
+  // the trial's /api/* is its Service Worker: nothing is drawn until it answers this page (trial/take-over)
+  void takeOver(browserWorker(), browserPage).then((taken) => {
+    if (taken === "ready") root.render(<App />);
+    else if (taken === "unsupported") {
+      hideSplash();
+      root.render(<TrialUnsupported />);
+    }
+  });
+} else {
+  // no StrictMode: double mounting disturbs Excalidraw and the performance measurements (P1)
+  root.render(<App />);
+}

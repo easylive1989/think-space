@@ -1,0 +1,27 @@
+# A contract test against the live x.com (web/e2e/x-contract.ts): X's web app changes without notice, and clipping
+# a post or an X Article relies on marks it draws (server/src/infrastructure/web/x-page.ts). It runs only on
+# "Run workflow": x.com answers the headless Chrome on GitHub's runners with an empty error page (2026-12-07), so a
+# daily run here would fail every day. Run it where x.com serves the page: npm run contract:x -w web.
+name: X contract
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # the runner image has Google Chrome at /usr/bin/google-chrome, which the harness finds
+      - name: clip live posts from x.com
+        run: npm run contract:x -w web 2>&1 | tee x-contract.log
+        shell: bash -o pipefail {0}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Think Space</title>
+    <meta name="description" content="分析、理解任何內容的白板：一個主題一塊白板，用便利貼、文字卡、圖片與嵌入影片整理想法。" />
+    <link rel="icon" href="/src/icons/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/src/icons/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/src/icons/apple-touch-icon.png" />
+    <meta name="theme-color" content="#2563eb" />
+    <!-- opened from the home screen: a full-screen app with the status bar above the page (manifest: vite-web-manifest.ts) -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Think Space" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- the launch screen, until the app knows who is looking (ui/splash.ts): the page is never a blank white
+         while the scripts and /api/auth/me load. Styled here, not in styles.css, so it paints before any of them;
+         the same logo, size and place as the home-screen app's launch images (vite-web-manifest.ts) -->
+    <style>
+      html, body { background: #ffffff; }
+      #splash { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; background: #ffffff; pointer-events: none; transition: opacity 0.15s ease-out; animation: splash-gone 0.2s ease-out 10s forwards; }
+      #splash.gone { opacity: 0; }
+      #splash svg { width: 96px; height: 96px; }
+      @keyframes splash-gone { to { opacity: 0; visibility: hidden; } }
+    </style>
+  </head>
+  <body>
+    <div id="splash" aria-hidden="true"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2563eb"/><g transform="rotate(-6 32 32)"><path d="M15 14h34v24L37 50H15z" fill="#fde047"/><path d="M49 38H37v12z" fill="#eab308"/><path d="M21 23h22M21 30h16" stroke="#1f2328" stroke-width="3.5" stroke-linecap="round"/></g></svg></div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

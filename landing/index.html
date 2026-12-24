@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Think Space：閱讀與思考的工作區</title>
+<meta name="description" content="存文章、讀書畫線、聽 podcast 看逐字稿，再把重點拉到白板上連起來。每一段引文都記得它從哪裡來。">
+<meta property="og:title" content="Think Space：閱讀與思考的工作區">
+<meta property="og:description" content="讀進來的東西，在白板上長成想法。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://thinkspace.page/">
+<meta name="theme-color" content="#fbfaf6">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>html{scroll-behavior:smooth}section[id]{scroll-margin-top:72px}</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&amp;family=Noto+Serif+TC:wght@600;900&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fbfaf6}
+.invite-box{box-sizing:border-box;max-width:min(440px,calc(100vw - 32px));padding:28px;border:1px solid #ebe7dc;border-radius:16px;background:#ffffff;color:#1d2025;box-shadow:0 20px 60px rgba(0,0,0,.18);font-family:inherit;text-align:left}
+.invite-box::backdrop{background:rgba(20,22,26,.35)}
+.invite-box ol{margin:12px 0 0;padding-left:22px;line-height:1.9;font-size:16px;color:#4a4f57}
+
+a{color:#2557d6}a:hover{color:#1a3f9e}
+.dots{background-color:#fbfaf6;background-image:radial-gradient(#d9d5c8 1.2px,transparent 1.2px);background-size:22px 22px}
+.split{display:flex;flex-wrap:wrap;gap:56px;align-items:center}
+.split > .copy{flex:1 1 380px;min-width:0}
+.split > .art{flex:1.3 1 480px;min-width:0}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+@media (max-width: 1000px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:repeat(1,minmax(0,1fr))}}
+@media (max-width: 600px){.grid4{grid-template-columns:repeat(1,minmax(0,1fr))}.hide-sm{display:none !important}#top .art > div{zoom:.64}#board .art > div{zoom:.7}.hero-h{font-size:40px !important}.sec-h{font-size:30px !important}.pad{padding-left:16px !important;padding-right:16px !important}}
+@keyframes drop{0%{opacity:0;transform:translateY(-28px) rotate(var(--r))}60%{opacity:1;transform:translateY(4px) rotate(var(--r))}100%{opacity:1;transform:translateY(0) rotate(var(--r))}}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(var(--r))}50%{transform:translateY(-6px) rotate(var(--r))}}
+.note{--r:0deg;animation:drop .7s cubic-bezier(.2,.8,.3,1.25) both,bob 6s ease-in-out 1.6s infinite}
+@keyframes dragmove{0%,10%{transform:translate(0,0) rotate(var(--r)) scale(1);box-shadow:0 6px 14px -8px rgba(0,0,0,.3)}18%{transform:translate(0,-4px) rotate(0deg) scale(1.06);box-shadow:0 18px 30px -12px rgba(0,0,0,.35)}34%{transform:translate(-46px,22px) rotate(0deg) scale(1.06);box-shadow:0 18px 30px -12px rgba(0,0,0,.35)}42%,58%{transform:translate(-46px,22px) rotate(var(--r)) scale(1);box-shadow:0 6px 14px -8px rgba(0,0,0,.3)}74%{transform:translate(0,0) rotate(var(--r)) scale(1)}100%{transform:translate(0,0) rotate(var(--r)) scale(1)}}
+.drag{--r:1.5deg;animation:drop .7s cubic-bezier(.2,.8,.3,1.25) .45s both,dragmove 9s ease-in-out 2.4s infinite}
+@keyframes cur{0%,6%{opacity:0;transform:translate(10px,10px)}12%,40%{opacity:1;transform:translate(0,0)}48%,100%{opacity:0;transform:translate(10px,10px)}}
+.cursor{position:absolute;right:-12px;bottom:-20px;opacity:0;animation:cur 9s ease-in-out 2.4s infinite}
+@keyframes draw{to{stroke-dashoffset:0}}
+.draw{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 1.1s ease-out forwards}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.fade{opacity:0;animation:fadein .8s ease-out forwards}
+@keyframes toast{0%{opacity:0;transform:translateY(18px) scale(.96)}100%{opacity:1;transform:translateY(0) scale(1)}}
+.toast{opacity:0;animation:toast .6s cubic-bezier(.2,.8,.3,1.2) 2.6s forwards}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin 4s linear infinite}
+@keyframes mark{from{background-size:0% 38%}to{background-size:100% 38%}}
+.mark{background:linear-gradient(#fde047,#fde047) no-repeat left 88%/100% 38%;animation:mark .9s ease-out 1s both}
+@keyframes sweep{0%,8%{background-size:0% 100%}30%,100%{background-size:100% 100%}}
+.sweep{background:linear-gradient(#fef08a,#fef08a) no-repeat left/100% 100%;animation:sweep 6s ease-out infinite}
+@keyframes pop{0%,26%{opacity:0;transform:translateY(6px) scale(.9)}34%,92%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(6px) scale(.9)}}
+.pop{animation:pop 6s ease-out infinite}
+.tx > div:not(.bar){position:relative}
+@keyframes txbar{0%,28%{transform:translateY(0)}34%,62%{transform:translateY(24.7px)}68%,94%{transform:translateY(49.4px)}100%{transform:translateY(0)}}
+.bar{position:absolute;left:6px;right:6px;top:14px;height:24.7px;border-radius:6px;background:#e3eafb;animation:txbar 7.5s ease-in-out infinite}
+@keyframes fill{from{width:0}}
+.shelf > div > div:nth-child(2) > div{animation:fill 1.6s cubic-bezier(.2,.8,.3,1) .3s both}
+.shelf > div > div:first-child{transition:transform .25s ease,box-shadow .25s ease}
+.shelf > div > div:first-child:hover{transform:translateY(-8px) rotate(-3deg);box-shadow:0 18px 26px -14px rgba(0,0,0,.45)}
+.board-grid > div{transition:transform .2s ease,box-shadow .2s ease}
+.board-grid > div:hover{transform:translateY(-4px) rotate(-1deg);box-shadow:0 14px 24px -14px rgba(0,0,0,.35)}
+a[href="#invite"]{transition:transform .2s ease,box-shadow .2s ease}
+a[href="#invite"]:hover{transform:translateY(-2px);box-shadow:0 10px 20px -10px rgba(37,87,214,.6)}
+@keyframes rise{from{opacity:0;transform:translateY(48px)}to{opacity:1;transform:translateY(0)}}
+@supports (animation-timeline: view()){.split > .copy,.split > .art,.grid4 > div,.grid3 > div{animation:rise linear both;animation-timeline:view();animation-range:entry 0% cover 28%}#top .split > .copy,#top .split > .art{animation:none}.shelf > div > div:nth-child(2) > div{animation:fill linear both;animation-timeline:view();animation-range:entry 10% cover 40%}}
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}.toast,.fade{opacity:1}.cursor{display:none}}
+</style>
+</head>
+<body>
+<div style="font-family: 'Noto Sans TC', system-ui, sans-serif; color: #1f2328; background: #fbfaf6; min-height: 100vh">
+
+  <header class="pad" style="position: sticky; top: 0; z-index: 10; background: rgba(251,250,246,0.92); border-bottom: 1px solid #ebe7dc; padding: 14px 40px">
+    <nav style="max-width: 1200px; margin: 0 auto; display: flex; align-items: center; gap: 28px; flex-wrap: wrap">
+      <a href="#top" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #1f2328">
+        <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#2557d6"></rect><g transform="rotate(-6 32 32)"><path d="M15 14h34v24L37 50H15z" fill="#fde047"></path><path d="M49 38H37v12z" fill="#eab308"></path><path d="M21 23h22M21 30h16" stroke="#1f2328" stroke-width="3.5" stroke-linecap="round"></path></g></svg>
+        <span style="font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 20px">Think Space</span>
+      </a>
+      <div class="hide-sm" style="display: flex; gap: 24px; flex: 1; font-size: 15px">
+        <a href="#board" style="color: #4a4f57; text-decoration: none">白板</a>
+        <a href="#read" style="color: #4a4f57; text-decoration: none">閱讀</a>
+        <a href="#books" style="color: #4a4f57; text-decoration: none">書庫</a>
+        <a href="#claude" style="color: #4a4f57; text-decoration: none">AI</a>
+      </div>
+      <div style="display: flex; gap: 10px; margin-left: auto">
+        <button type="button" popovertarget="invite-box" style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 10px; background: #2557d6; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 500; border: 0; font-family: inherit; cursor: pointer">索取邀請</button>
+      </div>
+    </nav>
+  </header>
+
+  <section id="top" class="dots pad" style="padding: 88px 40px 96px">
+    <div class="split" style="max-width: 1200px; margin: 0 auto">
+      <div class="copy">
+        <h1 class="hero-h" style="margin: 0; font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 60px; line-height: 1.18; letter-spacing: -0.5px">讀進來的東西，<br>在白板上<span class="mark" style="white-space: nowrap">長成想法</span>。</h1>
+        <p style="margin: 24px 0 0; font-size: 19px; line-height: 1.75; color: #4a4f57; max-width: 520px">存文章、讀書畫線、聽 podcast 看逐字稿，再把重點拉到白板上，用箭頭連起來。每一段引文都記得它從哪裡來，點一下就回到原文。</p>
+        <div style="display: flex; gap: 12px; margin-top: 36px; flex-wrap: wrap">
+          <button type="button" popovertarget="invite-box" style="display: inline-flex; align-items: center; height: 48px; padding: 0 24px; border-radius: 12px; background: #2557d6; color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 500; border: 0; font-family: inherit; cursor: pointer">索取邀請</button>
+          <a href="https://try.thinkspace.page" style="display: inline-flex; align-items: center; height: 48px; padding: 0 24px; border-radius: 12px; background: #ffffff; color: #2557d6; border: 1px solid #c9d6f5; text-decoration: none; font-size: 16px; font-weight: 500">先試試看</a>
+        </div>
+      </div>
+
+      <div class="art">
+        <video src="promo.mp4" poster="promo-poster.jpg" width="1280" height="720" autoplay muted loop playsinline controls preload="metadata" aria-label="Think Space 介紹影片：收集、閱讀、整理、回顧" style="display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 20px; border: 1px solid #e3dfd2; background: #e8edf4; box-shadow: 0 30px 60px -30px rgba(31,35,40,0.25)"></video>
+      </div>
+    </div>
+  </section>
+
+  <section id="board" class="pad" style="padding: 112px 40px">
+    <div class="split" style="max-width: 1200px; margin: 0 auto">
+      <div class="copy">
+        <h2 class="sec-h" style="margin: 0; font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 40px; line-height: 1.3">一個主題，一塊白板</h2>
+        <p style="margin: 20px 0 0; font-size: 17px; line-height: 1.8; color: #4a4f57">便利貼、框、箭頭、圖片、嵌入的網頁與 YouTube。同一張卡可以放進好幾塊白板，改一處，每一處都跟著變。</p>
+      </div>
+      <div class="art">
+        <div style="border-radius: 20px; border: 1px solid #e3dfd2; background: #ffffff; padding: 20px; box-shadow: 0 30px 60px -30px rgba(31,35,40,0.2)">
+          <div class="dots board-grid" style="border-radius: 12px; padding: 28px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px">
+            <div style="grid-column: span 3; padding: 10px 14px; border: 2px dashed #b9b4a4; border-radius: 10px; font-size: 13px; color: #6b6f76">框：第三章重點</div>
+            <div style="padding: 16px; min-height: 96px; border-radius: 4px; background: #fef08a; font-size: 14px; line-height: 1.6">損失規避：失去的痛大約是得到的兩倍</div>
+            <div style="padding: 16px; min-height: 96px; border-radius: 50%; border: 2px solid #1f2328; background: #ffffff; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14px">展望理論</div>
+            <div style="padding: 16px; min-height: 96px; border-radius: 4px; background: #bfdbfe; font-size: 14px; line-height: 1.6">實驗設計要先問：參照點是什麼？</div>
+            <div style="grid-column: span 2; display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 10px; border: 1px solid #e3dfd2; background: #ffffff">
+              <div style="width: 72px; height: 54px; flex: none; border-radius: 6px; background: #dfe7fb"></div>
+              <div style="min-width: 0"><div style="font-size: 14px; font-weight: 500">白板卡 · 行為經濟學</div><div style="font-size: 12px; color: #6b6f76; margin-top: 4px">12 張卡片 · 3 天前更新</div></div>
+            </div>
+            <div style="padding: 16px; border-radius: 4px; background: #fbcfe8; font-size: 14px; line-height: 1.6">共用卡 · 在 3 塊白板</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="read" class="pad" style="padding: 112px 40px; background: #ffffff; border-top: 1px solid #ebe7dc; border-bottom: 1px solid #ebe7dc">
+    <div class="split" style="max-width: 1200px; margin: 0 auto; flex-direction: row-reverse">
+      <div class="copy">
+        <h2 class="sec-h" style="margin: 0; font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 40px; line-height: 1.3">文章和筆記，<br>彼此提到、互相找得到</h2>
+        <p style="margin: 20px 0 0; font-size: 17px; line-height: 1.8; color: #4a4f57">RSS、podcast、網頁剪輯都先收進收件匣，英文文章一鍵翻成中文，想留的再放進文件。打 <code style="padding: 2px 6px; border-radius: 6px; background: #f1eee5; font-size: 15px">[[</code> 就能提到任何白板、文章或畫線，對方的「被提到」會列出你。</p>
+      </div>
+      <div class="art">
+        <div style="display: flex; border-radius: 20px; border: 1px solid #e3dfd2; background: #ffffff; overflow: hidden; box-shadow: 0 30px 60px -30px rgba(31,35,40,0.2); min-height: 400px">
+          <div class="hide-sm" style="width: 170px; flex: none; padding: 16px 12px; background: #f8f6f0; border-right: 1px solid #efece3; font-size: 13px; display: flex; flex-direction: column; gap: 6px">
+            <div style="padding: 8px 10px; border-radius: 8px; background: #ffffff; font-weight: 700">讀書筆記</div>
+            <div style="padding: 6px 10px 6px 22px; border-radius: 8px; background: #e3eafb; color: #1a3f9e">快思慢想</div>
+            <div style="padding: 6px 10px 6px 22px; color: #4a4f57">原子習慣</div>
+            <div style="padding: 8px 10px; border-radius: 8px; background: #ffffff; font-weight: 700; margin-top: 6px">程式</div>
+            <div style="padding: 8px 10px; border-radius: 8px; background: #ffffff; font-weight: 700">未分類 · 3</div>
+          </div>
+          <div style="flex: 1; min-width: 0; padding: 28px 28px 24px">
+            <div style="font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 24px">快思慢想</div>
+            <div style="margin-top: 6px; font-size: 12px; color: #6b6f76">讀書筆記 · 被 4 個地方提到</div>
+            <div style="margin-top: 20px; font-size: 15px; line-height: 1.9; color: #33373d">讀到 <span style="color: #2557d6">認知心理學</span> 的第三章，才發現 <span class="sweep" style="padding: 1px 0">兩個系統的分工其實是在節省注意力</span>。系統二很懶，能不出手就不出手。</div>
+            <div class="pop" style="margin-top: 16px; display: inline-flex; gap: 6px; padding: 6px; border-radius: 10px; background: #1f2328">
+              <span style="width: 18px; height: 18px; border-radius: 50%; background: #fde047"></span><span style="width: 18px; height: 18px; border-radius: 50%; background: #86efac"></span><span style="width: 18px; height: 18px; border-radius: 50%; background: #93c5fd"></span><span style="width: 18px; height: 18px; border-radius: 50%; background: #f9a8d4"></span>
+              <span style="color: #ffffff; font-size: 12px; padding: 0 6px; display: flex; align-items: center">送到白板</span>
+            </div>
+            <div class="tx" style="position: relative; margin-top: 22px; padding: 14px; border-radius: 12px; background: #f8f6f0; font-size: 13px; line-height: 1.9">
+              <div class="bar"></div>
+              <div><b style="color: #2557d6">12:05</b> · 我們做決定的時候，以為自己在推理……</div>
+              <div><b style="color: #2557d6">12:41</b> · 其實大部分時候是系統一先給了答案</div>
+              <div><b style="color: #2557d6">13:10</b> · 系統二只是替它找理由</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="books" class="pad" style="padding: 112px 40px">
+    <div class="split" style="max-width: 1200px; margin: 0 auto">
+      <div class="copy">
+        <h2 class="sec-h" style="margin: 0; font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 40px; line-height: 1.3">畫下的每一段，<br>都記得在第幾頁</h2>
+        <p style="margin: 20px 0 0; font-size: 17px; line-height: 1.8; color: #4a4f57">PDF 和 EPUB 直接在瀏覽器讀，四種顏色畫線。紙本書也能手動記下引文。送到白板就是一張畫線卡，點出處回到書裡那一頁。</p>
+      </div>
+      <div class="art">
+        <div class="shelf" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; padding: 28px; border-radius: 20px; border: 1px solid #e3dfd2; background: #ffffff">
+          <div><div style="aspect-ratio: 2 / 3; border-radius: 6px; background: #1a3f9e; display: flex; align-items: flex-end; padding: 12px; color: #ffffff; font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 15px">快思慢想</div><div style="margin-top: 8px; height: 4px; border-radius: 2px; background: #efece3"><div style="width: 64%; height: 4px; border-radius: 2px; background: #2557d6"></div></div><div style="margin-top: 6px; font-size: 12px; color: #6b6f76">EPUB · 64%</div></div>
+          <div><div style="aspect-ratio: 2 / 3; border-radius: 6px; background: #c2410c; display: flex; align-items: flex-end; padding: 12px; color: #ffffff; font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 15px">原子習慣</div><div style="margin-top: 8px; height: 4px; border-radius: 2px; background: #efece3"><div style="width: 100%; height: 4px; border-radius: 2px; background: #2557d6"></div></div><div style="margin-top: 6px; font-size: 12px; color: #6b6f76">紙本 · 讀完</div></div>
+          <div><div style="aspect-ratio: 2 / 3; border-radius: 6px; background: #166534; display: flex; align-items: flex-end; padding: 12px; color: #ffffff; font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 15px">深度工作力</div><div style="margin-top: 8px; height: 4px; border-radius: 2px; background: #efece3"><div style="width: 22%; height: 4px; border-radius: 2px; background: #2557d6"></div></div><div style="margin-top: 6px; font-size: 12px; color: #6b6f76">PDF · 22%</div></div>
+          <div><div style="aspect-ratio: 2 / 3; border-radius: 6px; background: #3f3f46; display: flex; align-items: flex-end; padding: 12px; color: #ffffff; font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 15px">設計的心理學</div><div style="margin-top: 8px; height: 4px; border-radius: 2px; background: #efece3"><div style="width: 8%; height: 4px; border-radius: 2px; background: #2557d6"></div></div><div style="margin-top: 6px; font-size: 12px; color: #6b6f76">EPUB · 8%</div></div>
+          <div style="grid-column: span 4; padding: 16px 18px; border-radius: 4px; background: #ffffff; border: 1px solid #e3dfd2; border-top: 4px solid #86efac; font-size: 15px; line-height: 1.7">「習慣是自我改善的複利。」<span style="display: block; margin-top: 6px; font-size: 13px; color: #2557d6">— 原子習慣 p.18</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="claude" class="pad" style="padding: 112px 40px">
+    <div class="split" style="max-width: 1200px; margin: 0 auto; flex-direction: row-reverse">
+      <div class="copy">
+        <h2 class="sec-h" style="margin: 0; font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 40px; line-height: 1.3">讓 AI 讀你的白板</h2>
+        <p style="margin: 20px 0 0; font-size: 17px; line-height: 1.8; color: #4a4f57">在 AI 助理（例如 Claude）加上 Think Space，它就能搜尋你的筆記、讀白板、整理收件匣。要不要讓它修改，由你在授權時決定；它沒有刪除的工具。</p>
+      </div>
+      <div class="art">
+        <div style="border-radius: 20px; border: 1px solid #e3dfd2; background: #ffffff; padding: 24px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 30px 60px -30px rgba(31,35,40,0.2)">
+          <div style="align-self: flex-end; max-width: 80%; padding: 12px 16px; border-radius: 16px; background: #f1eee5; font-size: 15px; line-height: 1.7">我讀快思慢想畫了哪些線？幫我整理成一塊白板</div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #4a4f57">
+            <span style="padding: 4px 10px; border-radius: 999px; border: 1px solid #e3dfd2">list_highlights</span>
+            <span style="padding: 4px 10px; border-radius: 999px; border: 1px solid #e3dfd2">create_space</span>
+            <span style="padding: 4px 10px; border-radius: 999px; border: 1px solid #e3dfd2">add_to_space</span>
+          </div>
+          <div style="max-width: 88%; font-size: 15px; line-height: 1.8">找到 14 段畫線，依「系統一」「系統二」「偏誤」分成三個框，建好了：<a href="#board" style="color: #2557d6">快思慢想：畫線整理</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="invite" class="dots pad" style="padding: 120px 40px; text-align: center">
+    <div style="max-width: 720px; margin: 0 auto">
+      <h2 class="sec-h" style="margin: 0; font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 44px; line-height: 1.3">想一起用？</h2>
+      <p style="margin: 20px 0 0; font-size: 18px; line-height: 1.8; color: #4a4f57">想用的話，寄信給我，我會幫你開一個 <b>你的名字.thinkspace.page</b>：資料是你自己獨立的一份，用你的 Google 帳號登入。</p>
+      <div style="display: flex; gap: 12px; justify-content: center; margin-top: 36px; flex-wrap: wrap">
+        <button type="button" popovertarget="invite-box" style="display: inline-flex; align-items: center; height: 52px; padding: 0 28px; border-radius: 12px; background: #2557d6; color: #ffffff; text-decoration: none; font-size: 17px; font-weight: 500; border: 0; font-family: inherit; cursor: pointer">索取邀請</button>
+        <a href="https://try.thinkspace.page" style="display: inline-flex; align-items: center; height: 52px; padding: 0 28px; border-radius: 12px; background: #ffffff; color: #2557d6; border: 1px solid #c9d6f5; text-decoration: none; font-size: 17px; font-weight: 500">先試試看</a>
+      </div>
+    </div>
+  </section>
+
+
+  <div id="invite-box" popover class="invite-box">
+    <h3 style="margin: 0; font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 24px">索取邀請</h3>
+    <p style="margin: 14px 0 0; font-size: 16px; line-height: 1.8; color: #4a4f57">寄信到</p>
+    <p style="margin: 4px 0 0; font-size: 20px; font-weight: 700; user-select: all; word-break: break-all">invite@thinkspace.page</p>
+    <p style="margin: 18px 0 0; font-size: 16px; color: #4a4f57">信裡請寫：</p>
+    <ol>
+      <li>想要的網址：<b>名稱.thinkspace.page</b></li>
+      <li>登入用的 <b>Google email</b>（Gmail 或 Google Workspace）</li>
+      <li>想拿它做什麼（可以不寫）</li>
+    </ol>
+    <div style="display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap">
+      <a href="mailto:invite@thinkspace.page?subject=%E6%83%B3%E7%94%A8%20Think%20Space&amp;body=%E6%83%B3%E8%A6%81%E7%9A%84%E7%B6%B2%E5%9D%80%EF%BC%9A____.thinkspace.page%0A%E7%99%BB%E5%85%A5%E7%94%A8%E7%9A%84%20Google%20email%EF%BC%9A%0A%E6%83%B3%E6%8B%BF%E5%AE%83%E5%81%9A%E4%BB%80%E9%BA%BC%EF%BC%88%E5%8F%AF%E4%BB%A5%E4%B8%8D%E5%AF%AB%EF%BC%89%EF%BC%9A%0A" style="display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 10px; background: #2557d6; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 500">打開寫信</a>
+      <button type="button" popovertarget="invite-box" popovertargetaction="hide" style="height: 44px; padding: 0 20px; border-radius: 10px; background: #ffffff; color: #4a4f57; border: 1px solid #d8d4c8; font-family: inherit; font-size: 15px; cursor: pointer">關閉</button>
+    </div>
+  </div>
+
+  <footer class="pad" style="padding: 32px 40px; border-top: 1px solid #ebe7dc; font-size: 14px; color: #6b6f76">
+    <div style="max-width: 1200px; margin: 0 auto; display: flex; gap: 24px; flex-wrap: wrap; align-items: center">
+      <span>© 2026 Think Space</span>
+      <a href="https://paul.thinkspace.page/privacy" style="color: #6b6f76">隱私權政策</a>
+    </div>
+  </footer>
+</div>
+</body>
+</html>

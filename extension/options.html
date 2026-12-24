@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <title>Think Space 剪輯選項</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <form id="form" class="options">
+      <label for="server">Think Space 網址</label>
+      <input id="server" type="url" placeholder="https://think.example.com" required>
+      <p class="hint">剪下來的網頁會存到這個網站的收件匣（「存網址」），讀過再放到文件。</p>
+      <div class="acts"><button type="submit" class="primary">儲存</button></div>
+      <p id="status" class="note" aria-live="polite"></p>
+    </form>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

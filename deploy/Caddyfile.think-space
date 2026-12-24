@@ -1,0 +1,32 @@
+# 參考副本，不是設定來源。正式環境的 site block 在 vm-ops repo 的
+# hosts/free-arm-vm/config/ingress/Caddyfile（easylive1989/vm-ops），要改就改那邊。
+# 不能直接 append 到共用 Caddyfile：`(tunnel)` snippet 定義在共用檔裡，這段單獨拿出來
+# 也沒辦法 validate。加網域要同時動 Caddyfile、cloudflared 的 config.yml 和 DNS，
+# 步驟見 vm-ops 的 hosts/free-arm-vm/README.md「Cloudflare Tunnel」一節。
+
+# 2026-11-18 起 Paul 的網站在 paul.thinkspace.page（走下面 *.thinkspace.page 那段）；這段留給舊網址，舊連結、CLI、擴充功能照樣能用。
+http://think.paul-learning.dev:8080 {
+	import tunnel
+	encode zstd gzip
+	# Paul 的容器在 edge 網路上的別名。不寫 think-space：那是 compose 的 service 名稱，別的 project 取了同名的 service
+	# 就會輪流接到，think-space-paul 只有 Paul 的容器有。
+	reverse_proxy think-space-paul:8787 {
+		# 登入限流取 X-Forwarded-For 的最後一項。Caddy 信任 cloudflared 時會保留原值再接上
+		# cloudflared 的 IP，最後一項就變成所有人共用的 172.20.0.x，所以只送真實 IP。
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+# 一人一個容器（docs/superpowers/specs/2026-12-10-instances-design.md）：<名稱>.thinkspace.page 轉到容器
+# think-space-<名稱>（{labels.2} 是主機名稱從右邊數的第三段）。Paul 的容器在 edge 網路上另有別名 think-space-paul，
+# 所以 paul.thinkspace.page 照舊；之後加人不用再改這裡。沒有那個容器的子網域連不上，Caddy 回 502（不用 handle_errors 改成
+# 404：容器換版的那幾秒也是 502，改成 404 的話開著的網頁會以為東西不見了）。2026-12-10 用 Caddy 2.10.2 試過這一段。
+# 順序：先部署有別名的那一版，再換上這一段，不然 paul.thinkspace.page 會先變成 502。
+# cloudflared 要有 `*.thinkspace.page` 的 ingress，DNS 是 `*.thinkspace.page` 的橘雲 CNAME。
+http://*.thinkspace.page:8080 {
+	import tunnel
+	encode zstd gzip
+	reverse_proxy think-space-{labels.2}:8787 {
+		header_up X-Forwarded-For {client_ip}
+	}
+}

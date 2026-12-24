@@ -1,0 +1,28 @@
+# 測試怎麼跑、怎麼寫
+
+從 `CLAUDE.md` 搬過來的測試細節。指令見 `CLAUDE.md` 的「指令」。
+
+## 單元測試
+
+CI 只有 2 顆 CPU，所以每個 workspace 的 vitest 至少 2 個 worker（`maxWorkers`）；web 是 `pool: "vmThreads"`（一個 worker 一個 jsdom，`window.location` 不能重新定義：離開網站用 `ui/leave-site.ts` 的 `leaveTo`，測試 mock 它）；server 不用 `isolate: false`（解析網頁的 worker thread 會留到下一個測試檔、讓它逾時）。單元測試一定要跑到程式，不能只檢查常數的值（`shared/test/test-rules.test.ts`）。
+
+## e2e
+
+- 需要 Chrome。harness 會依序找 `CHROME_PATH`、macOS 或 Linux 的 Chrome，最後找 Playwright 下載的 Chromium。
+- 雲端環境可以先執行 `npx playwright-core install chromium`；缺系統套件時再執行 `npx playwright-core install-deps chromium`，這一步需要 root。
+- 每個情境都會用全新的資料庫與伺服器；情境可以 export 自己的 `harness`（例如 `single-owner` 自己開一台伺服器）。
+- 情境在 Mac 與 Linux 都要能跑：把游標移到全文開頭、結尾，或選到行首，用 `web/e2e/keys.ts` 的按鍵（`Ctrl+End`、`Shift+Home` 在 macOS 的行為不同）。
+- `clipper` 需要 Playwright 的 Chromium（`npx playwright-core install chromium`）：一般的 Chrome 不再從命令列載入擴充功能。
+- **測試永遠不打到外部服務**：AI（Claude、OpenAI、Cloudflare）、Groq、Google 登入都有假的 server（`web/e2e/fake-*.ts`），由 `ANTHROPIC_BASE_URL`、`OPENAI_BASE_URL`、`CLOUDFLARE_BASE_URL`、`GROQ_BASE_URL`、`GOOGLE_BASE_URL` 指過去；這些變數只在非 production 讀，正式環境設了拒絕啟動。開發、測試、e2e 永遠不碰 R2。抓網頁的 `IMPORT_ALLOW_PRIVATE=true` 只給測試用。
+
+## 架構測試
+
+規範由測試自動檢查，跑在 `npm test` 裡（不用 ESLint；`scripts/arch/imports.ts` 讀 import）。失敗時列出哪個檔案、哪一行、違反哪一條；真的需要破例時加進測試的例外清單並寫明原因。
+
+- `server/test/architecture.test.ts`：`domain/` 只 import `domain/`、`@think/shared`、`node:crypto`；`application/` 只 import `domain/`、`application/`、`@think/shared`、`zod`、`node:crypto`、`node:path`；`infrastructure/` 不 import `http/`、`mcp/` 與組裝；`http/`、`mcp/` 不用 `infrastructure/`；`better-sqlite3` 只在 `db/`、`infrastructure/`、組裝與 `cli/`。
+- `shared/test/workspaces.test.ts`：`shared/` 不 import 別的 workspace、不用 `node:` 與 `fractional-indexing` 以外的套件；`web/src`、`cli/src`、`server/src` 不互相 import；`trial/src` 只帶 `shared`、`server`；一律用 `@think/shared`，不用路徑。
+- `web/test/bundle-boundaries.test.ts`：每個入口只沿著靜態 import 走，不能碰到不該下載的套件與別種圖的編輯器；該 lazy 的只能用 `import()`。
+- `web/test/tsx-rules.test.ts`：inline `style` 不設字型、字級、色碼與 px；`dangerouslySetInnerHTML` 只在先經過 DOMPurify 或跳脫的檔案；沒有 `eval`、`new Function`；只有 icon 的按鈕一定有 `aria-label`。
+- `web/test/design-tokens.test.ts`、`web/test/ui-text.test.ts`：見 `CLAUDE.md` 的「樣式」「介面文字」。
+- `server/test/unused-files.test.ts` 的「which tables may name a stored file」：資料庫的每張表都要列在 `infrastructure/sqlite/unused-file-repository.ts` 的 `FILE_NAMING_COLUMNS`（可能提到圖片、影片的 id，每天的檢查會掃）或 `NEVER_NAMES_FILES`；新加的表沒歸類就失敗，免得它提到的圖被當成沒用到刪掉。
+

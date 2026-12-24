@@ -1,0 +1,196 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { AgentJob, AgentThreadView } from "@think/shared";
+import { makeApp, login } from "./helpers";
+import { createClaudeAgent } from "../src/infrastructure/ai/claude-agent";
+import { FAKE_CLAUDE_KEY, startFakeClaude } from "../../web/e2e/fake-claude";
+
+let claude: Awaited<ReturnType<typeof startFakeClaude>>;
+beforeAll(async () => { claude = await startFakeClaude(); });
+afterAll(() => claude.close());
+
+/** 2026-12-22 in Taipei, at this hour */
+const dec22 = (hour: number) => Date.parse("2026-12-22T00:00:00+08:00") + hour * 3600_000;
+const DAY = "2026-12-22";
+
+async function setup() {
+  const m = makeApp({ agentModels: [createClaudeAgent({ baseURL: claude.url })] });
+  m.clock.t = dec22(9);
+  const cookie = await login(m.app);
+  const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = { cookie }) =>
+    m.app.request(path, {
+      method,
+      headers: { ...headers, "X-Think-Key-Anthropic": FAKE_CLAUDE_KEY, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  /** the owner read an article and highlighted it on the 22nd; the review is made at 5:00 on the 23rd */
+  const aDay = async () => {
+    const a = m.services.reading.createArticle({ title: "慢慢讀", body: "慢慢讀反而記得更多。" });
+    expect((await call("POST", "/api/views", { kind: "article", id: a.id })).status).toBe(204);
+    const { highlight: h } = m.services.highlights.create({ quote: "慢慢讀反而記得更多", doc: { kind: "article", id: a.id }, locator: { kind: "article", start: 0, prefix: "", suffix: "" } });
+    m.clock.t = dec22(29);
+    m.services.reviews.makeDue();
+    return { a, h };
+  };
+  const invite = async () => (await (await call("GET", "/api/review/invite")).json()).invite;
+  const say = async (text: string, threadId?: string): Promise<AgentJob> => {
+    const res = await call("POST", `/api/review/${DAY}/ai`, { files: [], text, ...(threadId ? { threadId } : {}) });
+    expect(res.status, await res.clone().text()).toBe(202);
+    const job = (await res.json()) as AgentJob;
+    await m.services.agents.idle();
+    const view = (await (await call("GET", `/api/review/${DAY}/ai/threads/${job.threadId}`)).json()) as AgentThreadView;
+    return view.jobs.find((j) => j.id === job.id)!;
+  };
+  return { ...m, cookie, call, aDay, invite, say };
+}
+const script = (...tools: unknown[]) => `工具：${JSON.stringify(tools)}`;
+/** the tool results the model was given in the last request, parsed when they are JSON */
+const results = () => claude.requests.at(-1).messages
+  .flatMap((msg: any) => Array.isArray(msg.content) ? msg.content.filter((b: any) => b.type === "tool_result") : [])
+  .map((b: any) => { try { return JSON.parse(b.content); } catch { return b.content; } });
+
+describe("和 AI 一起回顧", () => {
+  it("answers a visitor with the same 401, and lets a read-only token only read", async () => {
+    const m = await setup();
+    await m.aDay();
+    const none = {};
+    for (const [method, path, body] of [
+      ["GET", "/api/review/invite"], ["POST", "/api/review/invite/dismiss", { day: DAY }],
+      ["POST", `/api/review/${DAY}/ai`, { files: [], text: "開始回顧" }], ["GET", `/api/review/${DAY}/ai/threads`],
+    ] as const) {
+      const res = await m.call(method, path, body, none);
+      expect(res.status, path).toBe(401);
+      expect(await res.json()).toEqual({ error: "unauthorized" });
+    }
+    const { token } = await (await m.call("POST", "/api/tokens", { name: "讀", readOnly: true })).json();
+    const bearer = { authorization: `Bearer ${token}` };
+    expect((await m.call("GET", "/api/review/invite", undefined, bearer)).status).toBe(200);
+    expect((await m.call("POST", "/api/review/invite/dismiss", { day: DAY }, bearer)).status).toBe(403);
+    expect((await m.call("POST", `/api/review/${DAY}/ai`, { files: [], text: "開始回顧" }, bearer)).status).toBe(403);
+  });
+
+  it("asks about the newest review with something in it, for two days, unless turned down or off", async () => {
+    const m = await setup();
+    expect(await m.invite()).toBeNull();
+    await m.aDay();
+    expect(await m.invite()).toEqual({ day: DAY, counts: { articles: 1, books: 0, spaces: 0, highlights: 1, notes: 1 } });
+    // off in the settings, and on again
+    const settings = async (body: unknown) => (await m.call("PUT", "/api/settings/review", body)).json();
+    expect(await settings({ enabled: true, hour: 5, invite: false })).toEqual({ enabled: true, hour: 5, invite: false });
+    expect(await m.invite()).toBeNull();
+    // a page that knows nothing of it keeps it as it was
+    expect(await settings({ enabled: true, hour: 6 })).toEqual({ enabled: true, hour: 6, invite: false });
+    await settings({ enabled: true, hour: 5, invite: true });
+    expect((await m.invite())?.day).toBe(DAY);
+    // 今天不用: on every device
+    expect((await m.call("POST", "/api/review/invite/dismiss", { day: "nope" })).status).toBe(400);
+    expect((await m.call("POST", "/api/review/invite/dismiss", { day: DAY })).status).toBe(204);
+    expect(await m.invite()).toBeNull();
+  });
+
+  it("stops asking two days after the review was made", async () => {
+    const m = await setup();
+    await m.aDay();
+    m.clock.t += 48 * 3600_000;
+    expect((await m.invite())?.day).toBe(DAY);
+    m.clock.t += 1;
+    expect(await m.invite()).toBeNull();
+  });
+
+  it("goes over the day with the read tools and the day's own, on a thread named by the day", async () => {
+    const m = await setup();
+    expect((await m.call("POST", `/api/review/${DAY}/ai`, { files: [], text: "開始回顧" })).status).toBe(404);
+    const { a, h } = await m.aDay();
+    expect((await m.call("POST", "/api/review/2026-12-21/ai", { files: [], text: "開始回顧" })).status).toBe(404);
+    const job = await m.say(`開始回顧 ${script({ name: "day_activity", input: {} }, { name: "plan_review", input: { questions: 4 } })}`);
+    expect(job.status).toBe("done");
+    expect(job.steps.map((s) => [s.tool, s.ok])).toEqual([["day_activity", true], ["plan_review", true]]);
+    const request = claude.requests.at(-1);
+    expect(request.system).toMatch(/^You are Think Space AI, the review partner/);
+    expect((request.tools ?? []).map((t: any) => t.name).sort()).toEqual([
+      "day_activity", "lookup", "plan_review", "read_book", "read_highlights", "read_other_article", "read_other_space", "save_review_note", "search",
+    ]);
+    const [activity, planned] = results();
+    expect(activity).toMatchObject({ day: DAY, articles: [{ id: a.id, title: "慢慢讀" }], highlights: [{ id: h.id, quote: "慢慢讀反而記得更多" }] });
+    expect(planned).toMatchObject({ ok: true, questions: 4 });
+    // started, not done: still asked about (to go on with it)
+    expect((await m.invite())?.day).toBe(DAY);
+    const { threads } = await (await m.call("GET", "/api/ai/threads")).json();
+    expect(threads[0]).toMatchObject({ id: job.threadId, scope: "review", scopeId: DAY, name: "12/22 的回顧" });
+    const view = await (await m.call("GET", `/api/review/${DAY}/ai/threads`)).json();
+    expect(view.threads.map((t: any) => t.id)).toEqual([job.threadId]);
+    expect(view.planned).toBe(4);
+    // out of range
+    await m.say(script({ name: "plan_review", input: { questions: 9 } }), job.threadId);
+    expect(results().at(-1)).toContain("3 到 5");
+  });
+
+  it("saves what was said as a new note in 回顧, writes it again while untouched, and never over the owner's edits", async () => {
+    const m = await setup();
+    const { a } = await m.aDay();
+    const first = await m.say(script({ name: "save_review_note", input: { title: "12/22 的回顧筆記", markdown: `- 想慢慢讀 [[${a.id}|慢慢讀]]、[[madeup|編的]]` } }));
+    expect(first.steps).toEqual([{ tool: "save_review_note", summary: "存了回顧筆記", ok: true }]);
+    const saved = results()[0];
+    const folder = m.services.reading.folders().find((f) => f.name === "回顧")!;
+    const note = m.services.reading.readArticle(saved.id)!;
+    expect(saved).toMatchObject({ ok: true, id: note.id, title: "12/22 的回顧筆記", folder: "回顧" });
+    expect(note).toMatchObject({ title: "12/22 的回顧筆記", folderId: folder.id, body: `- 想慢慢讀 [[${a.id}|慢慢讀]]、編的` });
+    // done: not asked about any more; the thread says which note
+    expect(await m.invite()).toBeNull();
+    expect((await (await m.call("GET", `/api/review/${DAY}/ai/threads`)).json()).note).toEqual({ id: note.id, title: "12/22 的回顧筆記" });
+    // again on the same thread: the same note, the same folder
+    await m.say(script({ name: "save_review_note", input: { title: "12/22 的回顧筆記", markdown: "第二版" } }), first.threadId);
+    expect(m.services.reading.readArticle(note.id)!.body).toBe("第二版");
+    expect(m.services.reading.folders().filter((f) => f.name === "回顧")).toHaveLength(1);
+    // the owner changed it: it is left alone, unless asked for a new one
+    const now = m.services.reading.readArticle(note.id)!;
+    m.services.reading.updateArticle(note.id, { base: now.version, body: "我自己改的" });
+    const refused = await m.say(script({ name: "save_review_note", input: { title: "t", markdown: "第三版" } }), first.threadId);
+    expect(refused.steps[0]!.ok).toBe(false);
+    expect(results()[0]).toContain("擁有者改過");
+    expect(m.services.reading.readArticle(note.id)!.body).toBe("我自己改的");
+    await m.say(script({ name: "save_review_note", input: { title: "另一篇", markdown: "第三版", new: true } }), first.threadId);
+    const other = results()[0];
+    expect(other.id).not.toBe(note.id);
+    expect(m.services.reading.readArticle(other.id)).toMatchObject({ body: "第三版", folderId: folder.id });
+  });
+
+  it("does not make the next day out of its own note, until the owner changes it", async () => {
+    const m = await setup();
+    await m.aDay();
+    await m.say(script({ name: "save_review_note", input: { title: "12/22 的回顧筆記", markdown: "想慢慢讀" } }));
+    const id = results()[0].id as string;
+    // the note is opened on the 23rd, and nothing else
+    expect((await m.call("POST", "/api/views", { kind: "article", id })).status).toBe(204);
+    m.clock.t = dec22(24 + 29);
+    m.services.reviews.makeDue();
+    expect(await m.invite()).toBeNull();
+
+    // the 24th: the owner writes in it, so it is theirs
+    const now = m.services.reading.readArticle(id)!;
+    m.services.reading.updateArticle(id, { base: now.version, body: "想慢慢讀，也想寫" });
+    m.clock.t = dec22(48 + 29);
+    m.services.reviews.makeDue();
+    expect(await m.invite()).toMatchObject({ day: "2026-12-24", counts: { notes: 1 } });
+  });
+
+  it("reads the inbox articles opened that day, and no other of the inbox", async () => {
+    const m = await setup();
+    const held = (title: string, body: string) => m.services.reading.sendToInbox({ title, body, source: "測試" }).article.id;
+    const opened = held("收件匣裡的", "先放著的內文");
+    const other = held("沒打開的", "別的內文");
+    expect((await m.call("POST", "/api/views", { kind: "article", id: opened })).status).toBe(204);
+    await m.aDay();
+    const job = await m.say(script({ name: "read_other_article", input: { id: opened } }, { name: "read_other_article", input: { id: other } }));
+    expect(job.steps.map((x) => x.ok)).toEqual([true, false]);
+    expect(results()[0]).toMatchObject({ title: "收件匣裡的", body: "先放著的內文" });
+  });
+
+  it("keeps a day to one conversation, begun from two tabs", async () => {
+    const m = await setup();
+    await m.aDay();
+    const first = await m.say("開始回顧");
+    expect((await m.say("開始回顧")).threadId).toBe(first.threadId);
+    const view = await (await m.call("GET", `/api/review/${DAY}/ai/threads`)).json();
+    expect(view.threads).toHaveLength(1);
+  });
+});

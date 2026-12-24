@@ -1,0 +1,23 @@
+# Only for deploy/test-image.sh: the same backup, to a local folder instead of R2.
+snapshot:
+  interval: 24h
+  retention: 24h
+dbs:
+  - path: ${DB_PATH}
+    replica:
+      type: file
+      path: ${LITESTREAM_FILE_REPLICA}
+      sync-interval: 1s
+  - path: ${ACCOUNTS_DB_PATH}
+    replica:
+      type: file
+      path: ${LITESTREAM_FILE_REPLICA}/accounts.db
+      sync-interval: 1s
+  - dir: ${ACCOUNTS_DIR}
+    pattern: think.db
+    recursive: true
+    watch: true
+    replica:
+      type: file
+      path: ${LITESTREAM_FILE_REPLICA}/accounts
+      sync-interval: 1s

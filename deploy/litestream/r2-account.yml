@@ -1,0 +1,14 @@
+# 多帳號: one account's Litestream backup in R2, as r2.yml's directory entry lays it out (accounts/<id>/think.db). The
+# server restores (and checks) one account's database with it, telling it ACCOUNT_ID and ACCOUNT_DB_PATH
+# (infrastructure/backup/database-copies.ts); deploy/entrypoint.sh hands its path over as LITESTREAM_ACCOUNT_CONFIG.
+dbs:
+  - path: ${ACCOUNT_DB_PATH}
+    replica:
+      type: s3
+      endpoint: https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com
+      region: auto
+      bucket: ${R2_BUCKET}
+      path: accounts/${ACCOUNT_ID}/think.db
+      access-key-id: ${R2_ACCESS_KEY_ID}
+      secret-access-key: ${R2_SECRET_ACCESS_KEY}
+      sync-interval: 1m

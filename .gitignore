@@ -1,0 +1,14 @@
+node_modules/
+data/
+dist/
+.env
+.superpowers/
+.claude/settings.local.json
+deploy/.env
+# PDD Kit: the verifier's local files (docs/pdd-kit.md)
+.pdd-kit/
+.lake/
+# local only: backups of real boards, wrangler's state, worktrees
+.whiteboards-tmp/
+.wrangler/
+.claude/worktrees/

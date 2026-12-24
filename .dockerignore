@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/.env*
+data
+**/data
+.git
+.superpowers
+.claude
+spike
+docs
+deploy
+!deploy/litestream
+!deploy/entrypoint.sh
+web/e2e
+**/test
+**/*.log

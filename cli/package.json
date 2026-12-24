@@ -1,0 +1,25 @@
+{
+  "name": "@think/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "think: read and edit Think Space spaces from the command line (made for AI agents)",
+  "bin": {
+    "think": "dist/think.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "esbuild src/bin.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/think.mjs --banner:js='#!/usr/bin/env node'",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@think/shared": "^0.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "vitest": "^5.0.5"
+  }
+}

@@ -1,0 +1,41 @@
+# Think Space on the VPS. No published ports: the machine's shared Caddy (/home/ubuntu/ingress)
+# reaches it over the external "edge" network. TLS ends at Cloudflare's edge: Caddy only takes the
+# plain HTTP that cloudflared forwards through the Cloudflare Tunnel.
+name: think-space
+
+services:
+  think-space:
+    image: think-space:${THINK_TAG:-latest}
+    container_name: think-space
+    restart: unless-stopped
+    init: true
+    # the server stops its background work first, then Litestream takes up to 30s for its last upload
+    stop_grace_period: 60s
+    # raw: values are taken literally, so a password or token containing $ is not cut short
+    env_file:
+      - path: .env
+        format: raw
+    environment:
+      # only the shared Caddy reaches this container, and it writes the visitor's address in X-Forwarded-For
+      # (Caddyfile.think-space): the limits on guessing passwords and tokens go by it
+      TRUST_PROXY: "true"
+    volumes:
+      - think-data:/data
+    networks:
+      edge:
+        # paul.thinkspace.page: Caddy sends <name>.thinkspace.page to think-space-<name> (Caddyfile.think-space)
+        aliases:
+          - think-space-paul
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  think-data:
+
+networks:
+  edge:
+    name: edge
+    external: true
