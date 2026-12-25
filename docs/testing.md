@@ -13,6 +13,7 @@ CI 只有 2 顆 CPU，所以每個 workspace 的 vitest 至少 2 個 worker（`m
 - 每個情境都會用全新的資料庫與伺服器；情境可以 export 自己的 `harness`（例如 `single-owner` 自己開一台伺服器）。
 - 情境在 Mac 與 Linux 都要能跑：把游標移到全文開頭、結尾，或選到行首，用 `web/e2e/keys.ts` 的按鍵（`Ctrl+End`、`Shift+Home` 在 macOS 的行為不同）。
 - `clipper` 需要 Playwright 的 Chromium（`npx playwright-core install chromium`）：一般的 Chrome 不再從命令列載入擴充功能。
+- 每個情境有自己的資料庫與檔案資料夾（`h.dataDir`、`h.filesDir`，在系統的暫存資料夾裡），跑完就刪；測試不能把東西寫進專案的 `server/data`。
 - **測試永遠不打到外部服務**：AI（Claude、OpenAI、Cloudflare）、Groq、Google 登入都有假的 server（`web/e2e/fake-*.ts`），由 `ANTHROPIC_BASE_URL`、`OPENAI_BASE_URL`、`CLOUDFLARE_BASE_URL`、`GROQ_BASE_URL`、`GOOGLE_BASE_URL` 指過去；這些變數只在非 production 讀，正式環境設了拒絕啟動。開發、測試、e2e 永遠不碰 R2。抓網頁的 `IMPORT_ALLOW_PRIVATE=true` 只給測試用。
 
 ## 架構測試
