@@ -41,12 +41,17 @@ export async function run(h: Harness) {
   // 6. what is opened is remembered as the page has been shown a moment, once a day each; not while the asking is off
   const reader = await h.newPage({ loggedIn: true });
   const open = async (path: string) => {
-    const said = reader.waitForResponse((r) => r.url().endsWith("/api/views") && r.request().method() === "POST");
+    // (the page left says how long it was read, too)
+    const id = path.split("/").at(-1);
+    const said = reader.waitForResponse((r) => r.url().endsWith("/api/views") && r.request().postDataJSON().id === id);
     await reader.goto(`${h.baseUrl}${path}`);
     equal((await said).status(), 204, `${path} opened`);
   };
   await put("/api/settings/review", { invite: false });
   await open(`/inbox/read/${unremembered}`);
+  // left while still off: read on after it is turned on, it would be remembered from then
+  await reader.goto("about:blank");
+  await reader.waitForTimeout(500);
   await put("/api/settings/review", { invite: true });
   for (const path of [`/read/${article}`, `/read/${article}`, `/inbox/read/${held}`, `/books/${book.id}`, `/s/${board}`, `/s/${mind}`]) await open(path);
   // a link to the site's own page (the reviews written before 2026-12-25 are full of them) opens here, with no page loaded
@@ -63,7 +68,7 @@ export async function run(h: Harness) {
     const db = new Database(join(h.dataDir, "e2e.db"));
     const noon = Date.parse(`${day}T12:00:00+08:00`);
     // all of it really read (what counts as that is the scenario review-read's)
-    db.prepare("UPDATE day_views SET day = ?, at = ?, read_at = ?").run(day, noon, noon);
+    db.prepare("UPDATE day_views SET day = ?, at = at - 86400000, read_at = ?").run(day, noon); // still in the order they were opened
     db.prepare("UPDATE highlights SET created_at = ?").run(noon);
     db.prepare("UPDATE articles SET created_at = ?, updated_at = ?").run(noon, noon);
     db.close();
