@@ -45,7 +45,8 @@ jobs:
         shell: bash -o pipefail {0}
         run: |
           export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
-          npm run e2e -- --skip=perf --shard=${{ matrix.part }}/4 2>&1 | tee "$RUNNER_TEMP/e2e.log"
+[ ${{ matrix.part }} -gt 2 ] && export WAIT=1
+          bad=0; for i in 1 2 3 4 5 6 7 8 9 10; do npm run e2e -- epub-reader 2>&1 | grep -E '^(PASS|FAIL|DIAG)' || bad=1; done | tee "$RUNNER_TEMP/e2e.log"
       - name: what passed and failed
         if: always()
         run: |

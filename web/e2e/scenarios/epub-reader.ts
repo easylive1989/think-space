@@ -349,8 +349,13 @@ async function highlights(h: Harness) {
   // 2. drawn in its colour over both paragraphs, and still after a page turned away and back
   await dialog.getByRole("button", { name: "完成" }).click();
   await eventually(async () => (await marks(owner, PINK)) >= 2, true, "drawn in pink over both paragraphs");
+  const state = () => owner.evaluate(() => ({ active: document.activeElement?.outerHTML.slice(0, 120), inDialog: !!document.activeElement?.closest("dialog"), open: [...document.querySelectorAll("dialog")].map((d) => d.open) }));
+  if (process.env.WAIT) await dialog.waitFor({ state: "hidden" });
+  const pressed = await state();
   await owner.keyboard.press("ArrowRight");
-  await eventually(async () => (await shownText(owner)).includes("段落標記2-3"), false, "a page on");
+  try { await eventually(async () => (await shownText(owner)).includes("段落標記2-3"), false, "a page on"); } catch (e) {
+    console.log("DIAG", JSON.stringify({ at: pressed, now: await state(), text: await shownText(owner) })); throw e;
+  }
   await owner.keyboard.press("ArrowLeft");
   await eventually(async () => (await shownText(owner)).includes("段落標記2-3"), true, "and back");
   await eventually(async () => (await marks(owner, PINK)) >= 2, true, "drawn after turning back");
