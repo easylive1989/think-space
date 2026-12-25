@@ -1,5 +1,6 @@
 import type { FolderColor, FolderIconName, FolderRecord } from "@think/shared";
 import { DomainError } from "./errors";
+import { wouldLoop } from "./folder-loop";
 
 /**
  * The Folder aggregate: a folder in the reading area's tree. Folders nest without limit, never inside themselves,
@@ -25,15 +26,20 @@ export function iconFolder(folder: Folder, icon: FolderIconName | null, now: num
   return { ...rest, ...(icon ? { icon } : {}), updatedAt: now };
 }
 
+/** the folder each folder is in; one at the top has none */
+function parentsOf(all: ReadonlyMap<string, Folder>): Map<string, string> {
+  const parents = new Map<string, string>();
+  for (const [id, f] of all) if (f.parentId) parents.set(id, f.parentId);
+  return parents;
+}
+
 /**
  * parentId null: to the top, where a folder coming from below takes `topPosition` (after every other top folder) and
  * one already there keeps its place; below a folder it has none. Throws DomainError("folder_cycle") for a move into
  * the folder itself or below it
  */
 export function moveFolder(folder: Folder, parentId: string | null, all: ReadonlyMap<string, Folder>, now: number, topPosition?: number): Folder {
-  for (let id: string | undefined = parentId ?? undefined, steps = 0; id && steps <= all.size; id = all.get(id)?.parentId, steps++) {
-    if (id === folder.id) throw new DomainError("folder_cycle");
-  }
+  if (parentId && wouldLoop(folder.id, parentId, parentsOf(all))) throw new DomainError("folder_cycle");
   const { parentId: _, position: __, ...rest } = folder;
   const position = parentId ? undefined : !folder.parentId ? folder.position : topPosition;
   return { ...rest, ...(parentId ? { parentId } : {}), ...(position === undefined ? {} : { position }), updatedAt: now };

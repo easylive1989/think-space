@@ -12,4 +12,5 @@ lean_lib Domain where
   srcDir := "src/domain"
   roots := #[
     `«article-version-limits.types», `«article-version-limits.spec», `«article-version-limits.def», `«article-version-limits.proof»,
+    `«folder-loop.types», `«folder-loop.spec», `«folder-loop.def», `«folder-loop.proof»,
     `«viewer.types», `«viewer.def», `«viewer.proof»]
