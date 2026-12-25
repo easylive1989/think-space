@@ -1,28 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { emptyActivity } from "../../src/domain/daily-review";
-import { REVIEW_INVITE_MS, activityCounts, inviteDay, knownMentions, reviewChatName } from "../../src/domain/review-chat";
+import { emptyActivity } from "../../src/domain/day-activity";
+import { activityCounts, canReview, inviteDays, knownMentions, reviewChatName, stillAsked } from "../../src/domain/review-chat";
 
-const settings = { enabled: true, hour: 5, invite: true };
-const madeAt = Date.parse("2026-12-23T05:00:00+08:00");
-const latest = { day: "2026-12-22", madeAt };
+const at = (iso: string) => Date.parse(iso);
 
 describe("which day the owner is asked to review", () => {
-  it("is the newest review with something in it, while it is two days old at most", () => {
-    expect(inviteDay(latest, undefined, settings, madeAt + 60_000)).toBe("2026-12-22");
-    expect(inviteDay(latest, undefined, settings, madeAt + REVIEW_INVITE_MS)).toBe("2026-12-22");
-    expect(inviteDay(latest, undefined, settings, madeAt + REVIEW_INVITE_MS + 1)).toBeUndefined();
-    expect(inviteDay(undefined, undefined, settings, madeAt)).toBeUndefined();
+  it("is yesterday from 5:00 on, or the day before it: two days at most", () => {
+    expect(inviteDays(at("2026-12-23T05:00:00+08:00"))).toEqual(["2026-12-22", "2026-12-21"]);
+    expect(inviteDays(at("2026-12-24T04:59:00+08:00"))).toEqual(["2026-12-22", "2026-12-21"]);
+    expect(inviteDays(at("2026-12-24T05:00:00+08:00"))).toEqual(["2026-12-23", "2026-12-22"]);
   });
 
   it("asks again while a review was only started, never once it is done or turned down", () => {
-    expect(inviteDay(latest, { state: "started" }, settings, madeAt)).toBe("2026-12-22");
-    expect(inviteDay(latest, { state: "done" }, settings, madeAt)).toBeUndefined();
-    expect(inviteDay(latest, { state: "dismissed" }, settings, madeAt)).toBeUndefined();
+    expect([undefined, { state: "started" as const }, { state: "done" as const }, { state: "dismissed" as const }].map(stillAsked)).toEqual([true, true, false, false]);
+  });
+});
+
+describe("whether a day can be gone over", () => {
+  const now = at("2026-12-23T09:00:00+08:00");
+  it("is once it is over and had something", () => {
+    expect(canReview("2026-12-22", now, undefined, () => true)).toBe(true);
+    expect(canReview("2026-12-22", now, undefined, () => false)).toBe(false);
+    expect(canReview("2026-12-23", now, undefined, () => true)).toBe(false);
   });
 
-  it("asks nothing while reviews or the asking are off", () => {
-    expect(inviteDay(latest, undefined, { ...settings, invite: false }, madeAt)).toBeUndefined();
-    expect(inviteDay(latest, undefined, { ...settings, enabled: false }, madeAt)).toBeUndefined();
+  it("stays so for a conversation begun, though what the day had is forgotten", () => {
+    expect(canReview("2026-10-01", now, { state: "done" }, () => false)).toBe(true);
+    expect(canReview("2026-10-01", now, { state: "dismissed" }, () => false)).toBe(false);
   });
 });
 

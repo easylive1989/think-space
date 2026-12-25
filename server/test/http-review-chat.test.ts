@@ -22,13 +22,12 @@ async function setup() {
       headers: { ...headers, "X-Think-Key-Anthropic": FAKE_CLAUDE_KEY, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  /** the owner read an article and highlighted it on the 22nd; the review is made at 5:00 on the 23rd */
+  /** the owner read an article and highlighted it on the 22nd; it may be gone over from 5:00 on the 23rd */
   const aDay = async () => {
     const a = m.services.reading.createArticle({ title: "慢慢讀", body: "慢慢讀反而記得更多。" });
     expect((await call("POST", "/api/views", { kind: "article", id: a.id })).status).toBe(204);
     const { highlight: h } = m.services.highlights.create({ quote: "慢慢讀反而記得更多", doc: { kind: "article", id: a.id }, locator: { kind: "article", start: 0, prefix: "", suffix: "" } });
     m.clock.t = dec22(29);
-    m.services.reviews.makeDue();
     return { a, h };
   };
   const invite = async () => (await (await call("GET", "/api/review/invite")).json()).invite;
@@ -68,18 +67,19 @@ describe("和 AI 一起回顧", () => {
     expect((await m.call("POST", `/api/review/${DAY}/ai`, { files: [], text: "開始回顧" }, bearer)).status).toBe(403);
   });
 
-  it("asks about the newest review with something in it, for two days, unless turned down or off", async () => {
+  it("asks about the day before once it is 5:00, unless turned down or off", async () => {
     const m = await setup();
     expect(await m.invite()).toBeNull();
     await m.aDay();
     expect(await m.invite()).toEqual({ day: DAY, counts: { articles: 1, books: 0, spaces: 0, highlights: 1, notes: 1 } });
+    m.clock.t -= 1;
+    expect(await m.invite()).toBeNull();
+    m.clock.t += 1;
     // off in the settings, and on again
     const settings = async (body: unknown) => (await m.call("PUT", "/api/settings/review", body)).json();
-    expect(await settings({ enabled: true, hour: 5, invite: false })).toEqual({ enabled: true, hour: 5, invite: false });
+    expect(await settings({ invite: false })).toEqual({ invite: false });
     expect(await m.invite()).toBeNull();
-    // a page that knows nothing of it keeps it as it was
-    expect(await settings({ enabled: true, hour: 6 })).toEqual({ enabled: true, hour: 6, invite: false });
-    await settings({ enabled: true, hour: 5, invite: true });
+    await settings({ invite: true });
     expect((await m.invite())?.day).toBe(DAY);
     // 今天不用: on every device
     expect((await m.call("POST", "/api/review/invite/dismiss", { day: "nope" })).status).toBe(400);
@@ -87,12 +87,19 @@ describe("和 AI 一起回顧", () => {
     expect(await m.invite()).toBeNull();
   });
 
-  it("stops asking two days after the review was made", async () => {
+  it("asks for two days, and about a newer day as soon as that one had something", async () => {
     const m = await setup();
-    await m.aDay();
-    m.clock.t += 48 * 3600_000;
+    const { a } = await m.aDay();
+    m.clock.t = dec22(48 + 29) - 1;
     expect((await m.invite())?.day).toBe(DAY);
     m.clock.t += 1;
+    expect(await m.invite()).toBeNull();
+    m.clock.t = dec22(24 + 10);
+    await m.call("POST", "/api/views", { kind: "article", id: a.id });
+    m.clock.t = dec22(24 + 29);
+    expect((await m.invite())?.day).toBe("2026-12-23");
+    // that one turned down: the older one is not asked about instead
+    await m.call("POST", "/api/review/invite/dismiss", { day: "2026-12-23" });
     expect(await m.invite()).toBeNull();
   });
 
@@ -162,14 +169,12 @@ describe("和 AI 一起回顧", () => {
     // the note is opened on the 23rd, and nothing else
     expect((await m.call("POST", "/api/views", { kind: "article", id })).status).toBe(204);
     m.clock.t = dec22(24 + 29);
-    m.services.reviews.makeDue();
     expect(await m.invite()).toBeNull();
 
     // the 24th: the owner writes in it, so it is theirs
     const now = m.services.reading.readArticle(id)!;
     m.services.reading.updateArticle(id, { base: now.version, body: "想慢慢讀，也想寫" });
     m.clock.t = dec22(48 + 29);
-    m.services.reviews.makeDue();
     expect(await m.invite()).toMatchObject({ day: "2026-12-24", counts: { notes: 1 } });
   });
 

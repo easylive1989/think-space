@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { INBOX_DAYS, highlightLabel, isSpaceKind, type EbookProgress, type HighlightDoc } from "@think/shared";
-import { DEFAULT_REVIEW_SETTINGS, emptyActivity, isReviewHour, type DayActivity, type ReviewSettings } from "../../domain/daily-review";
-import type { DailyReviewStore, ReviewChatStore } from "../../domain/repositories";
+import { DEFAULT_REVIEW_SETTINGS, emptyActivity, type DayActivity, type ReviewSettings } from "../../domain/day-activity";
+import type { DayActivityStore, ReviewChatStore } from "../../domain/repositories";
 import type { ReviewChatState } from "../../domain/review-chat";
 
 const DAY_MS = 86_400_000;
@@ -18,10 +18,12 @@ const percentOf = (progress: string | null): number | undefined => {
   }
 };
 
-/** 每日回顧's reads and writes: cross-table reads in SQL, as the card wall's */
-export function createSqliteDailyReviewStore(db: Database.Database): DailyReviewStore {
+/** what each day had: cross-table reads in SQL, as the card wall's */
+export function createSqliteDayActivityStore(db: Database.Database): DayActivityStore {
+  // the reviews written into the inbox every morning until 2026-12-25 (ADR 0102; nothing writes the table any more):
+  // those still kept are not something the owner did that day
   const reviewIds = "SELECT article_id FROM daily_reviews WHERE article_id IS NOT NULL";
-  // 和 AI 一起回顧's note as the AI wrote it: like the review itself, not something the owner did that day (once they
+  // 和 AI 一起回顧's note as the AI wrote it: not something the owner did that day (once they
   // change it, it is theirs). Without this a review alone would make the next day's
   const aiNotes = "SELECT c.note_id FROM review_chats c JOIN articles n ON n.id = c.note_id WHERE n.version <= c.note_version";
   const article = db.prepare<[string], { inbox_since: number | null }>(
@@ -69,8 +71,6 @@ export function createSqliteDailyReviewStore(db: Database.Database): DailyReview
       AND (kept_version IS NULL OR version > kept_version)
       AND ((created_at >= ? AND created_at < ?) OR (updated_at >= ? AND updated_at < ?))
     ORDER BY created_at, id LIMIT ${MAX}`);
-  const reviewOf = db.prepare<[string], { article_id: string | null }>("SELECT article_id FROM daily_reviews WHERE day = ?");
-  const markMade = db.prepare("INSERT OR REPLACE INTO daily_reviews (day, article_id, made_at) VALUES (?, ?, ?)");
   const forget = db.prepare("DELETE FROM day_views WHERE day < ?");
   const readSettings = db.prepare<[], string>("SELECT value FROM meta WHERE key = 'review.settings'").pluck();
   const writeSettings = db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('review.settings', ?)");
@@ -78,14 +78,15 @@ export function createSqliteDailyReviewStore(db: Database.Database): DailyReview
   return {
     settings(): ReviewSettings {
       try {
-        const v = JSON.parse(readSettings.get() ?? "null") as Partial<ReviewSettings> | null;
-        if (v && typeof v.enabled === "boolean" && isReviewHour(v.hour)) return { enabled: v.enabled, hour: v.hour, invite: v.invite !== false };
+        // saved before 2026-12-25 it had enabled (the review made every morning) too: off, nothing was asked nor remembered
+        const v = JSON.parse(readSettings.get() ?? "null") as { invite?: unknown; enabled?: unknown } | null;
+        if (v) return { invite: v.invite !== false && v.enabled !== false };
       } catch { /* the default */ }
       return { ...DEFAULT_REVIEW_SETTINGS };
     },
 
     saveSettings(s) {
-      writeSettings.run(JSON.stringify({ enabled: s.enabled, hour: s.hour, invite: s.invite }));
+      writeSettings.run(JSON.stringify({ invite: s.invite }));
     },
 
     record({ day, kind, id, at }) {
@@ -148,30 +149,17 @@ export function createSqliteDailyReviewStore(db: Database.Database): DailyReview
       return activity;
     },
 
-    reviewOf(day) {
-      const r = reviewOf.get(day);
-      return r && { articleId: r.article_id };
-    },
-    markMade(day, articleId, now) { markMade.run(day, articleId, now); },
     forgetBefore(day) { forget.run(day); },
   };
 }
 
-/** 和 AI 一起回顧's days (schema v65), read with 每日回顧's */
+/** 和 AI 一起回顧's days (schema v65) */
 export function createSqliteReviewChatStore(db: Database.Database): ReviewChatStore {
-  const latest = db.prepare<[], { day: string; made_at: number }>(
-    "SELECT day, made_at FROM daily_reviews WHERE article_id IS NOT NULL ORDER BY day DESC LIMIT 1");
-  const made = db.prepare<[string], { n: number }>("SELECT 1 AS n FROM daily_reviews WHERE day = ? AND article_id IS NOT NULL");
   const read = db.prepare<[string], { state: string; planned: number | null; note_id: string | null; note_version: number | null }>(
     "SELECT state, planned, note_id, note_version FROM review_chats WHERE day = ?");
   const write = db.prepare("INSERT OR REPLACE INTO review_chats (day, state, planned, note_id, note_version, at) VALUES (?, ?, ?, ?, ?, ?)");
   const states = new Set<string>(["started", "done", "dismissed"]);
   return {
-    latestReview() {
-      const r = latest.get();
-      return r && { day: r.day, madeAt: r.made_at };
-    },
-    hasReview: (day) => !!made.get(day),
     chat(day) {
       const r = read.get(day);
       if (!r || !states.has(r.state)) return undefined;

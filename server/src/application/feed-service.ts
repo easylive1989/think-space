@@ -6,7 +6,6 @@ import {
 import { inInbox, skipHeld, unskipHeld, type Article } from "../domain/article";
 import { SKIP_GRACE_MS, inboxCutoff, isFreshEntry, moveFeed, moveFeedTo, newFeed, renameFeed, type Feed } from "../domain/feed";
 import { DomainError } from "../domain/errors";
-import { REVIEW_SOURCE } from "../domain/daily-review";
 import type { FeedGroupRepository, FeedRepository, InboxArticleRepository, InboxRepository, StoredInboxItem } from "../domain/repositories";
 import type { FeedEntry, FeedReader } from "./feed-reader";
 import { ImportError, pageAddress } from "./page-reader";
@@ -385,9 +384,7 @@ export function createFeedService(deps: {
 
     sources() {
       const counts = held.sentInCounts();
-      const all = counts.some((c) => c.source === null) ? counts : [{ source: null, unread: 0 }, ...counts];
-      // 每日回顧 first, above 存網址 (2026-12-16, Paul)
-      return [...all.filter((c) => c.source === REVIEW_SOURCE), ...all.filter((c) => c.source !== REVIEW_SOURCE)];
+      return counts.some((c) => c.source === null) ? counts : [{ source: null, unread: 0 }, ...counts];
     },
 
     readItem,

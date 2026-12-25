@@ -1,8 +1,8 @@
 import { isDay } from "@think/shared";
-import { dayBounds, type DayActivity } from "../../domain/daily-review";
+import { dayBounds, isEmptyActivity, type DayActivity } from "../../domain/day-activity";
 import { DomainError } from "../../domain/errors";
-import type { DailyReviewStore, ReviewChatStore } from "../../domain/repositories";
-import { REVIEW_FOLDER, REVIEW_QUESTIONS_MAX, REVIEW_QUESTIONS_MIN, knownMentions, reviewChatName } from "../../domain/review-chat";
+import type { DayActivityStore, ReviewChatStore } from "../../domain/repositories";
+import { canReview, REVIEW_FOLDER, REVIEW_QUESTIONS_MAX, REVIEW_QUESTIONS_MIN, knownMentions, reviewChatName } from "../../domain/review-chat";
 import type { AgentHost } from "../agent-job-service";
 import type { AgentTool, ToolOutcome } from "../agent-loop";
 import type { ReadingService } from "../reading-service";
@@ -40,21 +40,21 @@ const fail = (content: string, summary: string): ToolOutcome => ({ content, isEr
 export function createReviewAgentHost(deps: {
   uow: UnitOfWork;
   reading: AskReading;
-  reviews: DailyReviewStore;
+  days: DayActivityStore;
   chats: ReviewChatStore;
   articles: Pick<ReadingService, "folders" | "createFolder" | "createArticle" | "readArticle" | "updateArticle">;
   mentionable: (ids: string[]) => Set<string>;
   now: () => number;
 }): AgentHost {
   const { chats } = deps;
-  const activity = (day: string): DayActivity => deps.reviews.activity(day, dayBounds(day, deps.reviews.settings()), deps.now());
+  const activity = (day: string): DayActivity => deps.days.activity(day, dayBounds(day), deps.now());
   const folder = () =>
     deps.articles.folders().find((f) => !f.parentId && f.name === REVIEW_FOLDER) ?? deps.articles.createFolder(REVIEW_FOLDER);
 
   return {
     scope: "review",
     check(day) {
-      if (!isDay(day) || !chats.hasReview(day)) throw new DomainError("review_not_found");
+      if (!isDay(day) || !canReview(day, deps.now(), chats.chat(day), () => !isEmptyActivity(activity(day)))) throw new DomainError("review_not_found");
     },
     prepare(day, start) {
       deps.uow.run(() => {
