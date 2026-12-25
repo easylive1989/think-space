@@ -47,6 +47,17 @@ describe("folders", () => {
     expect(moveFolder(c, "a", all, 2).parentId).toBe("a");
   });
 
+  it("move into a tree that is already broken without going round for ever", () => {
+    const a = newFolder("a", "A", "b", 1);
+    const b = newFolder("b", "B", "a", 1);
+    const c = newFolder("c", "C", "gone", 1);
+    const d = newFolder("d", "D", undefined, 1);
+    const all = tree(a, b, c, d);
+    expect(moveFolder(d, "a", all, 2).parentId).toBe("a");
+    expect(moveFolder(d, "c", all, 2).parentId).toBe("c");
+    expect(() => moveFolder(b, "a", all, 2)).toThrow(DomainError);
+  });
+
   it("have a path of names from the top", () => {
     const all = tree(newFolder("a", "讀書", undefined, 1), newFolder("b", "心理學", "a", 1));
     expect(folderPath("b", all)).toBe("讀書 / 心理學");
