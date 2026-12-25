@@ -7,7 +7,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { Harness } from "../harness";
 import { equal, eventually, gone, visible } from "../assert";
 import { card, connectClaude, createSpace, getElements, putElements } from "../fixtures";
-import { SELECT_TO_LINE_START, TO_END } from "../keys";
+import { caretToEnd, SELECT_TO_LINE_START } from "../keys";
 import { unzip } from "./export";
 
 const SHOTS = process.env.E2E_SHOTS;
@@ -177,17 +177,9 @@ export async function run(h: Harness) {
 }
 
 async function toEnd(page: Page, editor: Locator) {
-  await eventually(() => editor.evaluate((el) => el.contains(document.activeElement)), true, "the editor opened");
+  await visible(editor);
   await editor.locator("p").last().click();
-  const atEnd = () => editor.evaluate((el) => {
-    const ed = (el as unknown as { editor?: { state: { selection: { to: number }; doc: { content: { size: number } } } } }).editor;
-    return !!ed && ed.state.selection.to >= ed.state.doc.content.size - 1;
-  });
-  await eventually(async () => {
-    await page.keyboard.press(TO_END);
-    await page.waitForTimeout(300);
-    return atEnd();
-  }, true, "the caret at the end of the article");
+  await caretToEnd(page, editor);
 }
 
 async function exportZip(h: Harness): Promise<Record<string, string>> {

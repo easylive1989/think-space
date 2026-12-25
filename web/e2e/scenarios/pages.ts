@@ -5,7 +5,7 @@ import type { FrameLocator } from "playwright-core";
 import { equal, eventually, gone, visible } from "../assert";
 import type { Harness } from "../harness";
 import { createSpace } from "../fixtures";
-import { TO_END } from "../keys";
+import { caretToEnd } from "../keys";
 
 // 互動頁 (docs/superpowers/specs/2026-11-21-interactive-pages-design.md): a skill's self-contained HTML, uploaded
 // with the CLI, placed on a space and in an article; its scripts run, sandboxed, and reach nothing of the site's
@@ -132,7 +132,7 @@ export async function run(h: Harness) {
   await owner.getByRole("button", { name: "編輯", exact: true }).click();
   await visible(owner.locator(`.article-body-editing iframe[src="/api/pages/${uploaded.id}"]`));
   await owner.locator(".article-body-editing .ProseMirror").getByText("最後一段").click();
-  await owner.keyboard.press(TO_END);
+  await caretToEnd(owner, owner.locator(".article-body-editing .ProseMirror"));
   await owner.keyboard.type("補一句");
   await owner.locator(".article-body-editing .ProseMirror").press("ControlOrMeta+s");
   await eventually(async () => ((await (await h.api(`/api/articles/${article}`)).json()).body as string).includes("補一句"), true, "saved");

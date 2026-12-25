@@ -9,7 +9,7 @@ import { chromium, type BrowserContext, type Locator, type Page, type Request } 
 import { CONTENT_SECURITY_POLICY } from "../../../shared/src/csp";
 import { chromiumArgs, findChrome, type Harness } from "../harness";
 import { equal, eventually, gone, visible } from "../assert";
-import { TO_END } from "../keys";
+import { caretToEnd } from "../keys";
 import { serveTrial, trialSite, writeTrialFeeds, type TrialServer } from "../trial-site";
 import { exportFromSettings } from "./export";
 import { makeEpub, makePdf } from "../book-fixtures";
@@ -329,7 +329,7 @@ export async function run(h: Harness) {
     await eventually(async () => typeof (await boardImage()), "string", "the picture on the board saved");
     const writing = await open(a, s, `/read/${note.id}?edit`);
     await writing.locator(".article-body-editing .ProseMirror").click();
-    await writing.keyboard.press(TO_END);
+    await caretToEnd(writing, writing.locator(".article-body-editing .ProseMirror"));
     await writing.keyboard.press("Enter");
     const [noteChooser] = await Promise.all([writing.waitForEvent("filechooser"),
       writing.getByRole("toolbar", { name: "格式" }).getByRole("button", { name: "圖片／影片", exact: true }).click()]);
@@ -379,7 +379,7 @@ export async function run(h: Harness) {
     // an address pasted on an empty line is a link, nothing offered
     const prose = editing.locator(".article-body-editing .ProseMirror");
     await prose.click();
-    await editing.keyboard.press(TO_END);
+    await caretToEnd(editing, prose);
     await editing.keyboard.press("Enter");
     await prose.evaluate((el) => {
       const data = new DataTransfer();
@@ -390,7 +390,7 @@ export async function run(h: Harness) {
     await editing.waitForTimeout(300);
     equal(await editing.getByRole("group", { name: "貼上的網址" }).count(), 0, "no 書籤 offered for a pasted address");
     await prose.click();
-    await editing.keyboard.press(TO_END);
+    await caretToEnd(editing, prose);
     await editing.keyboard.press("Enter");
     await editing.getByRole("toolbar", { name: "格式" }).getByRole("button", { name: "連結", exact: true }).click();
     await editing.getByRole("textbox", { name: "網址" }).fill("https://example.com/trial-page");

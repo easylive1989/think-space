@@ -3,7 +3,7 @@ import type { Frame, Page } from "playwright-core";
 import type { Harness } from "../harness";
 import { equal, eventually, gone, visible } from "../assert";
 import { card, createSpace, putElements } from "../fixtures";
-import { TO_END } from "../keys";
+import { caretToEnd } from "../keys";
 
 const SHOTS = process.env.E2E_SHOTS;
 const json = async (h: Harness, path: string, init?: RequestInit) => (await h.api(path, init)).json();
@@ -50,13 +50,7 @@ export async function run(h: Harness) {
   await owner.getByRole("button", { name: "編輯", exact: true }).click();
   const editor = owner.locator(".article-body-editing .ProseMirror");
   await editor.locator("> p", { hasText: "第一段" }).click();
-  // the editor reads where the cursor went a moment after the key (TipTap keeps the editor on its element); a key
-  // pressed while the editor is still taking the article in is lost, so it is pressed again until the cursor is there
-  await eventually(async () => {
-    const atEnd = await editor.evaluate((el: any) => el.editor.state.selection.from === el.editor.state.doc.content.size - 1);
-    if (!atEnd) { await editor.locator("> p", { hasText: "第一段" }).click(); await owner.keyboard.press(TO_END); }
-    return atEnd;
-  }, true, "the cursor at the end");
+  await caretToEnd(owner, editor);
   await owner.keyboard.press("Enter");
   await owner.keyboard.type("[[讀書");
   const row = owner.locator(".mention-menu-item", { hasText: "讀書白板" });

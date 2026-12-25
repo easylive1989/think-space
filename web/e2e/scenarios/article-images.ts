@@ -5,7 +5,7 @@ import sharp from "sharp";
 import type { Page } from "playwright-core";
 import { equal, eventually, visible } from "../assert";
 import type { Harness } from "../harness";
-import { TO_END } from "../keys";
+import { caretToEnd } from "../keys";
 
 const SHOTS = process.env.E2E_SHOTS;
 const FILE_IN_BODY = /\/api\/files\/([A-Za-z0-9_-]{22})\/display/g;
@@ -50,7 +50,7 @@ export async function run(h: Harness) {
   // pasted pictures go in the same way
   await edit(owner);
   await owner.locator(".article-body-editing .ProseMirror").click();
-  await owner.keyboard.press(TO_END);
+  await caretToEnd(owner, owner.locator(".article-body-editing .ProseMirror"));
   const bytes = (await sharp({ create: { width: 200, height: 120, channels: 3, background: "#c84" } }).png().toBuffer()).toString("base64");
   await owner.locator(".article-body-editing .ProseMirror").evaluate((el, b64) => {
     const data = new DataTransfer();
@@ -75,7 +75,7 @@ export async function run(h: Harness) {
   // 3. an animated GIF stays animated
   await edit(owner);
   await owner.locator(".article-body-editing .ProseMirror").click();
-  await owner.keyboard.press(TO_END);
+  await caretToEnd(owner, owner.locator(".article-body-editing .ProseMirror"));
   await owner.locator('input[aria-label="上傳圖片或影片"]').setInputFiles(gif);
   await visible(owner.locator('.article-body-editing .ProseMirror img[src^="/api/files/"]').nth(2));
   await owner.locator(".article-body-editing .ProseMirror").press("ControlOrMeta+s");

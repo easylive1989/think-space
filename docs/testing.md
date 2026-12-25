@@ -11,7 +11,7 @@ CI 只有 2 顆 CPU，所以每個 workspace 的 vitest 至少 2 個 worker（`m
 - 需要 Chrome。harness 會依序找 `CHROME_PATH`、macOS 或 Linux 的 Chrome，最後找 Playwright 下載的 Chromium。
 - 雲端環境可以先執行 `npx playwright-core install chromium`；缺系統套件時再執行 `npx playwright-core install-deps chromium`，這一步需要 root。
 - 每個情境都會用全新的資料庫與伺服器；情境可以 export 自己的 `harness`（例如 `single-owner` 自己開一台伺服器）。
-- 情境在 Mac 與 Linux 都要能跑：把游標移到全文開頭、結尾，或選到行首，用 `web/e2e/keys.ts` 的按鍵（`Ctrl+End`、`Shift+Home` 在 macOS 的行為不同）。
+- 情境在 Mac 與 Linux 都要能跑：把游標移到全文開頭、結尾，或選到行首，用 `web/e2e/keys.ts` 的按鍵（`Ctrl+End`、`Shift+Home` 在 macOS 的行為不同）。文章編輯器裡要到結尾時用 `caretToEnd`：編輯器打開後會晚一點才把游標放到開頭，只按一次會被蓋掉。
 - `clipper` 需要 Playwright 的 Chromium（`npx playwright-core install chromium`）：一般的 Chrome 不再從命令列載入擴充功能。
 - 每個情境有自己的資料庫與檔案資料夾（`h.dataDir`、`h.filesDir`，在系統的暫存資料夾裡），跑完就刪；測試不能把東西寫進專案的 `server/data`。
 - **CI 也跑 e2e，只回報：** `.github/workflows/e2e.yml` 在每個 PR 與 `main` 的每次 push 分四份同時跑（`--shard=1/4`），不跑 `perf`（`--skip=perf`）。失敗時 PR 上會有紅叉，但不擋合併也不擋部署；截圖與伺服器輸出在那次執行的 artifact（`e2e-failures-N`，留兩週）。合併前照舊要自己跑過全部 e2e。決定見 [ADR 0104](adr/0104-e2e-in-ci.md)。

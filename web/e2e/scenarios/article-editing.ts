@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import { equal, eventually, gone, visible } from "../assert";
 import type { Harness } from "../harness";
-import { SELECT_TO_LINE_START, TO_END } from "../keys";
+import { caretToEnd, SELECT_TO_LINE_START } from "../keys";
 
 const SHOTS = process.env.E2E_SHOTS;
 
@@ -138,7 +138,7 @@ export async function run(h: Harness) {
   await owner.goto(`${h.baseUrl}/read/${saving}`);
   await edit(owner);
   await editor.click();
-  await owner.keyboard.press(TO_END);
+  await caretToEnd(owner, editor);
   await owner.keyboard.type("，加上一句");
   await visible(owner.getByRole("status").getByText("尚未存到伺服器"));
   await owner.waitForTimeout(3000);
@@ -152,7 +152,7 @@ export async function run(h: Harness) {
   // 6. Ctrl/⌘ S saves too, and stays in the editor
   await edit(owner);
   await editor.click();
-  await owner.keyboard.press(TO_END);
+  await caretToEnd(owner, editor);
   await owner.keyboard.type("，再一句");
   await owner.keyboard.press("ControlOrMeta+s");
   await visible(owner.getByRole("status").getByText("已存到伺服器"));
@@ -179,7 +179,7 @@ export async function run(h: Harness) {
   await edit(writer);
   const writerEditor = writer.locator(".article-body-editing .ProseMirror");
   await writerEditor.click();
-  await writer.keyboard.press(TO_END);
+  await caretToEnd(writer, writerEditor);
   await writer.keyboard.type("（草稿）");
   await writer.waitForTimeout(1000);
   await writer.close(); // no beforeunload: like a crash
@@ -207,7 +207,7 @@ export async function run(h: Harness) {
   // … or thrown away
   await edit(reopened);
   await reopened.locator(".article-body-editing .ProseMirror").click();
-  await reopened.keyboard.press(TO_END);
+  await caretToEnd(reopened, reopened.locator(".article-body-editing .ProseMirror"));
   await reopened.keyboard.type("不要了");
   await reopened.waitForTimeout(1000);
   const again = await context.newPage();
@@ -228,7 +228,7 @@ export async function run(h: Harness) {
   await again.reload();
   await edit(again);
   await again.locator(".article-body-editing .ProseMirror").click();
-  await again.keyboard.press(TO_END);
+  await caretToEnd(again, again.locator(".article-body-editing .ProseMirror"));
   await again.keyboard.type("，換頁前");
   await again.getByRole("navigation", { name: "目錄" }).getByText("另一篇").click();
   await visible(again.getByRole("heading", { name: "另一篇", level: 1 }));
@@ -245,7 +245,7 @@ export async function run(h: Harness) {
   const imeEditor = typer.locator(".article-body-editing .ProseMirror");
   await visible(imeEditor);
   await imeEditor.click();
-  await typer.keyboard.press(TO_END);
+  await caretToEnd(typer, imeEditor);
   await typer.evaluate(() => {
     const ed = (document.querySelector(".article-body-editing .ProseMirror") as unknown as { editor: { setOptions(o: unknown): void } }).editor;
     const w = window as unknown as { reapplied: number };
@@ -414,7 +414,7 @@ async function quoteColors(h: Harness, make: (title: string, body?: string) => P
   const editing = owner.locator(".article-body-editing .ProseMirror");
   await visible(editing.locator("strong", { hasText: "拼字錯誤：" }));
   await editing.click();
-  await owner.keyboard.press(TO_END);
+  await caretToEnd(owner, editing);
   await owner.keyboard.type("。");
   await owner.keyboard.press("ControlOrMeta+b");
   await owner.keyboard.type("再一次：");
