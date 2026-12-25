@@ -123,6 +123,8 @@ export async function run(h: Harness) {
   await face.getByRole("button", { name: / 的選單$/ }).click();
   await page.getByRole("menuitem", { name: "編輯便利貼…" }).click();
   const edit = page.getByRole("dialog", { name: "編輯便利貼" });
+  // (the dialog puts the caret in the text a frame after it opens: a title filled before that is typed into the text)
+  await eventually(() => edit.locator(".ProseMirror").evaluate((el) => el === document.activeElement), true, "the caret in the text");
   await edit.getByRole("textbox", { name: "標題（可以留白）" }).fill("報酬遞減");
   await edit.getByRole("button", { name: "儲存" }).click();
   await gone(edit);
@@ -148,7 +150,8 @@ export async function run(h: Harness) {
   // 12. a sticky's mention opens the card page even when it is on a board, from an article and from a board
   const both = (await post("/api/articles", { title: "提到白板上的卡", body: `看 [[${onBoard.id}|白板上的一張卡]]` })).id as string;
   await page.goto(`${h.baseUrl}/read/${both}`);
-  await page.locator(".article-body a.mention", { hasText: "白板上的一張卡" }).click();
+  // (once it names its board: the link is drawn again then, and a click under way is lost)
+  await page.locator(".article-body a.mention", { hasText: "讀書會" }).click();
   await page.waitForURL(new RegExp(`/cards\\?card=${onBoard.id}`));
   await visible(page.locator(".wall-card.focused", { hasText: "白板上的一張卡" }));
   // (its 在白板：讀書會 still opens the board)
