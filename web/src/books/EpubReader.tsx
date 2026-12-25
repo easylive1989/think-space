@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import type { HighlightColor } from "@think/shared";
 import { ebookFileUrl } from "../api/client";
 import { rangeAt } from "../highlights/paint";
+import { openInSafari } from "../ui/home-screen-links";
 import { openEpub, type EPUB } from "./epub-book";
 import { DEFAULT_LOOK, lookCss, THEMES } from "./epub-look";
 import { pagesWay, swipeVelocity } from "./epub-swipe";
@@ -243,7 +244,7 @@ export default function EpubReader({ book, mark, part, highlights, phone, look =
     view.addEventListener("external-link", (e) => {
       e.preventDefault();
       const { href } = (e as CustomEvent<{ href: string }>).detail;
-      if (/^(https?|mailto):/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
+      if (/^(https?|mailto):/i.test(href) && !openInSafari(href)) window.open(href, "_blank", "noopener,noreferrer");
     }, { signal });
 
     // 問 AI quotes what is selected in a chapter's iframe, which the page's own selection does not hold

@@ -5,6 +5,7 @@ import { AGENT_COLUMN, READER_SIDE_COLUMN, readEdgeWidth, showEdgeWidth } from "
 import { deviceStorage } from "./ui/device-storage";
 import { hideSplash } from "./ui/splash";
 import { showScrollBarsWhileScrolling } from "./ui/scroll-hint";
+import { sendLinksOutOfHomeScreenApp } from "./ui/home-screen-links";
 import { browserPage, browserWorker, takeOver } from "./trial/take-over";
 import { TrialUnsupported } from "./trial/TrialPages";
 import { htmlLang } from "./i18n/locale";
@@ -21,6 +22,8 @@ for (const column of [READER_SIDE_COLUMN, AGENT_COLUMN]) {
 }
 // the article's thin scroll bar, seen only while it scrolls
 showScrollBarsWhileScrolling(document, ".reader-main");
+// opened from an iPhone's home screen: another site's page opens in Safari, not in the app's place
+sendLinksOutOfHomeScreenApp(document);
 
 const root = createRoot(document.getElementById("root")!);
 if (__TRIAL__) {

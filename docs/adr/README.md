@@ -109,3 +109,4 @@
 | [0098](0098-no-owner-defaults-trust-proxy.md) | 2026-12-24 | 程式不帶任何人的網址與名字；限流只在 `TRUST_PROXY` 時看 `X-Forwarded-For` | 採用 |
 | [0099](0099-open-source-readiness.md) | 2026-12-24 | 開源前的調整：部署要明確打開、公開的 log 不印容器內容、connector 註冊有上限 | 採用 |
 | [0100](0100-deploy-on-merge.md) | 2026-12-24 | 合併到 main 就部署 | 採用 |
+| [0101](0101-home-screen-links.md) | 2026-12-25 | 從 iOS 主畫面打開時，外部連結開到 Safari | 採用 |
