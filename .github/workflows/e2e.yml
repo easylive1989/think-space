@@ -45,8 +45,8 @@ jobs:
         shell: bash -o pipefail {0}
         run: |
           export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
-          [ ${{ matrix.part }} -gt 2 ] && export CHROME_PATH=/usr/bin/google-chrome; $CHROME_PATH --version
-          bad=0; for i in 1 2 3; do npm run e2e -- epub-reader 2>&1 | grep -vE '^npm|^$' || bad=1; done | tee "$RUNNER_TEMP/e2e.log"
+          $CHROME_PATH --version
+          bad=0; for i in 1 2 3 4 5 6 7 8; do npm run e2e -- epub-reader 2>&1 | grep -vE '^npm|^$' || bad=1; done | tee "$RUNNER_TEMP/e2e.log"
       - name: what passed and failed
         if: always()
         run: |

@@ -348,13 +348,11 @@ async function highlights(h: Harness) {
 
   // 2. drawn in its colour over both paragraphs, and still after a page turned away and back
   await dialog.getByRole("button", { name: "完成" }).click();
-  // (shut, it is in the page a moment longer with the focus in it, and a key pressed then does not turn the book's page)
-  await gone(dialog);
+  // (Chrome 156 keeps the focus in the dialog a moment after it is shut, and a key pressed there does not turn the page)
+  await eventually(() => owner.evaluate(() => !!document.activeElement?.closest("dialog")), false, "the focus has left the dialog");
   await eventually(async () => (await marks(owner, PINK)) >= 2, true, "drawn in pink over both paragraphs");
-  await owner.evaluate("(() => {\n    const w = window; w.__log = [];\n    const t0 = performance.now(); const say = (m) => w.__log.push(Math.round(performance.now() - t0) + \" \" + m);\n    const v = document.querySelector(\"foliate-view\");\n    say(\"start page \" + v.renderer.page + \"/\" + v.renderer.pages + \" active \" + document.activeElement?.tagName);\n    v.renderer.addEventListener(\"relocate\", (e) => say(\"relocate \" + e.detail.reason + \" page \" + v.renderer.page));\n    window.addEventListener(\"keydown\", (e) => say(\"key \" + e.key + \" on \" + e.target?.tagName + \" prevented \" + e.defaultPrevented), true);\n    window.addEventListener(\"keydown\", (e) => say(\"key after \" + e.defaultPrevented));\n    for (const n of [\"next\", \"prev\", \"goTo\", \"scrollToAnchor\"]) { const f = v.renderer[n].bind(v.renderer); v.renderer[n] = (...a) => { say(n + \" \" + new Error().stack?.split(String.fromCharCode(10)).slice(2, 5).map((l) => l.trim().slice(0, 60)).join(\" < \")); return f(...a); }; }\n    const d = v.renderer.getContents()[0].doc;\n    d.addEventListener(\"selectionchange\", () => say(\"selectionchange \" + d.getSelection()?.type));\n    d.addEventListener(\"focusin\", (e) => say(\"focusin \" + e.target.tagName));\n  })()");
   await owner.keyboard.press("ArrowRight");
-  try { await eventually(async () => (await shownText(owner)).includes("段落標記2-3"), false, "a page on"); }
-  finally { console.log("DIAG", JSON.stringify(await owner.evaluate(() => (window as any).__log)), (await shownText(owner)).slice(-60).replace(/\n/g, " ")); }
+  await eventually(async () => (await shownText(owner)).includes("段落標記2-3"), false, "a page on");
   await owner.keyboard.press("ArrowLeft");
   await eventually(async () => (await shownText(owner)).includes("段落標記2-3"), true, "and back");
   await eventually(async () => (await marks(owner, PINK)) >= 2, true, "drawn after turning back");
