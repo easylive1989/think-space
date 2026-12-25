@@ -7,6 +7,8 @@ dist/
 deploy/.env
 # PDD Kit: the verifier's local files (docs/pdd-kit.md)
 .pdd-kit/
+# what failed e2e scenarios leave to look at (docs/testing.md)
+web/e2e/failures/
 .lake/
 # local only: backups of real boards, wrangler's state, worktrees
 .whiteboards-tmp/

@@ -1,5 +1,5 @@
 import { spawn, execSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -41,6 +41,8 @@ export interface Harness {
   /** runs the think CLI against this server with the test API token; json is stdout parsed, when it is JSON */
   /** runs the CLI; it writes at once (THINK_YES) unless `proposes`: then as a person runs it, proposing what it changes */
   think(args: string[], opts?: { stdin?: string; proposes?: boolean }): Promise<{ code: number; stdout: string; stderr: string; json: any }>;
+  /** what a failure leaves to look at, saved in `to`: a picture and the address of each page still open, the server's and the preview's output */
+  saveEvidence(to: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -74,7 +76,8 @@ function freePort(): Promise<number> {
   });
 }
 
-async function waitFor(url: string, timeoutMs = 30_000) {
+/** `log`: the output of what should answer there, told when it does not */
+async function waitFor(url: string, log: string, timeoutMs = 30_000) {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
     try {
@@ -83,7 +86,7 @@ async function waitFor(url: string, timeoutMs = 30_000) {
     } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 200));
   }
-  throw new Error(`timed out waiting for ${url}`);
+  throw new Error(`timed out waiting for ${url}; its output:\n${readFileSync(log, "utf8").slice(-4000)}`);
 }
 
 export function buildWeb() {
@@ -107,8 +110,13 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   const password = "e2e-password-123";
   const apiToken = randomBytes(32).toString("hex");
   const children: ChildProcess[] = [];
-  const start = (cmd: string, args: string[], cwd: string, env: Record<string, string>) => {
-    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, detached: true, stdio: "ignore" });
+  // what each writes goes to a file of its own in this run's folder (kept only when the scenario fails: saveEvidence)
+  const serverLog = join(dir, "server.log");
+  const previewLog = join(dir, "preview.log");
+  const start = (cmd: string, args: string[], cwd: string, env: Record<string, string>, log: string) => {
+    const out = openSync(log, "a");
+    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, detached: true, stdio: ["ignore", out, out] });
+    closeSync(out);
     children.push(child);
   };
 
@@ -136,15 +144,15 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
     PRIMARY_HOSTS: "localhost,127.0.0.1",
     ...(google ? { GOOGLE_CLIENT_ID: FAKE_GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: FAKE_GOOGLE_CLIENT_SECRET, GOOGLE_BASE_URL: google.url } : {}),
     ...opts.env,
-  });
+  }, serverLog);
   const apiUrl = `http://localhost:${apiPort}`;
-  await waitFor(`${apiUrl}/api/auth/me`);
+  await waitFor(`${apiUrl}/api/auth/me`, serverLog);
 
   const webPort = await freePort();
   // --bypass-lock: Vite refuses a second preview of the same project, and several runs may go at once
-  start("npx", ["vite", "preview", "--port", String(webPort), "--strictPort", "--bypass-lock"], WEB, { API_TARGET: apiUrl });
+  start("npx", ["vite", "preview", "--port", String(webPort), "--strictPort", "--bypass-lock"], WEB, { API_TARGET: apiUrl }, previewLog);
   const baseUrl = `http://localhost:${webPort}`;
-  await waitFor(baseUrl);
+  await waitFor(baseUrl, previewLog);
 
   const login = opts.password === false ? null : await fetch(`${apiUrl}/api/auth/login`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }),
@@ -188,6 +196,20 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
     api: (path, init = {}) => fetch(`${apiUrl}${path}`, {
       ...init, headers: { "content-type": "application/json", cookie, ...(init.headers ?? {}) },
     }),
+    async saveEvidence(to) {
+      mkdirSync(to, { recursive: true });
+      copyFileSync(serverLog, join(to, "server.log"));
+      copyFileSync(previewLog, join(to, "preview.log"));
+      const pages = [browser, ...(barsBrowser ? [barsBrowser] : [])].flatMap((b) => b.contexts()).flatMap((c) => c.pages());
+      const list: string[] = [];
+      for (const [i, page] of pages.entries()) {
+        // a page that cannot be drawn (a confirm is up, it hangs) says so, and the others still are
+        const shot = await page.screenshot({ path: join(to, `page-${i + 1}.png`), timeout: 5000 })
+          .then(() => `page-${i + 1}.png`, (err) => `no picture (${String(err).split("\n")[0]})`);
+        list.push(`${shot}\t${page.url()}`);
+      }
+      writeFileSync(join(to, "pages.txt"), list.length ? `${list.join("\n")}\n` : "no page was open\n");
+    },
     async close() {
       await browser.close().catch(() => {});
       await barsBrowser?.close().catch(() => {});

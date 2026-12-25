@@ -71,8 +71,17 @@ export async function run(h: Harness) {
   equal([r.status(), r.headers()["content-type"]], [200, "image/webp"], "display after reload");
 
   // 3. title, searchable and mentionable (the reload fitted the view to the image; click its middle)
-  await page.mouse.click(720, 450);
-  await visible(page.getByRole("textbox", { name: "圖片標題" }));
+  // the file has come before the canvas draws it, and a click before that selects nothing: click until it is selected
+  const imageTitle = page.getByRole("textbox", { name: "圖片標題" });
+  for (let attempt = 1; ; attempt++) {
+    await page.mouse.click(720, 450);
+    try {
+      await visible(imageTitle, 1000);
+      break;
+    } catch (err) {
+      if (attempt === 10) throw err;
+    }
+  }
   await page.getByRole("textbox", { name: "圖片標題" }).fill("第 12 頁照片");
   await page.keyboard.press("Enter");
   await eventually(async () => (await images(h, A))[0]?.text, "第 12 頁照片", "image title saved");

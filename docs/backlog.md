@@ -22,9 +22,9 @@ P1–P9 都已完成並上線。這份清單是各階段最終審查時「延後
 - [ ] **e2e 放進 GitHub Actions：** 要決定 CI 機器上的瀏覽器怎麼裝，以及效能量測在共用機器上是否可信。
 
 - [ ] **AI 翻譯沒保護縮排四格的程式碼：** `server/src/domain/translation.ts` 的 `protect` 保護 ``` 與 ~~~ 圍起來的程式碼（含清單裡縮排的），但不認得只靠縮排四格的程式碼區塊（和清單的接續段落分不開），這種程式碼會被送去翻。剪輯與存網址存下來的都是 ``` 圍起來的，所以先不處理。
-- [ ] **`perf` e2e 在 main（b07250d）就失敗：** 雙擊長便利貼後 5 秒內沒有進入編輯（`web/e2e/scenarios/perf.ts` 的 `once`，等 `.tiptap` 取得焦點）。原因還沒查。2026-11-01 做 AI 翻譯時發現，和翻譯無關。
-- [ ] **`pdf-reader` e2e 時好時壞，在 main（e8cb3c7）也一樣：** 最常卡在「讀到最後」後 reload 書庫，等不到那本書的「讀完了」（`web/e2e/scenarios/pdf-reader.ts` 第 164 行；伺服器的 progress 已經是 1）。偶爾是拖曳選取 PDF 兩行時只選到「認知」兩個字（第 228 行）。2026-12-15 在 main 單獨跑 3 次壞了 2 次，之後連續 6 次都過，原因還沒查。做「送到文章」時發現，和那次的修改無關。
-- [ ] **`highlights` e2e 在 main（341e283）就失敗：** 第 4 步改成藍色之後馬上點那段畫線，文章上還讀不到藍色的畫線（`web/e2e/highlight-helpers.ts` 的 `paintedAt` 拿不到 `think-hl-blue`）。可能是情境少等了重畫，原因還沒查。2026-11-09 拿掉 Notion 時發現，和那次的修改無關。
+- [ ] **`perf` e2e 在 main（b07250d）就失敗：** 雙擊長便利貼後 5 秒內沒有進入編輯（`web/e2e/scenarios/perf.ts` 的 `once`，等 `.tiptap` 取得焦點）。原因還沒查。2026-11-01 做 AI 翻譯時發現，和翻譯無關。 2026-12-25 在雲端開發環境單獨跑 3 次都過，沒有重現。
+- [ ] **`pdf-reader` e2e 時好時壞，在 main（e8cb3c7）也一樣：** 最常卡在「讀到最後」後 reload 書庫，等不到那本書的「讀完了」（`web/e2e/scenarios/pdf-reader.ts` 第 164 行；伺服器的 progress 已經是 1）。偶爾是拖曳選取 PDF 兩行時只選到「認知」兩個字（第 228 行）。2026-12-15 在 main 單獨跑 3 次壞了 2 次，之後連續 6 次都過，原因還沒查。做「送到文章」時發現，和那次的修改無關。 2026-12-25 在雲端開發環境跑 14 次都過，沒有重現，原因仍不明。
+- [ ] **`highlights` e2e 在 main（341e283）就失敗：** 第 4 步改成藍色之後馬上點那段畫線，文章上還讀不到藍色的畫線（`web/e2e/highlight-helpers.ts` 的 `paintedAt` 拿不到 `think-hl-blue`）。可能是情境少等了重畫，原因還沒查。2026-11-09 拿掉 Notion 時發現，和那次的修改無關。 2026-12-25 在雲端開發環境跑 14 次都過，沒有重現。
 
 - [ ] **心智圖：用輸入法直接打字開始改節點（2026-11-26）：** 選取節點後直接打注音、拼音時，編輯器在同一個 keydown 換上並取得焦點（`mindmap/MindMapPage.tsx` 的 `onKeyDown`，`e.key === "Process"`），組字可能從第二個字才開始（各瀏覽器、輸入法不一樣，開發環境只有 Chromium、沒有真的輸入法）。用 `F2`、雙擊或手機的「編輯」開始就沒有這個問題。要在 macOS 與 iPad 的注音實機試過再決定要不要改。
 - [ ] **心智圖：沒有真的觸控板與手機實機試過（2026-11-26）：** 兩指捏合縮放、單指捲動、點選與底部那一列在 Chromium 的手機模擬過（e2e `mindmap`），iOS Safari 的捲動慣性與捏合要在 iPhone 上看。
@@ -137,7 +137,7 @@ P1–P9 都已完成並上線。這份清單是各階段最終審查時「延後
 
 ## 測試環境
 
-- [ ] 雲端開發環境（Playwright 內建的 Chromium 1243）跑 e2e 時，`canvas`（undo 之後）與 `images`（等不到 filechooser）在 `main` 上就會失敗，其他情境正常。`canvas` 按的是 `Meta+z`；在這個環境連 `ControlOrMeta+z` 都沒有傳到畫布，按 Excalidraw 的「復原」按鈕才有用（`shared-cards` 情境就是這樣做）。
+- [x] 雲端開發環境（Playwright 內建的 Chromium 1243）跑 e2e 時，`canvas`（undo 之後）與 `images`（等不到 filechooser）在 `main` 上就會失敗，其他情境正常。`canvas` 按的是 `Meta+z`；在這個環境連 `ControlOrMeta+z` 都沒有傳到畫布，按 Excalidraw 的「復原」按鈕才有用（`shared-cards` 情境就是這樣做）。 2026-12-25 `canvas` 跑 4 次都過；`images` 剩下的偶發失敗是畫布還沒畫好就點，已修。
 
 ## 搜尋（P6）
 
