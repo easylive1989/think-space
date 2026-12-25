@@ -14,6 +14,7 @@ import {
 } from "@think/shared";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/auth";
+import { openInSafari } from "../ui/home-screen-links";
 import { useNoFocusZoom } from "../ui/no-focus-zoom";
 import { CardView } from "../cards/CardView";
 import { editingCard } from "../cards/card-store";
@@ -83,8 +84,10 @@ interface Loaded {
 const REVIEW_SHOWN = ".canvas-preview, .diagram-review, .agent-dock, .toast, .canvas-stale, dialog";
 /** how wide the board is for the proposal's bar to stand beside the AI panel */
 const validateEmbeddable = (link: string) => link.startsWith(CARD_LINK_PREFIX) || parseEmbedUrl(link) !== null;
-/** cards carry an internal thinkspace:// link; Excalidraw's link icon must not open it */
-const onLinkOpen: NonNullable<ExcalidrawProps["onLinkOpen"]> = (el, event) => { if (isCard(el)) event.preventDefault(); };
+/** cards carry an internal thinkspace:// link; Excalidraw's link icon must not open it. Another site's, in the home-screen app, opens in Safari */
+const onLinkOpen: NonNullable<ExcalidrawProps["onLinkOpen"]> = (el, event) => {
+  if (isCard(el) || (el.link && openInSafari(el.link))) event.preventDefault();
+};
 
 /** wide enough for the space's own controls to share Excalidraw's top row with its 516px tool island */
 const ROW_QUERY = "(min-width: 1280px)";

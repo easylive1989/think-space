@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ArticleRecord } from "@think/shared";
+import { sendLinksOutOfHomeScreenApp } from "../ui/home-screen-links";
 
 /**
  * the page as the frame shows it: what the server kept (its style sheets, then its body), with links opening in a
@@ -46,8 +47,11 @@ export function HtmlArticleView({ article }: { article: ArticleRecord }) {
       if (page.body) observer?.observe(page.body);
       page.addEventListener("load", measure, true);
       window.addEventListener("resize", measure);
+      // a click in the frame never reaches the page's own listener (main.tsx)
+      const keepLinks = sendLinksOutOfHomeScreenApp(page);
       stop = () => {
         observer?.disconnect();
+        keepLinks();
         page.removeEventListener("load", measure, true);
         window.removeEventListener("resize", measure);
       };
