@@ -270,8 +270,8 @@ export async function run(h: Harness) {
   await visible(lastAnswer().getByText(FAKE_AGENT_ONLY_WORDS));
   await eventually(async () => (await json("/api/ask/ai/threads")).threads.length, 2, "two questions");
   const before2 = page.getByRole("navigation", { name: "之前問過的" });
-  // 23. the questions asked before are grouped by day
-  await visible(before2.getByRole("region", { name: "今天" }).getByRole("button", { name: /^習慣怎麼說/ }));
+  // 23. the questions asked before are grouped by day (昨天 when midnight has just gone by)
+  await visible(before2.getByRole("region", { name: /^(今天|昨天)$/ }).getByRole("button", { name: /^習慣怎麼說/ }));
   await before2.getByRole("button", { name: /^習慣怎麼說/ }).click();
   await visible(page.locator(".ask-said", { hasText: "習慣怎麼說" }));
   page.once("dialog", (d) => void d.accept());
