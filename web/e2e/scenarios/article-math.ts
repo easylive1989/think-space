@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import { equal, eventually, gone, visible } from "../assert";
 import type { Harness } from "../harness";
-import { TO_END } from "../keys";
+import { caretToEnd, TO_END } from "../keys";
 
 const SHOTS = process.env.E2E_SHOTS;
 
@@ -67,7 +67,7 @@ export async function run(h: Harness) {
   const toolbar = owner.getByRole("toolbar", { name: "格式" });
   const editor = owner.locator(".article-body-editing .ProseMirror");
   await editor.click();
-  await owner.keyboard.press(TO_END);
+  await caretToEnd(owner, editor);
   await owner.keyboard.type(" 根號是 ");
   await toolbar.getByRole("button", { name: "公式", exact: true }).click();
   const tex = toolbar.getByRole("textbox", { name: "LaTeX 公式" });
@@ -96,7 +96,7 @@ export async function run(h: Harness) {
   // 4. typing $…$ makes a formula; a formula clicked opens the box on it and is changed
   await edit(owner);
   await editor.click();
-  await owner.keyboard.press(TO_END);
+  await caretToEnd(owner, editor);
   await owner.keyboard.press("Enter");
   await owner.keyboard.type("打的 $x^2$ 公式");
   await visible(editor.locator(".math msup"));

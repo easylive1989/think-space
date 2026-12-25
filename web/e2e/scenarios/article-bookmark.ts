@@ -4,7 +4,7 @@ import sharp from "sharp";
 import type { Page } from "playwright-core";
 import { equal, eventually, visible } from "../assert";
 import type { Harness } from "../harness";
-import { TO_END } from "../keys";
+import { caretToEnd, TO_END } from "../keys";
 
 const SHOTS = process.env.E2E_SHOTS;
 const TITLE = "帕斯卡的賭注 - 測試百科";
@@ -164,11 +164,7 @@ async function newLine(page: Page) {
   const editor = page.locator(".article-body-editing .ProseMirror");
   // (on the first line's words, never on a bookmark: clicking one selects it)
   await editor.locator("> p", { hasText: "第一段" }).click({ position: { x: 4, y: 4 } });
-  // a key pressed before the editor has the focus is lost (seen on a busy machine)
-  await eventually(() => editor.evaluate((el) => el.contains(document.activeElement)), true, "the editor has the focus");
-  await page.keyboard.press(TO_END);
-  // the editor reads where the cursor went a moment after the key (TipTap keeps the editor on its element)
-  await eventually(async () => editor.evaluate((el: any) => el.editor.state.selection.from === el.editor.state.doc.content.size - 1), true, "the cursor at the end");
+  await caretToEnd(page, editor);
   await page.keyboard.press("Enter");
 }
 

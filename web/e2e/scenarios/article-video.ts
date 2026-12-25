@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import { equal, eventually, visible } from "../assert";
 import type { Harness } from "../harness";
-import { TO_END } from "../keys";
+import { caretToEnd } from "../keys";
 
 const SHOTS = process.env.E2E_SHOTS;
 const VIDEO_IN_BODY = /\/api\/videos\/([A-Za-z0-9_-]+)\)/g;
@@ -44,7 +44,7 @@ export async function run(h: Harness) {
   const clip = await recordClip(owner);
   await owner.getByRole("button", { name: "編輯", exact: true }).click();
   await owner.locator(".article-body-editing .ProseMirror").click();
-  await owner.keyboard.press(TO_END);
+  await caretToEnd(owner, owner.locator(".article-body-editing .ProseMirror"));
   await owner.locator('input[aria-label="上傳圖片或影片"]').setInputFiles({ name: "clip.webm", mimeType: "video/webm", buffer: clip });
   await visible(owner.locator('.article-body-editing video[src^="/api/videos/"]'));
   await owner.locator(".article-body-editing .ProseMirror").press("ControlOrMeta+s");

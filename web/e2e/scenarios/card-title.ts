@@ -3,7 +3,7 @@ import type { ElementRecord } from "@think/shared";
 import type { Harness } from "../harness";
 import { equal, eventually, gone, visible } from "../assert";
 import { card, createSpace, getElements, putElements } from "../fixtures";
-import { SELECT_TO_LINE_START, TO_END } from "../keys";
+import { caretToEnd, SELECT_TO_LINE_START, TO_END } from "../keys";
 
 const SHOTS = process.env.E2E_SHOTS;
 
@@ -93,21 +93,8 @@ export async function run(h: Harness) {
   await eventually(() => mentions.first().innerText(), "讀《原子習慣》時想到：習慣是身分認同的投票 · 習慣", "untitled note named by its first line");
   await page.getByRole("button", { name: "編輯", exact: true }).click();
   const editor = page.locator(".article-body-editing .ProseMirror");
-  // (the editor puts the caret at the start as it opens, and again as its mentions' names come: let them, then go to the end)
-  await eventually(() => editor.evaluate((el) => el.contains(document.activeElement)), true, "the editor opened");
   await editor.locator("p").last().click();
-  await page.keyboard.press(TO_END);
-  // (and stays there: the editor may still move the caret as it settles)
-  const atEnd = () => editor.evaluate((el) => {
-    // (TipTap hangs its editor on the element it edits)
-    const ed = (el as unknown as { editor?: { state: { selection: { to: number }; doc: { content: { size: number } } } } }).editor;
-    return !!ed && ed.state.selection.to >= ed.state.doc.content.size - 1;
-  });
-  await eventually(async () => {
-    await page.keyboard.press(TO_END);
-    await page.waitForTimeout(300);
-    return atEnd();
-  }, true, "the caret at the end of the article");
+  await caretToEnd(page, editor);
   await page.keyboard.press("Enter");
   await page.keyboard.type("最有感的是[[複利");
   const item = page.locator(".mention-menu-item", { hasText: "複利效應" });
