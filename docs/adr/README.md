@@ -116,3 +116,4 @@
 | [0105](0105-folder-loop-proved.md) | 2026-12-25 | 證明資料夾搬移不會造成循環 | 採用 |
 | [0106](0106-resent-files-proved.md) | 2026-12-25 | 證明 AI 對話重送哪些附件 | 採用 |
 | [0107](0107-mind-parents-proved.md) | 2026-12-25 | 證明心智圖的節點不會不見 | 採用 |
+| [0108](0108-proofs-in-ci.md) | 2026-12-25 | 證明放進 GitHub Actions，只回報 | 採用 |
