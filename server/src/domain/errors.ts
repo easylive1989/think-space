@@ -21,7 +21,7 @@ export type DomainErrorCode =
   | "invalid_prompt"
   // the CLI's and the connector's highlights, found in a book's or an article's words
   | "no_book_file" | "article_in_inbox" | "quote_not_found" | "quote_spans_chapters"
-  // 和 AI 一起回顧: a day with no review made of it, or not a day
+  // 和 AI 一起回顧: a day with nothing to go over or not over yet, or not a day
   | "review_not_found" | "invalid_day";
 
 /** a business rule refused the change; nothing was written */

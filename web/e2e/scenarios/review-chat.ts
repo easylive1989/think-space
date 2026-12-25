@@ -4,18 +4,19 @@ import { join } from "node:path";
 import { equal, eventually, gone, visible } from "../assert";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
 import { FAKE_REVIEW_NEXT, FAKE_REVIEW_NOTE } from "../fake-agent";
-import { keepAiKeys } from "../fixtures";
+import { makePdf } from "../book-fixtures";
+import { keepAiKeys, uploadEbook } from "../fixtures";
 import type { Harness } from "../harness";
 
 const SHOTS = process.env.E2E_SHOTS;
 
-/** today in Taipei (YYYY-MM-DD), and as the invitation says it (12/22) */
-const taipeiToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+/** the last day over in Taipei (YYYY-MM-DD; until 5:00 still the one before yesterday), and as the invitation says it (12/22) */
+const lastDay = () => new Date(Date.now() + (8 - 5 - 24) * 3600_000).toISOString().slice(0, 10);
 const short = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
 
 /**
  * 和 AI 一起回顧 (2026-12-23, docs/superpowers/specs/2026-12-23-review-chat-design.md): opening the site, the owl asks
- * whether to go over the day of the newest daily review (made here at once with POST /api/daily-review); 開始回顧 goes
+ * whether to go over the day before (what is opened here is moved to it in the database); 開始回顧 goes
  * over it in 問 AI's dialog a question at a time (the fake AI: fake-agent.ts's reviewAnswer), and 好了，幫我整理 saves a
  * note in 文件 › 回顧. Which day is asked about, two days at most, the tools and a note the owner changed are the
  * server's unit tests (test/http-review-chat.test.ts).
@@ -23,15 +24,49 @@ const short = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8,
 export async function run(h: Harness) {
   const json = async (path: string, init?: RequestInit) => (await h.api(path, init)).json() as Promise<any>;
   const post = (path: string, body: unknown) => json(path, { method: "POST", body: JSON.stringify(body) });
-  const day = taipeiToday();
+  const put = (path: string, body: unknown) => json(path, { method: "PUT", body: JSON.stringify(body) });
+  const day = lastDay();
   const name = `${short(day)} 的回顧`;
-  const article = (await post("/api/articles", { title: "慢慢讀", body: "慢慢讀反而記得更多。" })).id as string;
+  const held = (await post("/api/inbox/articles", { title: "資料一致性模型", body: "一致性", source: "測試" })).article.id as string;
+  const article = (await post("/api/articles", { title: "慢慢讀", body: `慢慢讀反而記得更多。\n\n[先放著的](/inbox/read/${held})` })).id as string;
   await post("/api/highlights", {
     quote: "慢慢讀反而記得更多", color: "yellow", doc: { kind: "article", id: article },
     locator: { kind: "article", start: 0, prefix: "", suffix: "。" }, where: "",
   });
-  equal((await h.api("/api/views", { method: "POST", body: JSON.stringify({ kind: "article", id: article }) })).status, 204, "opened");
-  await post("/api/daily-review", { day });
+  const unremembered = (await post("/api/inbox/articles", { title: "關掉時打開的", body: "x", source: "測試" })).article.id as string;
+  const book = await uploadEbook(h, makePdf({ pages: 4, title: "第五項修練" }), { title: "第五項修練" });
+  const board = (await post("/api/spaces", { name: "架構白板" })).id as string;
+  const mind = (await post("/api/spaces", { name: "系統思考心智圖", kind: "mindmap" })).id as string;
+
+  // 6. what is opened is remembered as the page has been shown a moment, once a day each; not while the asking is off
+  const reader = await h.newPage({ loggedIn: true });
+  const open = async (path: string) => {
+    const said = reader.waitForResponse((r) => r.url().endsWith("/api/views") && r.request().method() === "POST");
+    await reader.goto(`${h.baseUrl}${path}`);
+    equal((await said).status(), 204, `${path} opened`);
+  };
+  await put("/api/settings/review", { invite: false });
+  await open(`/inbox/read/${unremembered}`);
+  await put("/api/settings/review", { invite: true });
+  for (const path of [`/read/${article}`, `/read/${article}`, `/inbox/read/${held}`, `/books/${book.id}`, `/s/${board}`, `/s/${mind}`]) await open(path);
+  // a link to the site's own page (the reviews written before 2026-12-25 are full of them) opens here, with no page loaded
+  await reader.goto(`${h.baseUrl}/read/${article}`);
+  await reader.evaluate(() => { (window as any).stayed = true; });
+  await reader.locator(".article-read a", { hasText: "先放著的" }).click();
+  await reader.waitForURL(new RegExp(`/inbox/read/${held}$`));
+  equal(await reader.evaluate(() => (window as any).stayed), true, "opened in the site");
+  await reader.close();
+  // no day is over yet: nothing to ask, and nothing comes into the inbox by itself
+  equal(await json("/api/review/invite"), { invite: null }, "today is not asked about");
+  // the day before is the day all this was on
+  {
+    const db = new Database(join(h.dataDir, "e2e.db"));
+    const noon = Date.parse(`${day}T12:00:00+08:00`);
+    db.prepare("UPDATE day_views SET day = ?, at = ?").run(day, noon);
+    db.prepare("UPDATE highlights SET created_at = ?").run(noon);
+    db.prepare("UPDATE articles SET created_at = ?, updated_at = ?").run(noon, noon);
+    db.close();
+  }
 
   /** a page of the site, first opened (the invitation is read once as the site opens) */
   const fresh = async (p: Page, path = "/inbox") => {
@@ -47,8 +82,10 @@ export async function run(h: Harness) {
   // 1. opening the site with a day to go over, on a device with the key: the owl asks, with what the day had
   await fresh(page);
   await visible(bubble.getByText(`要一起回顧 ${short(day)} 嗎？`));
-  await visible(bubble.getByText(`${short(day)} 讀了 1 篇文章、畫了 1 條線、寫了 1 篇筆記。大約 5 分鐘。`));
+  await visible(bubble.getByText(`${short(day)} 讀了 2 篇文章、翻了 1 本書、開了 2 個白板、畫了 1 條線、寫了 1 篇筆記。大約 5 分鐘。`));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/review-invite.png` });
+  // 7. no review written into the inbox (拿掉 2026-12-25)
+  equal(await page.getByRole("navigation", { name: "訂閱" }).getByRole("link", { name: /每日回顧/ }).count(), 0, "no 每日回顧 in the inbox");
 
   // 5. not asked: a device without the key, the asking turned off on 設定 › 閱讀
   const noKey = await h.newPage({ loggedIn: true });
@@ -57,9 +94,18 @@ export async function run(h: Harness) {
   equal(await bubbleOf(noKey).count(), 0, "no key on this device: not asked");
   await noKey.close();
   await page.goto(`${h.baseUrl}/settings/reading`);
-  const ask = page.getByRole("region", { name: "每日回顧" }).getByRole("checkbox", { name: /打開網站時問我要不要回顧/ });
+  const ask = page.getByRole("region", { name: "和 AI 一起回顧" }).getByRole("checkbox", { name: /打開網站時問我要不要回顧/ });
   await visible(ask);
   await eventually(() => ask.isChecked(), true, "on until turned off");
+  equal(await page.getByRole("checkbox", { name: /每天產生回顧/ }).count() + await page.getByRole("combobox", { name: "產生的時間" }).count(), 0, "no daily review to set");
+  if (SHOTS) {
+    await page.screenshot({ path: `${SHOTS}/review-settings.png` });
+    const phoneSettings = await h.newPage({ loggedIn: true, device: "phone" });
+    await phoneSettings.goto(`${h.baseUrl}/settings/reading`);
+    await visible(phoneSettings.getByRole("checkbox", { name: /打開網站時問我要不要回顧/ }));
+    await phoneSettings.screenshot({ path: `${SHOTS}/review-settings-phone.png` });
+    await phoneSettings.close();
+  }
   await ask.uncheck();
   await eventually(async () => (await json("/api/settings/review")).invite, false, "turned off on the server");
   await fresh(page);

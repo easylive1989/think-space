@@ -360,7 +360,7 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
     if (link?.dataset.mention) { e.preventDefault(); onMention(link.dataset.mention); return; }
     const anchor = (e.target as HTMLElement).closest("a[href]") as HTMLAnchorElement | null;
     if (anchor) {
-      // a link to the site's own page (每日回顧's to an inbox article) opens here, as the site's own links do
+      // a link to the site's own page (as the reviews written before 2026-12-25 have to inbox articles) opens here, as the site's own links do
       const href = anchor.getAttribute("href") ?? "";
       if (href.startsWith("/") && !href.startsWith("//") && !anchor.target && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
         e.preventDefault();

@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { cuesOf, paragraphsOf, transcriptMarkdown } from "../../src/domain/transcript";
 import { openDb } from "../../src/db/open";
-import { REVIEW_SOURCE } from "../../src/domain/daily-review";
 import { createServices, type Services } from "../../src/services";
 import { ImportError, type PageClipper, type PageReader } from "../../src/application/page-reader";
 import type { FeedContent, FeedReader, FeedVersion } from "../../src/application/feed-reader";
@@ -588,10 +587,10 @@ describe("FeedService: articles in the inbox", () => {
     expect(services.feeds.inbox({ source: null }).map((i) => i.id)).toEqual([clip.id]);
   });
 
-  it("lists 每日回顧 first, above 存網址 and the other sources", () => {
+  it("lists 存網址 first, above the other sources (the reviews still there from before 2026-12-25 among them)", () => {
     services.reading.addToInbox({ title: "剪下的", body: "x", sourceUrl: "https://clip.example/" });
     services.reading.addToInbox({ title: "AI 簡報", body: "y", source: "AI 簡報" });
-    services.reading.addToInbox({ title: "12/15 的回顧", body: "z", source: REVIEW_SOURCE });
-    expect(services.feeds.sources().map((c) => c.source)).toEqual([REVIEW_SOURCE, null, "AI 簡報"]);
+    services.reading.addToInbox({ title: "12/15 的回顧", body: "z", source: "每日回顧" });
+    expect(services.feeds.sources().map((c) => c.source)).toEqual([null, "AI 簡報", "每日回顧"]);
   });
 });

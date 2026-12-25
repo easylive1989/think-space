@@ -1,6 +1,6 @@
 # 0071. 每日回顧送進收件匣
 
-- 狀態：部分取代（產生的時間與開關見 [0072](0072-daily-review-settings.md)；收件匣讀過的一區見 [0079](0079-daily-review-inbox-read.md)；和 AI 一起回顧見 [0097](0097-review-chat.md)）
+- 狀態：已移除（2026-12-25，見 [0102](0102-daily-review-removed.md)；打開過什麼的紀錄 `day_views` 留給[和 AI 一起回顧](0097-review-chat.md)用）
 - 日期：2026-12-11
 - 相關：設計文件 [2026-12-11-daily-review-design.md](../superpowers/specs/2026-12-11-daily-review-design.md)（[#341](https://github.com/easylive1989/think-space/pull/341)，2026-12-11）
 

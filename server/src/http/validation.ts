@@ -52,11 +52,11 @@ export const createArticleBody = z.object({
 // a week of seconds is more than any episode or video
 /** 文章的版本歷史: the article's version the owner saw when restoring one */
 export const restoreVersionBody = z.object({ base: z.number().int().min(0) });
-/** 每日回顧: what was opened, and the day a review is made of */
+/** 和 AI 一起回顧: what was opened, and the day gone over */
 export const viewBody = z.object({ kind: z.enum(["article", "book", "space"]), id });
 export const reviewDayBody = z.object({ day: z.string().refine(isDay) });
-/** 每日回顧's settings: on or off, and the whole hour (Taipei) */
-export const reviewSettingsBody = z.object({ enabled: z.boolean(), hour: z.number().int().min(0).max(23), invite: z.boolean().optional() });
+/** whether opening the site asks to go over a day */
+export const reviewSettingsBody = z.object({ invite: z.boolean() });
 export const playedBody = z.object({ seconds: z.number().finite().min(0).max(7 * 24 * 3600) });
 /** 文章的書籤: the address to read */
 export const bookmarkPreviewBody = z.object({ url: z.string().min(1).max(4000) });

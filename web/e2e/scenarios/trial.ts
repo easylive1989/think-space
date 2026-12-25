@@ -229,7 +229,7 @@ export async function run(h: Harness) {
       ["GET", "/api/settings/backup"], ["GET", "/api/settings/ai"], ["GET", "/api/oauth/connections"], ["GET", "/api/admin/accounts"],
       ["POST", `/api/spaces/${welcome}/ai`], ["POST", `/api/articles/${note.id}/ai`], ["GET", "/api/settings/agent"], ["POST", "/api/feeds"], ["POST", "/api/feed-groups"], ["POST", "/api/auth/login"],
       ["POST", "/api/bookmarks/preview"], ["POST", `/api/articles/${note.id}/brief`], ["GET", "/api/settings/brief"],
-      ["GET", `/api/articles/${note.id}/versions`], ["GET", "/api/article-history/size"], ["POST", "/api/views"], ["POST", "/api/daily-review"], ["GET", "/api/settings/review"],
+      ["GET", `/api/articles/${note.id}/versions`], ["GET", "/api/article-history/size"], ["POST", "/api/views"], ["GET", "/api/settings/review"],
       ["GET", "/api/review/invite"], ["POST", "/api/review/2026-12-10/ai"],
     ] as const) {
       equal((await call(tab1, path, { method, body: method === "POST" ? {} : undefined })).status, 404, `${method} ${path}`);

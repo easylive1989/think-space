@@ -275,7 +275,7 @@ export async function run(h: Harness) {
       ["POST", "/api/backup/now"], ["POST", "/api/tokens"], ["DELETE", "/api/tokens/x"], ["POST", "/api/auth/google/link"], ["DELETE", "/api/auth/google"],
       ["DELETE", `/api/oauth/connections/${MISSING}`], ["POST", "/api/oauth/authorize"],
       ["POST", "/api/ask/ai"], ["DELETE", `/api/ask/ai/threads/${MISSING}`], ["POST", `/api/ask/ai/jobs/${MISSING}/stop`],
-      ["POST", "/api/views"], ["POST", "/api/daily-review"], ["GET", "/api/settings/review"], ["PUT", "/api/settings/review"],
+      ["POST", "/api/views"], ["GET", "/api/settings/review"], ["PUT", "/api/settings/review"],
       ["POST", "/api/review/invite/dismiss"], ["POST", "/api/review/2026-12-10/ai"], ["POST", `/api/review/2026-12-10/ai/jobs/${MISSING}/stop`],
       ["DELETE", `/api/media/${fileId}`], ["DELETE", `/api/media/${MISSING_FILE}`], ["DELETE", `/api/trash/${fileId}`],
     ] as const) await refused(method, path, { name: "訪客的", base: 1, body: "x", isPublic: true, highlightId, from: sticky.id });
@@ -289,14 +289,14 @@ export async function run(h: Harness) {
       const made = await fetch(`${h.apiUrl}/api/highlights`, { method: "POST", headers: { ...auth, "content-type": "application/json" },
         body: JSON.stringify({ doc: { kind: "book", id: book.id }, quote: "機密", locate: true }) });
       equal([made.status, (await made.json()).error], [403, "read_only_token"], "…and makes no highlight");
-      // 每日回顧 (2026-12-11): nor says what was opened, nor makes a review
-      for (const [path, body] of [["/api/views", { kind: "article", id: noteId }], ["/api/daily-review", { day: "2026-12-10" }],
+      // nor says what was opened
+      for (const [path, body] of [["/api/views", { kind: "article", id: noteId }],
         // 和 AI 一起回顧 (2026-12-23): nor turns a day down, nor begins going over it
         ["/api/review/invite/dismiss", { day: "2026-12-10" }], ["/api/review/2026-12-10/ai", { files: [], text: "開始回顧" }]] as const) {
         const res = await fetch(`${h.apiUrl}${path}`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify(body) });
         equal([res.status, (await res.json()).error], [403, "read_only_token"], `a read-only token on ${path}`);
       }
-      const putReview = await fetch(`${h.apiUrl}/api/settings/review`, { method: "PUT", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ enabled: false, hour: 5 }) });
+      const putReview = await fetch(`${h.apiUrl}/api/settings/review`, { method: "PUT", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ invite: false }) });
       equal([putReview.status, (await putReview.json()).error], [403, "read_only_token"], "a read-only token changes no review settings");
     }
     // the blog's old lists are gone: like any address the API does not have

@@ -19,8 +19,8 @@ import { createSqliteTrashRepository } from "./infrastructure/sqlite/trash-repos
 import { createTrashService, type TrashService } from "./application/trash-service";
 import { createSqliteUnusedFileRepository } from "./infrastructure/sqlite/unused-file-repository";
 import { createUnusedFilesService, type UnusedFilesService } from "./application/unused-files-service";
-import { createDailyReviewService, type DailyReviewService } from "./application/daily-review-service";
-import { createSqliteDailyReviewStore, createSqliteReviewChatStore } from "./infrastructure/sqlite/daily-review-store";
+import { createDayViewsService, type DayViewsService } from "./application/day-views-service";
+import { createSqliteDayActivityStore, createSqliteReviewChatStore } from "./infrastructure/sqlite/day-activity-store";
 import { createReviewChatService, type ReviewChatService } from "./application/review-chat-service";
 import { createReviewAgentHost } from "./application/agent-tools/review-agent";
 import { reviewChatName } from "./domain/review-chat";
@@ -161,8 +161,8 @@ export interface Services {
   trash: TrashService;
   /** images and videos nothing uses: marked once a day, removed for good 30 days on (owner only) */
   unusedFiles: UnusedFilesService;
-  /** 每日回顧: what the owner opened each day, and every morning yesterday's review in the inbox (owner only) */
-  reviews: DailyReviewService;
+  /** what the owner opened each day, which 和 AI 一起回顧 goes over (owner only) */
+  dayViews: DayViewsService;
   /** 和 AI 一起回顧: whether to ask the owner to go over a day (the conversation is an AI thread, scope review) */
   reviewChats: ReviewChatService;
 }
@@ -391,14 +391,14 @@ export function createServices(
       book: (id) => ebooks.get(id)?.title,
     },
   });
-  const reviewStore = createSqliteDailyReviewStore(db);
+  const dayActivity = createSqliteDayActivityStore(db);
   const reviewChats = createSqliteReviewChatStore(db);
   const agents: AgentJobService = createAgentJobService({
     repo: createSqliteAgentRepository(db),
     hosts: [
       createArticleAgentHost({ uow, articles, reading, mentionable, media: agentMedia, site: askReading }),
       createAskAgentHost({ reading: askReading }),
-      createReviewAgentHost({ uow, reading: askReading, reviews: reviewStore, chats: reviewChats, articles: reading, mentionable, now: deps.now }),
+      createReviewAgentHost({ uow, reading: askReading, days: dayActivity, chats: reviewChats, articles: reading, mentionable, now: deps.now }),
       createSpaceAgentHost({
         uow, canvas, media: agentMedia, site: askReading,
         sources: {
@@ -471,11 +471,8 @@ export function createServices(
     unusedFiles: createUnusedFilesService({
       uow, files: unusedFiles, now: deps.now, sweep: async () => { await deps.droppedFiles?.sweep(); },
     }),
-    reviews: createDailyReviewService({
-      uow, store: reviewStore, now: deps.now,
-      send: (input) => reading.sendToInbox(input).article,
-    }),
-    reviewChats: createReviewChatService({ uow, reviews: reviewStore, chats: reviewChats, now: deps.now }),
+    dayViews: createDayViewsService({ uow, store: dayActivity, now: deps.now }),
+    reviewChats: createReviewChatService({ uow, days: dayActivity, chats: reviewChats, now: deps.now }),
     exports: createExportService({
       spaces, groups, elements, folders: createSqliteFolderRepository(db), articles, highlights, docs, ebooks,
       books: createSqliteBookRepository(db), feeds, feedGroups, inbox: createSqliteInboxRepository(db),

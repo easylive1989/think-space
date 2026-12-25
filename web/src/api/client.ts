@@ -27,11 +27,9 @@ const heard = <T>(note: (value: T) => void) => (value: T): T => {
 };
 
 /** an article's links, for the reader's side panel */
-/** 每日回顧: made or not, and at which whole hour (Taipei) */
+/** 和 AI 一起回顧's settings, the same on every device */
 export interface ReviewSettings {
-  enabled: boolean;
-  hour: number;
-  /** 和 AI 一起回顧: opening the site asks whether to go over the day */
+  /** opening the site asks whether to go over the day; off, what is opened is not remembered either */
   invite: boolean;
 }
 
@@ -305,7 +303,7 @@ export const api = {
   /** where its video or audio was stopped (0: from the start); keepalive for the last one, sent as the page goes away */
   /** what clipping its page noticed is put away (ArticleRecord.clipNote) */
   dismissClipNote: (id: string) => request<void>("DELETE", `${articlePath(id)}/clip-note`),
-  /** 每日回顧: the owner opened it (an article, an e-book, a space) */
+  /** 和 AI 一起回顧: the owner opened it (an article, an e-book, a space) */
   recordView: (kind: "article" | "book" | "space", id: string) => request<void>("POST", "/api/views", { kind, id }),
   reviewSettings: () => request<ReviewSettings>("GET", "/api/settings/review"),
   saveReviewSettings: (settings: ReviewSettings) => request<ReviewSettings>("PUT", "/api/settings/review", settings),

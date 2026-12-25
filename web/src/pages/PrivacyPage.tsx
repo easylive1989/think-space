@@ -33,7 +33,6 @@ export function PrivacyPage() {
         <li>{t("privacy.contentPrivate")}</li>
         <li>{t("privacy.contentAdmin")}</li>
         <li>{t("privacy.inboxBefore")}<strong>{t("privacy.inboxStrong")}</strong>{t("privacy.inboxAfter")}</li>
-        <li>{t("privacy.dailyReview")}</li>
         <li>{t("privacy.reviewChat")}</li>
         <li>{t("privacy.localPrefs")}</li>
         <li>{t("privacy.keysBefore")}<strong>{t("privacy.keysStrong")}</strong>{t("privacy.keysAfter")}</li>

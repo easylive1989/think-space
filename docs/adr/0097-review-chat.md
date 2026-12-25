@@ -1,6 +1,6 @@
 # 0097. 和 AI 一起回顧：打開網站時問要不要回顧，一次一題
 
-- 狀態：採用
+- 狀態：部分取代（問哪一天、設定與紀錄見 [0102](0102-daily-review-removed.md)）
 - 日期：2026-12-23
 - 相關：設計文件 [2026-12-23-review-chat-design.md](../superpowers/specs/2026-12-23-review-chat-design.md)、計畫 [2026-12-23-review-chat-server.md](../superpowers/plans/2026-12-23-review-chat-server.md)（[#405](https://github.com/easylive1989/think-space/pull/405)）；接在 [0071](0071-daily-review.md)、[0072](0072-daily-review-settings.md) 的每日回顧之後；對話沿用 [0085](0085-one-ai-entry.md) 的問 AI 彈窗
 
