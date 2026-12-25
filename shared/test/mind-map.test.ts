@@ -65,6 +65,8 @@ describe("mindTree", () => {
 
   it("breaks a loop under the centre instead of losing it", () => {
     const tree = mindTree([node("r", null, "a0"), node("p", "q", "a0"), node("q", "p", "a1"), node("s", "s", "a2")])!;
+    // cut in one place: the first of the loop hangs from the centre, the other stays under it
+    expect([...tree.parentOf]).toEqual([["p", "r"], ["q", "p"], ["s", "r"]]);
     expect([...tree.byId.keys()].sort()).toEqual(["p", "q", "r", "s"]);
     const reached = new Set<string>();
     const walk = (id: string) => { reached.add(id); for (const c of tree.childrenOf.get(id) ?? []) walk(c.id); };
