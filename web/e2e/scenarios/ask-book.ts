@@ -1,5 +1,6 @@
 import type { Page } from "playwright-core";
 import { equal, eventually, visible } from "../assert";
+import { pressSend } from "../ai-dialog";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
 import { defaultChapters, makeEpub, makePdf } from "../book-fixtures";
 import { keepAiKeys, uploadEbook } from "../fixtures";
@@ -34,7 +35,7 @@ export async function run(h: Harness) {
   const say = async (words: string) => {
     const n = await page.locator(".ask-message").count();
     await box.fill(words);
-    await box.press("Enter");
+    await pressSend(page);
     await eventually(() => page.locator(".ask-message").count(), n + 1, "the question shown");
     await visible(lastAnswer().locator(".ask-reply, .empty-note, .error").first());
     await eventually(() => page.locator(".ask-running").count(), 0, "done");
