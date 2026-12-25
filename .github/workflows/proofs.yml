@@ -1,0 +1,47 @@
+# The Lean proofs (docs/pdd-kit.md) on every pull request and every push to main. It only reports: deploy.yml does not
+# wait for it (docs/adr/0108-proofs-in-ci.md). pdd-kit and, through it, the verifier are fixed versions whose SHA-256 is
+# checked; nothing is cached, and the job holds no secret.
+name: proofs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proofs-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # a newer one: take its linux-x64 sum from the release's SHA256SUMS, and run scripts/check-proofs.sh with it first
+      PDD_KIT_VERSION: 0.0.16
+      PDD_KIT_SHA256: cdffd8e61545474a1c20de795f3988ff5aeaf36f9d5df3255af83e314d8274bd
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: pdd-kit ${{ env.PDD_KIT_VERSION }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o pdd-kit.tar.gz "https://github.com/githubnext/pdd-kit/releases/download/$PDD_KIT_VERSION/pdd-kit-$PDD_KIT_VERSION-linux-x64.tar.gz"
+          echo "$PDD_KIT_SHA256  pdd-kit.tar.gz" | sha256sum -c -
+          tar -xzf pdd-kit.tar.gz
+          npm --prefix pdd-kit ci --omit=dev --ignore-scripts --no-audit --no-fund
+          mkdir bin && ln -s "$PWD/pdd-kit/bin/pdd-kit.mjs" bin/pdd-kit && chmod +x pdd-kit/bin/pdd-kit.mjs
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+      - name: the verifier
+        run: cd server && pdd-kit tool lemmascript install
+      - run: bash scripts/check-proofs.sh

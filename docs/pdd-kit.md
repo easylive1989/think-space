@@ -41,13 +41,21 @@ curl -fsSL https://raw.githubusercontent.com/githubnext/pdd-kit/main/scripts/ins
 
 規則是函式上面的 `//@ ensures`，用到的定義與證明在旁邊的 `.spec.lean`、`.proof.lean`（`.types.lean`、`.def.lean` 是產生的，不要手改）。Lean 的設定在各個 workspace：`server/`、`shared/` 的 `lakefile.lean`、`lean-toolchain`；新的檔案要加進 `lakefile.lean` 的 `roots`。
 
-改了這些檔案就重新檢查。每個 checkout（新的 clone、worktree）第一次先在 `server/` 與 `shared/` 各跑一次 `pdd-kit tool lemmascript install`：驗證器約 4 GB，在 `~/.pdd-kit/tools`，每台電腦只下載一次；`.lake/` 的設定不進 git，每個 checkout 都要產生，沒有就會看到 `missing manifest`、每個函式都是 `UNPROVEN`。再在 repo 根目錄跑：
+改了這些檔案就重新檢查：
 
 ```bash
-pdd-kit tool lemmascript trust server/src/domain/article-version-limits.ts
+bash scripts/check-proofs.sh
 ```
 
-每個函式都是 `proven`、最後是 `trust account: justified` 才算通過。改了 TypeScript 的寫法時，再跑 `pdd-kit tool lemmascript report <檔案>`，不能有 `UNFAITHFUL`（這種寫法不保證翻譯正確，`trust` 不會擋）。CI 還沒有跑這個檢查。
+它自己找出所有有 `//@` 規格的檔案，每個 workspace 都是 `PASS` 才算通過。檢查三件事：
+
+- 每個函式都有證明（`pdd-kit tool lemmascript trust`，最後是 `trust account: justified`）。
+- `.def.lean`、`.types.lean` 和現在的程式一致。`trust` 不看這個：只改 TypeScript、沒有重新產生時，它照樣說通過。重新產生用 `lsc gen --backend=lean <檔案>`（`eval "$(pdd-kit tool env)"` 之後在 workspace 裡跑）。
+- 程式只用保證翻譯正確的寫法（`report` 沒有 `UNFAITHFUL`）。
+
+第一次會下載驗證器（約 4 GB，在 `~/.pdd-kit/tools`，每台電腦一次）。`.lake/` 的設定不進 git，每個 checkout（新的 clone、worktree）由腳本產生；直接跑 `trust` 看到 `missing manifest`、每個函式都是 `UNPROVEN`，就是還沒產生，在那個 workspace 跑 `pdd-kit tool lemmascript install`。
+
+CI（`.github/workflows/proofs.yml`）在每個 PR 與 `main` 跑同一個腳本，只回報，部署不等它。`pdd-kit` 的版本與 SHA-256 寫死在那裡，換版本時一起改。
 
 - 證明的檔案要放在自己的檔案裡（檔案裡的每個函式都要證明），而且只用 LemmaScript 支援的寫法；`pdd-kit tool backend <檔案>` 會說支不支援。
 - 證明不包含呼叫它的 SQL，也假設 LemmaScript 把 TypeScript 翻成 Lean 時沒有翻錯。
