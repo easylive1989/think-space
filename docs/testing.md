@@ -14,6 +14,7 @@ CI 只有 2 顆 CPU，所以每個 workspace 的 vitest 至少 2 個 worker（`m
 - 情境在 Mac 與 Linux 都要能跑：把游標移到全文開頭、結尾，或選到行首，用 `web/e2e/keys.ts` 的按鍵（`Ctrl+End`、`Shift+Home` 在 macOS 的行為不同）。
 - `clipper` 需要 Playwright 的 Chromium（`npx playwright-core install chromium`）：一般的 Chrome 不再從命令列載入擴充功能。
 - 每個情境有自己的資料庫與檔案資料夾（`h.dataDir`、`h.filesDir`，在系統的暫存資料夾裡），跑完就刪；測試不能把東西寫進專案的 `server/data`。
+- **CI 也跑 e2e，只回報：** `.github/workflows/e2e.yml` 在每個 PR 與 `main` 的每次 push 分四份同時跑（`--shard=1/4`），不跑 `perf`（`--skip=perf`）。失敗時 PR 上會有紅叉，但不擋合併也不擋部署；截圖與伺服器輸出在那次執行的 artifact（`e2e-failures-N`，留兩週）。合併前照舊要自己跑過全部 e2e。決定見 [ADR 0104](adr/0104-e2e-in-ci.md)。
 - 情境失敗時，`web/e2e/failures/<情境>/` 會留下當時還開著的每一頁的截圖（`page-N.png`，網址在 `pages.txt`）與伺服器、vite preview 的輸出（`server.log`、`preview.log`），下次跑同一個情境時清掉；這個資料夾不進 git。情境自己開的瀏覽器（例如 `trial`）和失敗前已經關掉的頁面沒有截圖。
 - **e2e 連不到別的網站：** 瀏覽器（`harness.ts` 的 `chromiumArgs`）與伺服器（`web/e2e/offline.mjs`）都只找得到這台機器，其他名稱一律當作不存在，有沒有網路結果都一樣（情境 `offline` 檢查）。需要別的網站時，情境用 `page.route` 自己回答或在本機開一個；自己開瀏覽器的情境也要帶 `chromiumArgs()`。伺服器被擋下的名稱記在 `server.log`。
 - **測試永遠不打到外部服務**：AI（Claude、OpenAI、Cloudflare）、Groq、Google 登入都有假的 server（`web/e2e/fake-*.ts`），由 `ANTHROPIC_BASE_URL`、`OPENAI_BASE_URL`、`CLOUDFLARE_BASE_URL`、`GROQ_BASE_URL`、`GOOGLE_BASE_URL` 指過去；這些變數只在非 production 讀，正式環境設了拒絕啟動。開發、測試、e2e 永遠不碰 R2。抓網頁的 `IMPORT_ALLOW_PRIVATE=true` 只給測試用。

@@ -19,7 +19,7 @@ P1–P9 都已完成並上線。這份清單是各階段最終審查時「延後
 - [ ] **security review（2026-11-01）留給使用者做的，可選：** 在 Cloudflare 加 `POST /api/auth/login` 的 rate limiting rule（伺服器已有每 IP 一分鐘 5 次）。已做的：Cloudflare 的 HSTS 2026-11-01 開了（6 個月、不含子網域、不 preload、加 nosniff）；VPS 上的備份檔 `.env.before-think-token` 已刪掉，`~/think-space/` 只剩 `.env`。
 - [ ] **security review 沒做的：** ~~Claude API key 在 `think.db` 裡是明文~~（2026-11-18 起 AI key 只存在瀏覽器，伺服器不存；舊的值在 Litestream 7 天、R2 快照 30 天過期前還在，要到供應商換 key）；訪客讀取沒有快取或限流；~~cookie 沒改成 `__Host-` 前綴~~（2026-11-19 改了：https 用 `__Host-ts_session`，http 開發照舊 `ts_session`）。
 - [ ] **Claude connector 上線後的實機驗收（2026-11-13）：** 照 [docs/connector.md](connector.md) 在 claude.ai 加自訂 connector，走一次授權，問 Claude 幾個問題（搜尋、讀白板、讀文章），勾「也允許修改」再連一次試寫入（新增筆記、在白板上加便利貼），手機的 Claude App 也試一次。開發環境只用 MCP SDK 的 client 與假的 Claude callback 測過，沒有真的經過 claude.ai。若 Cloudflare 的 Bot Fight Mode 或 WAF 擋到 Anthropic 的 `160.79.104.0/21`，要在 Cloudflare 放行 `/mcp`、`/.well-known/*`、`/api/oauth/*`。
-- [ ] **e2e 放進 GitHub Actions：** 要決定 CI 機器上的瀏覽器怎麼裝，以及效能量測在共用機器上是否可信。
+- [ ] **CI 的 e2e 要不要擋合併：** 2026-12-25 起 GitHub Actions 會跑 e2e，但只回報（[ADR 0104](adr/0104-e2e-in-ci.md)）。累積幾週紀錄後，看各情境的失敗率再決定。
 
 - [ ] **AI 翻譯沒保護縮排四格的程式碼：** `server/src/domain/translation.ts` 的 `protect` 保護 ``` 與 ~~~ 圍起來的程式碼（含清單裡縮排的），但不認得只靠縮排四格的程式碼區塊（和清單的接續段落分不開），這種程式碼會被送去翻。剪輯與存網址存下來的都是 ``` 圍起來的，所以先不處理。
 - [ ] **`perf` e2e 在 main（b07250d）就失敗：** 雙擊長便利貼後 5 秒內沒有進入編輯（`web/e2e/scenarios/perf.ts` 的 `once`，等 `.tiptap` 取得焦點）。原因還沒查。2026-11-01 做 AI 翻譯時發現，和翻譯無關。 2026-12-25 在雲端開發環境單獨跑 3 次都過，沒有重現。

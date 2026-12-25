@@ -348,6 +348,8 @@ async function highlights(h: Harness) {
 
   // 2. drawn in its colour over both paragraphs, and still after a page turned away and back
   await dialog.getByRole("button", { name: "完成" }).click();
+  // (Chrome 156 keeps the focus in the dialog a moment after it is shut, and a key pressed there does not turn the page)
+  await eventually(() => owner.evaluate(() => !!document.activeElement?.closest("dialog")), false, "the focus has left the dialog");
   await eventually(async () => (await marks(owner, PINK)) >= 2, true, "drawn in pink over both paragraphs");
   await owner.keyboard.press("ArrowRight");
   await eventually(async () => (await shownText(owner)).includes("段落標記2-3"), false, "a page on");

@@ -1,0 +1,59 @@
+# The e2e scenarios (docs/testing.md) on every pull request and every push to main, each run in four parts at once.
+# It only reports: nothing waits for it, neither a merge nor deploy.yml's deploy (docs/adr/0104-e2e-in-ci.md). A failed
+# part keeps the screenshots and the server's output of its failed scenarios as an artifact for two weeks.
+# `perf` is left out: how fast a shared runner is says nothing about the site.
+name: e2e
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # a pull request's newer commit replaces the run of the one before; each commit on main keeps its own
+  group: e2e-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      # one part's failure does not stop the others
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # the Chromium this playwright-core was made for, not the runner's own Chrome, which changes by itself
+      # (and an ordinary Chrome does not load the clipper extension)
+      - name: Chromium, and a font with Chinese
+        run: |
+          npx playwright-core install chromium
+          sudo apt-get update -q && sudo apt-get install -yq fonts-noto-cjk
+      - name: scenarios, part ${{ matrix.part }} of 4
+        working-directory: web
+        shell: bash -o pipefail {0}
+        run: |
+          export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+          npm run e2e -- --skip=perf --shard=${{ matrix.part }}/4 2>&1 | tee "$RUNNER_TEMP/e2e.log"
+      - name: what passed and failed
+        if: always()
+        run: |
+          { echo '```'; grep -E '^(PASS|FAIL) ' "$RUNNER_TEMP/e2e.log" | cut -c1-300 | sort; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: e2e-failures-${{ matrix.part }}
+          path: web/e2e/failures/
+          if-no-files-found: ignore
+          retention-days: 14
