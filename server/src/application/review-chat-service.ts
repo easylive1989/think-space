@@ -1,8 +1,8 @@
 import { isDay, type ReviewInvite } from "@think/shared";
-import { dayBounds, isEmptyActivity } from "../domain/daily-review";
+import { dayBounds, isEmptyActivity } from "../domain/day-activity";
 import { DomainError } from "../domain/errors";
-import type { DailyReviewStore, ReviewChatStore } from "../domain/repositories";
-import { activityCounts, inviteDay } from "../domain/review-chat";
+import type { DayActivityStore, ReviewChatStore } from "../domain/repositories";
+import { activityCounts, inviteDays, stillAsked } from "../domain/review-chat";
 import type { UnitOfWork } from "./unit-of-work";
 
 /**
@@ -20,20 +20,21 @@ export interface ReviewChatService {
 
 export function createReviewChatService(deps: {
   uow: UnitOfWork;
-  reviews: DailyReviewStore;
+  days: DayActivityStore;
   chats: ReviewChatStore;
   now: () => number;
 }): ReviewChatService {
-  const { reviews, chats } = deps;
+  const { days, chats } = deps;
   return {
     invite() {
+      if (!days.settings().invite) return null;
       const now = deps.now();
-      const settings = reviews.settings();
-      const latest = chats.latestReview();
-      const day = inviteDay(latest, latest && chats.chat(latest.day), settings, now);
-      if (!day) return null;
-      const activity = reviews.activity(day, dayBounds(day, settings), now);
-      return isEmptyActivity(activity) ? null : { day, counts: activityCounts(activity) };
+      for (const day of inviteDays(now)) {
+        const activity = days.activity(day, dayBounds(day), now);
+        if (isEmptyActivity(activity)) continue;
+        return stillAsked(chats.chat(day)) ? { day, counts: activityCounts(activity) } : null;
+      }
+      return null;
     },
 
     dismiss(day) {

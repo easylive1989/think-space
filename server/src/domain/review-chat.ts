@@ -1,5 +1,5 @@
-import { MENTION_RE } from "@think/shared";
-import type { DayActivity, ReviewSettings } from "./daily-review";
+import { MENTION_RE, shiftDay } from "@think/shared";
+import { lastReviewDay, type DayActivity } from "./day-activity";
 
 /**
  * 和 AI 一起回顧 (2026-12-23, Paul; docs/superpowers/specs/2026-12-23-review-chat-design.md): opening the site, the owner
@@ -7,8 +7,6 @@ import type { DayActivity, ReviewSettings } from "./daily-review";
  * no AI: it only reads what the server has (the AI keys are in the browser, ADR 0026).
  */
 
-/** a day's review is offered this long after it was made, no longer */
-export const REVIEW_INVITE_MS = 48 * 3_600_000;
 /** the folder of 文件 the notes go in (made the first time) */
 export const REVIEW_FOLDER = "回顧";
 /** the questions a review plans at least and at most */
@@ -28,18 +26,18 @@ export interface ReviewChat {
   noteVersion?: number;
 }
 
-/** the day to ask about now: the newest review made with something in it, not two days old, not done or turned down */
-export function inviteDay(
-  latest: { day: string; madeAt: number } | undefined,
-  chat: Pick<ReviewChat, "state"> | undefined,
-  settings: ReviewSettings,
-  now: number,
-): string | undefined {
-  if (!settings.enabled || !settings.invite || !latest) return undefined;
-  if (now - latest.madeAt > REVIEW_INVITE_MS) return undefined;
-  if (chat && chat.state !== "started") return undefined;
-  return latest.day;
-}
+/** the days that may be asked about now, the newest first: the last one over, and the one before it when that had nothing */
+export const inviteDays = (now: number): [string, string] => {
+  const last = lastReviewDay(now);
+  return [last, shiftDay(last, -1)];
+};
+
+/** a day is asked about until its note is saved or it is turned down */
+export const stillAsked = (chat: Pick<ReviewChat, "state"> | undefined) => !chat || chat.state === "started";
+
+/** whether a day can be gone over: it is over and had something, or its conversation was begun (what it had may be gone) */
+export const canReview = (day: string, now: number, chat: Pick<ReviewChat, "state"> | undefined, hadSomething: () => boolean) =>
+  (!!chat && chat.state !== "dismissed") || (day <= lastReviewDay(now) && hadSomething());
 
 /** 12/22 的回顧 */
 export function reviewChatName(day: string): string {

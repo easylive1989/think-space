@@ -70,8 +70,6 @@ export async function startServer(opts: {
   log?: (msg: string) => void;
   /** how often every RSS subscription is fetched */
   feedRefreshMs?: number;
-  /** how often 每日回顧 looks whether yesterday's review is due */
-  reviewCheckMs?: number;
   /** how articles are translated: Claude (config.anthropicBaseUrl points it elsewhere, for e2e only) unless given */
   translator?: Translator;
   /** how often queued files are uploaded to R2, and the daily snapshot and check looked at (only with R2 configured) */
@@ -223,9 +221,9 @@ export async function startServer(opts: {
     ws.deps.services.trash.expire();
     // images and videos nothing uses: marked once a day, removed for good 30 days on
     ws.deps.services.unusedFiles.check();
+    // what was opened on which day, kept for 和 AI 一起回顧: forgotten after 60 days
+    ws.deps.services.dayViews.forgetOld();
   }), 60 * 60_000, log);
-  // 每日回顧: from 5:00 (Taipei) yesterday's review goes to the inbox, once (also after the server was down at 5:00)
-  const stopReviews = safeInterval(forEachAccount((ws) => ws.deps.services.reviews.makeDue()), opts.reviewCheckMs ?? 10 * 60_000, log);
 
   // uploads stop between files, and the check stops waiting for Litestream, as the server shuts down
   const backupAbort = new AbortController();
@@ -243,7 +241,6 @@ export async function startServer(opts: {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await stopFeeds();
       await stopPrune();
-      await stopReviews();
       backupAbort.abort();
       for (const stop of stopBackup) await stop();
       // an account still opening closes itself as it is done (closing is set)

@@ -7,7 +7,7 @@ import type { CanvasElement, SavePlan, StoredVersion } from "./canvas";
 import type { CardCopy, CopyUpdate } from "./shared-card";
 import type { ElementInput } from "@think/shared";
 import type { Space } from "./space";
-import type { DayActivity, ReviewSettings, ViewKind } from "./daily-review";
+import type { DayActivity, ReviewSettings, ViewKind } from "./day-activity";
 import type { ReviewChat } from "./review-chat";
 import type { SpaceGroup } from "./space-group";
 import type { FeedGroup } from "./feed-group";
@@ -583,32 +583,24 @@ export interface UnusedFileRepository {
   remove(id: string, now: number): "removed" | "in_use" | "missing";
 }
 
-/** 每日回顧: what was opened on which day, and the reviews made (domain/daily-review.ts) */
-export interface DailyReviewStore {
+/** what was opened on which day, and what each day had (domain/day-activity.ts) */
+export interface DayActivityStore {
   /**
    * remembers it was opened on that day (once a day; the first time's moment). false: no such live article, e-book or
-   * space. A review's own article is not remembered, but is true
+   * space. A review written into the inbox before 2026-12-25 is not remembered, but is true
    */
   record(view: { day: string; kind: ViewKind; id: string; at: number }): boolean;
-  /** whether reviews are made and at which hour (the default until saved) */
+  /** the default until saved */
   settings(): ReviewSettings;
   saveSettings(settings: ReviewSettings): void;
   /** what that day had, as it is now: what was opened on it, and what was made between its bounds */
   activity(day: string, bounds: [number, number], now: number): DayActivity;
-  /** the review made of that day: its inbox article, null for a day found to have nothing. undefined: none made */
-  reviewOf(day: string): { articleId: string | null } | undefined;
-  /** that day's review: its inbox article, null for a day that had nothing */
-  markMade(day: string, articleId: string | null, now: number): void;
   /** what was opened before that day is forgotten */
   forgetBefore(day: string): void;
 }
 
 /** 和 AI 一起回顧's reads and writes */
 export interface ReviewChatStore {
-  /** the newest day whose review had something in it, and when it was made */
-  latestReview(): { day: string; madeAt: number } | undefined;
-  /** whether that day's review was made with something in it */
-  hasReview(day: string): boolean;
   chat(day: string): ReviewChat | undefined;
   /** writes that day's conversation as it is now */
   put(day: string, chat: ReviewChat, now: number): void;

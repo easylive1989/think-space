@@ -9,7 +9,7 @@ const ai = vi.hoisted(() => ({
   view: { provider: "anthropic", model: "claude-sonnet-5-5", effort: "medium" } as any,
   saved: [] as any[], checked: [] as any[], removedAt: null as number | null,
 }));
-const review = vi.hoisted(() => ({ view: { enabled: true, hour: 5, invite: true }, saved: [] as any[] }));
+const review = vi.hoisted(() => ({ view: { invite: true }, saved: [] as any[] }));
 const assistant = vi.hoisted(() => ({ view: { provider: "anthropic", model: "claude-sonnet-5-5", effort: "medium" } as any, saved: [] as any[] }));
 const writer = vi.hoisted(() => ({ view: { provider: "anthropic", model: "claude-sonnet-5-5", effort: "low" } as any, saved: [] as any[] }));
 const brief = vi.hoisted(() => ({
@@ -110,26 +110,17 @@ describe("SettingsPage", () => {
     expect(localStorage.getItem("think.articleFontSize")).toBe("120");
   });
 
-  it("turns the daily review off and on, and changes its hour, on the server", async () => {
+  it("turns 和 AI 一起回顧's asking off and on, on the server", async () => {
     show("reading");
-    const box = await screen.findByRole("region", { name: "每日回顧" });
-    const on = within(box).getByRole("checkbox", { name: /每天產生回顧/ }) as HTMLInputElement;
+    const box = await screen.findByRole("region", { name: "和 AI 一起回顧" });
     const invite = within(box).getByRole("checkbox", { name: /打開網站時問我要不要回顧/ }) as HTMLInputElement;
-    await waitFor(() => expect(on.checked).toBe(true));
-    const hour = within(box).getByRole("combobox", { name: "產生的時間" }) as HTMLSelectElement;
-    expect(hour.value).toBe("5");
-    fireEvent.click(on);
-    await waitFor(() => expect(review.saved.at(-1)).toEqual({ enabled: false, hour: 5, invite: true }));
-    expect(hour.disabled).toBe(true);
-    // 和 AI 一起回顧's asking goes with the reviews: off (and not to be changed) while they are
-    expect([invite.checked, invite.disabled]).toEqual([false, true]);
-    fireEvent.click(on);
-    fireEvent.change(hour, { target: { value: "21" } });
-    await waitFor(() => expect(review.saved.at(-1)).toEqual({ enabled: true, hour: 21, invite: true }));
-    expect(within(box).getByText(/21:00 以後打開的算進隔天/)).toBeTruthy();
-    expect(invite.checked).toBe(true);
+    expect(within(box).getAllByRole("checkbox")).toHaveLength(1);
+    await waitFor(() => expect(invite.checked).toBe(true));
     fireEvent.click(invite);
-    await waitFor(() => expect(review.saved.at(-1)).toEqual({ enabled: true, hour: 21, invite: false }));
+    await waitFor(() => expect(review.saved.at(-1)).toEqual({ invite: false }));
+    expect(invite.checked).toBe(false);
+    fireEvent.click(invite);
+    await waitFor(() => expect(review.saved.at(-1)).toEqual({ invite: true }));
   });
 
   it("changes an EPUB's text size and colours, the same ones Aa in a book changes", () => {
