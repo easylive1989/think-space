@@ -1,14 +1,13 @@
-// Usage: npm run e2e -w web [-- <scenario> [<scenario>…]]
+// Usage: npm run e2e -w web [-- <scenario> [<scenario>…]] [--skip=<scenario>,…] [--shard=1/4]
 import { readdirSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
+import { selectScenarios } from "./select";
 import { buildWeb, startHarness } from "./harness";
 
-const only = process.argv.slice(2);
 const dir = resolve(import.meta.dirname, "scenarios");
 // what a failed scenario leaves to look at: <scenario>/ until it is run again
 const failures = resolve(import.meta.dirname, "failures");
-const names = readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, ""))
-  .filter((n) => only.length === 0 || only.includes(n)).sort();
+const names = selectScenarios(readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, "")), process.argv.slice(2));
 
 // E2E_NO_BUILD=1 reuses web/dist (several runs at once, nothing in web/src changed)
 if (!process.env.E2E_NO_BUILD) buildWeb();
