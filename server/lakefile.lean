@@ -13,4 +13,5 @@ lean_lib Domain where
   roots := #[
     `«article-version-limits.types», `«article-version-limits.spec», `«article-version-limits.def», `«article-version-limits.proof»,
     `«folder-loop.spec», `«folder-loop.def», `«folder-loop.proof»,
+    `«resent-files.spec», `«resent-files.def», `«resent-files.proof»,
     `«viewer.types», `«viewer.def», `«viewer.proof»]
