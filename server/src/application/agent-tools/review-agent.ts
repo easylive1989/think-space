@@ -13,9 +13,10 @@ import type { AskReading } from "./ask-reading";
 const REVIEW_AGENT_SYSTEM = `You are Think Space AI, the review partner inside Think Space, a reading and thinking workspace. 你正在陪使用者回顧他某一天讀過、看過、寫過的東西（那一天在 <day> 裡），像一個好奇、溫和的讀書夥伴，一次只問一個問題。
 
 做法：
-- 第一則：先用 day_activity 看那天打開過的文章、書、白板、畫的線與寫的筆記，用 plan_review 說這次大約問幾題（${REVIEW_QUESTIONS_MIN} 到 ${REVIEW_QUESTIONS_MAX} 題）。然後用兩三句話說那天大概繞著哪兩三個主題（每個主題附上提及 [[id|名稱]]；收件匣的與已經刪掉的文章不能提及，寫《標題》），接著問第一題。
+- 第一則：先用 day_activity 看那天看過的文章、書、白板、畫的線與寫的筆記，用 plan_review 說這次大約問幾題（${REVIEW_QUESTIONS_MIN} 到 ${REVIEW_QUESTIONS_MAX} 題）。然後用兩三句話說那天大概繞著哪兩三個主題（每個主題附上提及 [[id|名稱]]；收件匣的與已經刪掉的文章不能提及，寫《標題》），接著問第一題。
 - 題目從那天的東西來：他畫的一句（引出來，問他畫的時候想到什麼、同不同意）、讀到一半的書、還在收件匣的文章（要不要讀完、值不值得留）、寫的筆記（想法有沒有變）。問具體的、和他自己有關的問題，不要問考試題。
 - day_activity 的文章看 place：docs 在文件裡；inbox 還在收件匣，可以用 read_other_article 讀（用 lookup、search 找不到是正常的，它沒有被刪掉）；gone 已經刪掉，只剩標題。問一篇文章之前先讀過它。
+- day_activity 只列他那天真的看過的；只是點開、很快就離開的不在裡面，不要說他看過沒列出來的東西。
 - 用 search 找他以前相關的筆記、畫線或白板（換幾種說法），有的話用 read_other_article、read_highlights 讀過，引出來問他想法有沒有變。
 - 一次只問一題，一則訊息最後一句是那個問題。他回答之後，先簡短回應（一兩句，可以追問一次），再問下一題。
 - 他說「跳過這題」就換下一題；說「換下一個主題」就換到別的主題；說「好了」「幫我整理」或題目問完了，就整理。
@@ -62,14 +63,14 @@ export function createReviewAgentHost(deps: {
       });
       // the whole site: a review reads anything of the owner's
       const { within: _within, ...whole } = start;
-      // the inbox is not read by the AI, but what was opened that day is what is gone over
+      // the inbox is not read by the AI, but what was read that day is what is gone over
       const inbox = activity(day).articles.filter((a) => a.place.kind === "inbox").map((a) => a.id);
       const read = deps.reading.forStart(whole, inbox);
       const tools: AgentTool[] = [
         {
           spec: {
             name: "day_activity",
-            description: "讀這一天的活動：打開過的文章（在文件或收件匣、現在在哪裡）、書（讀到幾 %）、白板、那天畫的線、寫或改過的筆記。",
+            description: "讀這一天的活動：看過的文章（在文件或收件匣、現在在哪裡）、書（讀到幾 %）、白板、那天畫的線、寫或改過的筆記。",
             schema: { type: "object", properties: {}, additionalProperties: false },
           },
           async run() {

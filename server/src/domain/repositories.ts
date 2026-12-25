@@ -7,7 +7,7 @@ import type { CanvasElement, SavePlan, StoredVersion } from "./canvas";
 import type { CardCopy, CopyUpdate } from "./shared-card";
 import type { ElementInput } from "@think/shared";
 import type { Space } from "./space";
-import type { DayActivity, ReviewSettings, ViewKind } from "./day-activity";
+import type { DayActivity, ReviewSettings, View } from "./day-activity";
 import type { ReviewChat } from "./review-chat";
 import type { SpaceGroup } from "./space-group";
 import type { FeedGroup } from "./feed-group";
@@ -586,14 +586,14 @@ export interface UnusedFileRepository {
 /** what was opened on which day, and what each day had (domain/day-activity.ts) */
 export interface DayActivityStore {
   /**
-   * remembers it was opened on that day (once a day; the first time's moment). false: no such live article, e-book or
-   * space. A review written into the inbox before 2026-12-25 is not remembered, but is true
+   * remembers it was opened on that day (once a day; the first time's moment), adds how long to what the day had of it,
+   * and notes when that came to having read it (domain/reading.ts). false: no such live article, e-book or space. A review written into the inbox before 2026-12-25 is not remembered, but is true
    */
-  record(view: { day: string; kind: ViewKind; id: string; at: number }): boolean;
+  record(view: View & { day: string; at: number }): boolean;
   /** the default until saved */
   settings(): ReviewSettings;
   saveSettings(settings: ReviewSettings): void;
-  /** what that day had, as it is now: what was opened on it, and what was made between its bounds */
+  /** what that day had, as it is now: what was read or highlighted on it, and what was made between its bounds */
   activity(day: string, bounds: [number, number], now: number): DayActivity;
   /** what was opened before that day is forgotten */
   forgetBefore(day: string): void;

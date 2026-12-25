@@ -1,7 +1,8 @@
 import type Database from "better-sqlite3";
 import { INBOX_DAYS, highlightLabel, isSpaceKind, type EbookProgress, type HighlightDoc } from "@think/shared";
-import { DEFAULT_REVIEW_SETTINGS, emptyActivity, type DayActivity, type ReviewSettings } from "../../domain/day-activity";
+import { DEFAULT_REVIEW_SETTINGS, emptyActivity, type DayActivity, type ReviewSettings, type View } from "../../domain/day-activity";
 import type { DayActivityStore, ReviewChatStore } from "../../domain/repositories";
+import { wasRead, type Readable } from "../../domain/reading";
 import type { ReviewChatState } from "../../domain/review-chat";
 
 const DAY_MS = 86_400_000;
@@ -26,32 +27,50 @@ export function createSqliteDayActivityStore(db: Database.Database): DayActivity
   // 和 AI 一起回顧's note as the AI wrote it: not something the owner did that day (once they
   // change it, it is theirs). Without this a review alone would make the next day's
   const aiNotes = "SELECT c.note_id FROM review_chats c JOIN articles n ON n.id = c.note_id WHERE n.version <= c.note_version";
-  const article = db.prepare<[string], { inbox_since: number | null }>(
-    `SELECT inbox_since FROM articles WHERE id = ? AND deleted = 0 AND id NOT IN (${reviewIds})`);
+  const article = db.prepare<[string], { inbox_since: number | null; pdf_id: string | null }>(
+    `SELECT inbox_since, pdf_id FROM articles WHERE id = ? AND deleted = 0 AND id NOT IN (${reviewIds})`);
   const isReview = db.prepare<[string], { n: number }>(`SELECT 1 AS n FROM daily_reviews WHERE article_id = ?`);
   const book = db.prepare<[string], { progress: string | null }>("SELECT progress FROM books WHERE id = ? AND deleted = 0");
   const space = db.prepare<[string], { n: number }>(
     "SELECT 1 AS n FROM spaces WHERE id = ? AND deleted = 0 AND (kind IS NULL OR kind <> 'cards')");
   const insert = db.prepare(`INSERT OR IGNORE INTO day_views (day, kind, subject, at, in_inbox, book_from) VALUES (?, ?, ?, ?, ?, ?)`);
+  const bodyOf = db.prepare<[string], string>("SELECT body FROM articles WHERE id = ?").pluck();
+  const soFar = db.prepare<[string, string, string], { seconds: number | null; reach: number | null; reach_from: number | null; read_at: number | null }>(
+    "SELECT seconds, reach, reach_from, read_at FROM day_views WHERE day = ? AND kind = ? AND subject = ?");
+  const readOn = db.prepare("UPDATE day_views SET seconds = ?, reach = ?, reach_from = ?, read_at = ? WHERE day = ? AND kind = ? AND subject = ?");
+  /** what the day had of it with this added, and when that first came to having read it */
+  const addTo = ({ day, kind, id, at, seconds = 0, reach, edited }: View & { day: string; at: number }, what: () => Readable) => {
+    const was = soFar.get(day, kind, id)!;
+    const total = (was.seconds ?? 0) + seconds;
+    const furthest = reach === undefined ? was.reach : Math.max(was.reach ?? 0, reach);
+    const from = was.reach_from ?? reach ?? null;
+    const read = was.read_at ?? (wasRead(what(), {
+      seconds: total, edited, ...(furthest !== null ? { reach: furthest } : {}), ...(from !== null ? { from } : {}),
+    }) ? at : null);
+    readOn.run(total, furthest, from, read, day, kind, id);
+  };
+  // really read (domain/reading.ts), opened before that was kept (schema v66), or highlighted that day
+  const countsAsRead = `(v.read_at IS NOT NULL OR v.seconds IS NULL OR EXISTS (SELECT 1 FROM highlights h
+      WHERE h.doc_id = v.subject AND h.doc_kind = v.kind AND h.deleted = 0 AND h.created_at >= ? AND h.created_at < ?))`;
 
   const folders = db.prepare<[], { id: string; name: string; parent_id: string | null }>(
     "SELECT id, name, parent_id FROM folders WHERE deleted = 0");
   // an inbox article deleted since (schema v61's trigger kept what it was); one of 文件 in the trash is left out
-  const viewedArticles = db.prepare<[string], {
+  const viewedArticles = db.prepare<[string, number, number], {
     id: string; title: string; folder_id: string | null; inbox_since: number | null; inbox_skipped_at: number | null; in_inbox: number;
     gone: number; gone_url: string | null; gone_skipped: number | null;
   }>(`SELECT v.subject AS id, COALESCE(a.title, v.gone_title) AS title, a.folder_id, a.inbox_since, a.inbox_skipped_at, v.in_inbox,
       a.id IS NULL AS gone, v.gone_url, v.gone_skipped FROM day_views v
     LEFT JOIN articles a ON a.id = v.subject AND a.deleted = 0
-    WHERE v.day = ? AND v.kind = 'article' AND (a.id IS NOT NULL OR v.gone_title IS NOT NULL)
+    WHERE v.day = ? AND v.kind = 'article' AND ${countsAsRead} AND (a.id IS NOT NULL OR v.gone_title IS NOT NULL)
       AND v.subject NOT IN (${reviewIds}) AND v.subject NOT IN (${aiNotes}) ORDER BY v.at, v.subject LIMIT ${MAX}`);
-  const viewedBooks = db.prepare<[string], { id: string; title: string; progress: string | null; book_from: number | null }>(
+  const viewedBooks = db.prepare<[string, number, number], { id: string; title: string; progress: string | null; book_from: number | null }>(
     `SELECT b.id, COALESCE((SELECT l.title FROM listed_books l WHERE l.book_id = b.id AND l.deleted = 0), b.title) AS title,
       b.progress, v.book_from FROM day_views v JOIN books b ON b.id = v.subject AND b.deleted = 0
-    WHERE v.day = ? AND v.kind = 'book' ORDER BY v.at, v.subject LIMIT ${MAX}`);
-  const viewedSpaces = db.prepare<[string], { id: string; name: string; kind: string | null }>(
+    WHERE v.day = ? AND v.kind = 'book' AND ${countsAsRead} ORDER BY v.at, v.subject LIMIT ${MAX}`);
+  const viewedSpaces = db.prepare<[string, number, number], { id: string; name: string; kind: string | null }>(
     `SELECT s.id, s.name, s.kind FROM day_views v JOIN spaces s ON s.id = v.subject AND s.deleted = 0
-    WHERE v.day = ? AND v.kind = 'space' AND (s.kind IS NULL OR s.kind <> 'cards') ORDER BY v.at, v.subject LIMIT ${MAX}`);
+    WHERE v.day = ? AND v.kind = 'space' AND ${countsAsRead} AND (s.kind IS NULL OR s.kind <> 'cards') ORDER BY v.at, v.subject LIMIT ${MAX}`);
   const highlights = db.prepare<[number, number], {
     id: string; quote: string; doc_kind: string | null; doc_id: string | null; location_label: string | null; source: string | null;
     doc_title: string | null; doc_deleted: number | null;
@@ -89,11 +108,15 @@ export function createSqliteDayActivityStore(db: Database.Database): DayActivity
       writeSettings.run(JSON.stringify({ invite: s.invite }));
     },
 
-    record({ day, kind, id, at }) {
+    record(view) {
+      const { day, kind, id, at } = view;
+      // opened on this day before what was read was kept (v66): it counts as it is
+      if (soFar.get(day, kind, id)?.seconds === null) return true;
       if (kind === "article") {
         const a = article.get(id);
         if (!a) return !!isReview.get(id);
         insert.run(day, kind, id, at, a.inbox_since !== null ? 1 : 0, null);
+        addTo(view, () => (a.pdf_id !== null ? { kind, paged: true } : { kind, paged: false, body: bodyOf.get(id) ?? "" }));
         return true;
       }
       if (kind === "book") {
@@ -101,10 +124,12 @@ export function createSqliteDayActivityStore(db: Database.Database): DayActivity
         if (!b) return false;
         const from = percentOf(b.progress);
         insert.run(day, kind, id, at, 0, from ?? null);
+        addTo(view, () => ({ kind }));
         return true;
       }
       if (!space.get(id)) return false;
       insert.run(day, kind, id, at, 0, null);
+      addTo(view, () => ({ kind }));
       return true;
     },
 
@@ -120,7 +145,7 @@ export function createSqliteDayActivityStore(db: Database.Database): DayActivity
         return names.join(" / ");
       };
       const activity = emptyActivity(day);
-      activity.articles = viewedArticles.all(day).map((r) => ({
+      activity.articles = viewedArticles.all(day, start, end).map((r) => ({
         id: r.id, title: r.title,
         place: r.gone === 1
           ? { kind: "gone" as const, skipped: r.gone_skipped === 1, ...(r.gone_url ? { url: r.gone_url } : {}) }
@@ -128,7 +153,7 @@ export function createSqliteDayActivityStore(db: Database.Database): DayActivity
           ? { kind: "inbox" as const, skipped: r.inbox_skipped_at !== null, daysLeft: Math.max(0, Math.ceil((r.inbox_since + INBOX_DAYS * DAY_MS - now) / DAY_MS)) }
           : { kind: "docs" as const, folderPath: pathOf(r.folder_id), kept: r.in_inbox === 1 },
       }));
-      activity.books = viewedBooks.all(day).map((r) => {
+      activity.books = viewedBooks.all(day, start, end).map((r) => {
         const percent = percentOf(r.progress);
         return {
           id: r.id, title: r.title,
@@ -136,7 +161,7 @@ export function createSqliteDayActivityStore(db: Database.Database): DayActivity
           ...(r.book_from !== null ? { fromPercent: r.book_from } : {}),
         };
       });
-      activity.spaces = viewedSpaces.all(day).map((r) => ({ id: r.id, name: r.name, ...(isSpaceKind(r.kind) ? { kind: r.kind } : {}) }));
+      activity.spaces = viewedSpaces.all(day, start, end).map((r) => ({ id: r.id, name: r.name, ...(isSpaceKind(r.kind) ? { kind: r.kind } : {}) }));
       activity.highlights = highlights.all(start, end).map((r) => {
         const doc: HighlightDoc | undefined = r.doc_kind === "book" || r.doc_kind === "article" ? { kind: r.doc_kind, id: r.doc_id! } : undefined;
         const source = doc && r.doc_title !== null ? { title: r.doc_title, deleted: r.doc_deleted === 1 } : undefined;

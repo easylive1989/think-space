@@ -53,7 +53,11 @@ export const createArticleBody = z.object({
 /** 文章的版本歷史: the article's version the owner saw when restoring one */
 export const restoreVersionBody = z.object({ base: z.number().int().min(0) });
 /** 和 AI 一起回顧: what was opened, and the day gone over */
-export const viewBody = z.object({ kind: z.enum(["article", "book", "space"]), id });
+export const viewBody = z.object({
+  kind: z.enum(["article", "book", "space"]), id,
+  /** in front of the owner since last said, how far in (0 to 1), a board changed; a page from before them says none */
+  seconds: z.number().finite().min(0).max(120).optional(), reach: z.number().finite().min(0).max(1).optional(), edited: z.boolean().optional(),
+});
 export const reviewDayBody = z.object({ day: z.string().refine(isDay) });
 /** whether opening the site asks to go over a day */
 export const reviewSettingsBody = z.object({ invite: z.boolean() });

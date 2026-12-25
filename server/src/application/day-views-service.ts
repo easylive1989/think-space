@@ -1,5 +1,5 @@
 import { shiftDay, taipeiDayOf } from "@think/shared";
-import { VIEWS_KEPT_DAYS, type ReviewSettings, type ViewKind } from "../domain/day-activity";
+import { VIEWS_KEPT_DAYS, type ReviewSettings, type View } from "../domain/day-activity";
 import type { DayActivityStore } from "../domain/repositories";
 import type { UnitOfWork } from "./unit-of-work";
 
@@ -8,8 +8,8 @@ export interface DayViewsService {
   /** whether opening the site asks to go over a day; while it does not, nothing opened is remembered */
   settings(): ReviewSettings;
   saveSettings(settings: ReviewSettings): ReviewSettings;
-  /** the owner opened it now (once a day counts; nothing while the asking is off). false: no such article, e-book or space */
-  record(kind: ViewKind, id: string): boolean;
+  /** the owner opened it now, or read on (nothing is remembered while the asking is off). false: no such article, e-book or space */
+  record(view: View): boolean;
   /** what was opened more than VIEWS_KEPT_DAYS ago is forgotten; the scheduled task */
   forgetOld(): void;
 }
@@ -24,10 +24,10 @@ export function createDayViewsService(deps: { uow: UnitOfWork; store: DayActivit
       return store.settings();
     },
 
-    record(kind, id) {
+    record(view) {
       if (!store.settings().invite) return true;
       const now = deps.now();
-      return deps.uow.run(() => store.record({ day: taipeiDayOf(now), kind, id, at: now }));
+      return deps.uow.run(() => store.record({ ...view, day: taipeiDayOf(now), at: now }));
     },
 
     forgetOld() {

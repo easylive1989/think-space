@@ -27,6 +27,7 @@ import { articlePictureAt } from "./article-picture";
 import type { BookPicture } from "../books/epub-picture";
 import { clockOf, createPlayedSaver } from "./played";
 import { api } from "../api/client";
+import { playedTo } from "../shell/seen";
 import { formatTime } from "../i18n/format";
 import { t } from "../i18n";
 
@@ -289,6 +290,7 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
   const onTime = (seconds: number, duration?: number) => {
     if (!started) setStarted(true);
     played.record(seconds, duration);
+    playedTo(article.id, seconds, duration);
     lastTime.current = seconds;
     // only while folded: no need to draw the page again every second otherwise
     if (folded) setFoldedAt(Math.floor(seconds));

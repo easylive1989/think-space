@@ -62,7 +62,8 @@ export async function run(h: Harness) {
   {
     const db = new Database(join(h.dataDir, "e2e.db"));
     const noon = Date.parse(`${day}T12:00:00+08:00`);
-    db.prepare("UPDATE day_views SET day = ?, at = ?").run(day, noon);
+    // all of it really read (what counts as that is the scenario review-read's)
+    db.prepare("UPDATE day_views SET day = ?, at = ?, read_at = ?").run(day, noon, noon);
     db.prepare("UPDATE highlights SET created_at = ?").run(noon);
     db.prepare("UPDATE articles SET created_at = ?, updated_at = ?").run(noon, noon);
     db.close();

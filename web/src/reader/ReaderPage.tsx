@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useSeen } from "../shell/seen";
+import { readByScrolling } from "./article-video";
 import { openAsk, rightDock, useAskLaunch, useAskPlace, useAskPlaceNone } from "../shell/ask-launch";
 import { lazyWithReload } from "../lazy-with-reload";
 import { useAgent, type AgentWrote } from "../ai/use-agent";
@@ -205,7 +206,7 @@ function Reader({ articleId }: { articleId?: string }) {
   // none on /read, though the one left is still loaded; nor while another opens (until it starts loading, the one
   // left is still "ready": shown with the address of the next, it would be asked to go to the next one's ?at=)
   const article = articleId && load.state === "ready" && load.article.id === articleId ? load.article : undefined;
-  useSeen("article", article?.id);
+  useSeen("article", article?.id, !article || readByScrolling(article));
   // /read opens the article last read on this device, or the tree's first, rather than an empty page (Paul, 2026-11-19)
   useEffect(() => { if (article) rememberLastArticle(deviceStorage(), article.id); }, [article?.id]);
   useEffect(() => {

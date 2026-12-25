@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { useSeen } from "../shell/seen";
+import { readTo, useSeen } from "../shell/seen";
 import { Link, useLocation, useSearch } from "wouter";
 import type { EbookLocator, EbookRecord, ElementSummary, HighlightColor, HighlightItem } from "@think/shared";
 import { api, ApiError } from "../api/client";
@@ -267,6 +267,7 @@ function EbookReader({ bookId }: { bookId: string }) {
     onLocation(location) {
       // a highlight's menu sits where it was on the screen
       setTapped(null);
+      readTo(bookId, location.fraction);
       if (!location.atHighlight) movedOn.current = true;
       if (movedOn.current) saver.record({ locator: location.locator, fraction: location.fraction });
       if (location.page !== undefined) setPage(location.page);
