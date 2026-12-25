@@ -1,0 +1,14 @@
+import Lake
+open Lake DSL
+
+-- the Lean side of the files with a `//@` spec (docs/pdd-kit.md)
+require LemmaScript from "../.pdd-kit/vendor/LemmaScript"
+
+package thinkShared where
+  packagesDir := "../.pdd-kit/vendor/LemmaScript/.lake/packages"
+
+@[default_target]
+lean_lib Shared where
+  srcDir := "src"
+  roots := #[
+    `«mind-parents.spec», `«mind-parents.def», `«mind-parents.proof»]

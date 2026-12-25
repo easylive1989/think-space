@@ -1,5 +1,6 @@
 import { generateKeyBetween } from "fractional-indexing";
 import { indicesAfter, newElementId } from "./elements";
+import { mindParents } from "./mind-parents";
 import { isFolderColor, type ElementInput, type FolderColor } from "./model";
 
 /**
@@ -127,27 +128,9 @@ export function mindTree<T extends MindNode>(nodes: readonly T[]): MindTree<T> |
   const sorted = [...nodes].sort(mindOrder);
   const byId = new Map(sorted.map((n) => [n.id, n]));
   const root = sorted.find((n) => n.data.parent === null) ?? sorted[0]!;
-  const parentOf = new Map<string, string>();
-  for (const n of sorted) {
-    if (n === root) continue;
-    const p = n.data.parent;
-    parentOf.set(n.id, p !== null && p !== n.id && byId.has(p) ? p : root.id);
-  }
-  // follow each node up to the centre; a node met again on the way is in a loop, which is cut there
-  const done = new Set<string>([root.id]);
-  for (const n of sorted) {
-    const path = new Set<string>();
-    let id = n.id;
-    while (!done.has(id)) {
-      if (path.has(id)) {
-        parentOf.set(id, root.id);
-        break;
-      }
-      path.add(id);
-      id = parentOf.get(id)!;
-    }
-    for (const p of path) done.add(p);
-  }
+  const named = new Map<string, string>();
+  for (const n of sorted) if (n.data.parent !== null) named.set(n.id, n.data.parent);
+  const parentOf = mindParents(sorted.map((n) => n.id), named, root.id);
   const childrenOf = new Map<string, T[]>();
   for (const n of sorted) {
     const p = parentOf.get(n.id);
