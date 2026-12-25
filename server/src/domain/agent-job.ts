@@ -1,4 +1,5 @@
 import { AGENT_MAX_MESSAGE, AGENT_TITLE_MAX, ASSISTANT_MAX_TURNS, mentionsAsNames, type AgentJob } from "@think/shared";
+import { resentFiles } from "./resent-files";
 
 /**
  * AI 生成's messages (docs/superpowers/specs/2026-11-25-ai-agent-design.md 1.3): what a thread's earlier messages
@@ -66,10 +67,6 @@ export function threadTitle(text: string): string {
   return [...line].length > AGENT_TITLE_MAX ? `${[...line].slice(0, AGENT_TITLE_MAX).join("")}…` : line;
 }
 
-/** the files of a thread's earlier messages sent again with a new one, at most (a provider takes some 30 MB a request) */
-const AGENT_RESEND_FILES_MAX = 20;
-export const AGENT_RESEND_BYTES_MAX = 20_000_000;
-
 /**
  * which of a thread's earlier attachments go along with a new message (its own go always): the newest first, while
  * they come to AGENT_RESEND_FILES_MAX files and AGENT_RESEND_BYTES_MAX bytes with the new message's. `earlier`: the
@@ -78,18 +75,10 @@ export const AGENT_RESEND_BYTES_MAX = 20_000_000;
 export function pickResent(
   earlier: readonly (readonly { id: string; bytes: number }[])[], now: { count: number; bytes: number },
 ): { sent: Set<string>; left: string[] } {
-  const sent = new Set<string>();
-  const left: string[] = [];
-  let count = now.count;
-  let bytes = now.bytes;
-  for (const files of [...earlier].reverse()) {
-    for (const f of [...files].reverse()) {
-      if (count + 1 <= AGENT_RESEND_FILES_MAX && bytes + f.bytes <= AGENT_RESEND_BYTES_MAX) {
-        sent.add(f.id);
-        count++;
-        bytes += f.bytes;
-      } else left.push(f.id);
-    }
-  }
-  return { sent, left: left.reverse() };
+  const newestFirst = earlier.flat().reverse();
+  const goes = resentFiles(newestFirst.map((f) => f.bytes), now.count, now.bytes);
+  return {
+    sent: new Set(newestFirst.filter((_, i) => goes[i]).map((f) => f.id)),
+    left: newestFirst.filter((_, i) => !goes[i]).map((f) => f.id).reverse(),
+  };
 }

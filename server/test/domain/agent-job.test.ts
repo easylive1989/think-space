@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentJob } from "@think/shared";
-import { AGENT_RESEND_BYTES_MAX, agentTurnsOf, pickResent, threadTitle } from "../../src/domain/agent-job";
+import { agentTurnsOf, pickResent, threadTitle } from "../../src/domain/agent-job";
+import { AGENT_RESEND_BYTES_MAX } from "../../src/domain/resent-files";
 
 const job = (over: Partial<AgentJob>): AgentJob => ({
   id: "j", threadId: "t", createdAt: 1, text: "問", files: 0, status: "done", reply: "答", steps: [], changes: [], ...over,
@@ -47,6 +48,8 @@ describe("AI 生成's turns", () => {
     const big = pickResent([[f("old", 5)], [f("huge", AGENT_RESEND_BYTES_MAX)], [f("new", 5)]], { count: 1, bytes: 10 });
     expect([...big.sent]).toEqual(["new", "old"]);
     expect(big.left).toEqual(["huge"]);
+    // a new message over a limit by itself takes none along, and every one is named
+    expect(pickResent([[f("a")], [f("b")]], { count: 21, bytes: 0 })).toEqual({ sent: new Set(), left: ["a", "b"] });
   });
 
   it("titles a thread with the first words, on one line", () => {
