@@ -103,7 +103,7 @@
 | [0092](0092-ask-web-search.md) | 2026-12-20 | 問 AI 的「搜尋網路」開關：每一題自己決定要不要上網 | 採用 |
 | [0093](0093-text-background.md) | 2026-12-20 | 文字底色的寫法（`=={yellow}…==`） | 採用 |
 | [0094](0094-pdd-kit.md) | 2026-12-22 | 開發工具加上 PDD Kit（形式驗證的 Claude Code plugin） | 採用 |
-| [0095](0095-article-version-limits-proved.md) | 2026-12-22 | 證明刪除舊版本的規則，新舊改看存入的順序 | 採用 |
+| [0095](0095-article-version-limits-proved.md) | 2026-12-22 | 證明刪除舊版本的規則，新舊改看存入的順序 | 部分取代（CI 見 0108） |
 | [0096](0096-cjk-friendly-emphasis.md) | 2026-12-22 | 粗體與斜體照 CJK-friendly 的規則辨識（`**拼字錯誤：**當變數`） | 採用 |
 | [0097](0097-review-chat.md) | 2026-12-23 | 和 AI 一起回顧：打開網站時問要不要回顧，一次一題 | 部分取代 |
 | [0098](0098-no-owner-defaults-trust-proxy.md) | 2026-12-24 | 程式不帶任何人的網址與名字；限流只在 `TRUST_PROXY` 時看 `X-Forwarded-For` | 採用 |
