@@ -1,4 +1,4 @@
-import «folder-loop.types»
+import LemmaScript
 
 /-- The folder that folder `x` is in; none at the top, or when `x` is not there. -/
 def parentOf (parents : Std.HashMap String String) (x : String) : Option String :=

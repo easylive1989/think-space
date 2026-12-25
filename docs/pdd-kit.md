@@ -45,7 +45,7 @@ curl -fsSL https://raw.githubusercontent.com/githubnext/pdd-kit/main/scripts/ins
 pdd-kit tool lemmascript trust server/src/domain/article-version-limits.ts
 ```
 
-每個函式都是 `proven`、最後是 `trust account: justified` 才算通過。CI 還沒有跑這個檢查。
+每個函式都是 `proven`、最後是 `trust account: justified` 才算通過。改了 TypeScript 的寫法時，再跑 `pdd-kit tool lemmascript report <檔案>`，不能有 `UNFAITHFUL`（這種寫法不保證翻譯正確，`trust` 不會擋）。CI 還沒有跑這個檢查。
 
 - 證明的檔案要放在自己的檔案裡（檔案裡的每個函式都要證明），而且只用 LemmaScript 支援的寫法；`pdd-kit tool backend <檔案>` 會說支不支援。
 - 證明不包含呼叫它的 SQL，也假設 LemmaScript 把 TypeScript 翻成 Lean 時沒有翻錯。
