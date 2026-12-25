@@ -2,6 +2,7 @@ import type { Page } from "playwright-core";
 import Database from "better-sqlite3";
 import { join } from "node:path";
 import { equal, eventually, gone, visible } from "../assert";
+import { pressSend } from "../ai-dialog";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
 import { FAKE_REVIEW_NEXT, FAKE_REVIEW_NOTE } from "../fake-agent";
 import { makePdf } from "../book-fixtures";
@@ -182,7 +183,7 @@ export async function run(h: Harness) {
 
   // 3. an answer, and the next question; a quick reply says its words
   await box.fill("想到我一直切去看訊息。");
-  await box.press("Enter");
+  await pressSend(page);
   await visible(dialog.getByText(FAKE_REVIEW_NEXT).first());
   await visible(dialog.getByText("第 2 題 · 大約還有 1 題"));
   const quick = dialog.getByRole("group", { name: "快速回覆" });
@@ -242,7 +243,7 @@ export async function run(h: Harness) {
   await visible(dialog.getByRole("heading", { name }));
   await visible(dialog.locator(".ask-review-note"));
   await box.fill("再補一句：週末要讀完。");
-  await box.press("Enter");
+  await pressSend(page);
   await eventually(() => dialog.getByText(FAKE_REVIEW_NEXT).count(), 4, "talked on after it was done");
 
   // over an article: the review is not about that page, so its tag is not in the box
