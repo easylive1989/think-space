@@ -1,10 +1,12 @@
 // Usage: npm run e2e -w web [-- <scenario> [<scenario>…]]
-import { readdirSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildWeb, startHarness } from "./harness";
 
 const only = process.argv.slice(2);
 const dir = resolve(import.meta.dirname, "scenarios");
+// what a failed scenario leaves to look at: <scenario>/ until it is run again
+const failures = resolve(import.meta.dirname, "failures");
 const names = readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, ""))
   .filter((n) => only.length === 0 || only.includes(n)).sort();
 
@@ -15,6 +17,8 @@ for (const name of names) {
   // each scenario gets its own empty database, so they cannot see each other's spaces; a scenario that needs another
   // kind of site (no password, a quota) says so with `export const harness = { … }`
   const mod = await import(resolve(dir, `${name}.ts`));
+  const evidence = resolve(failures, name);
+  rmSync(evidence, { recursive: true, force: true });
   const h = await startHarness(mod.harness ?? {});
   try {
     // a hung scenario fails instead of blocking the whole run (after 5 minutes, or what the scenario says it needs)
@@ -28,6 +32,11 @@ for (const name of names) {
   } catch (err) {
     failed++;
     console.log(`FAIL ${name}: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
+    // (never in the way of the failure itself)
+    await h.saveEvidence(evidence).then(
+      () => console.log(`  screenshots and the server's output: ${evidence}`),
+      (e) => console.log(`  could not save the screenshots and the server's output: ${e}`),
+    );
   } finally {
     await h.close();
   }
