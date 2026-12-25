@@ -28,6 +28,8 @@ export interface Harness {
   groq: { requests: FakeGroqRequest[] };
   /** where the server keeps its databases (accounts.db among them) */
   dataDir: string;
+  /** where the server keeps its files (images, books, 互動頁…): this run's own, gone with it */
+  filesDir: string;
   /** the stand-in for Google 登入 (absent when the harness has none): set `as` to who signs in next */
   google: Awaited<ReturnType<typeof startFakeGoogle>> | null;
   /** `scrollBars`: in a browser that draws scroll bars (headless Chrome hides them all, ::-webkit-scrollbar ones too) */
@@ -101,6 +103,7 @@ export interface HarnessOptions {
 /** a fresh server, database and preview; call buildWeb() first */
 export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> {
   const dir = mkdtempSync(join(tmpdir(), "think-e2e-"));
+  const filesDir = join(dir, "files");
   const password = "e2e-password-123";
   const apiToken = randomBytes(32).toString("hex");
   const children: ChildProcess[] = [];
@@ -123,7 +126,7 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
     ...(opts.password === false ? { OWNER_PASSWORD: "" } : { OWNER_PASSWORD: password }), SESSION_SECRET: randomBytes(32).toString("hex"), COOKIE_SECURE: "false",
     // the scenarios say which address they guess from in X-Forwarded-For, as a reverse proxy would
     TRUST_PROXY: "true",
-    DB_PATH: join(dir, "e2e.db"), PORT: String(apiPort),
+    DB_PATH: join(dir, "e2e.db"), FILES_DIR: filesDir, PORT: String(apiPort),
     THINK_API_TOKEN: apiToken,
     // 存網址 reads pages the scenarios serve on this machine
     IMPORT_ALLOW_PRIVATE: "true",
@@ -152,7 +155,7 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   let barsBrowser: Browser | undefined;
 
   return {
-    baseUrl, apiUrl, password, browser, claude, openai, cloudflare, groq, google, dataDir: dir,
+    baseUrl, apiUrl, password, browser, claude, openai, cloudflare, groq, google, dataDir: dir, filesDir,
     async newPage({ loggedIn = false, device = "desktop", locale = "zh-TW", scrollBars = false }: { loggedIn?: boolean; device?: "desktop" | "phone"; locale?: string; scrollBars?: boolean } = {}) {
       const from = scrollBars
         ? (barsBrowser ??= await chromium.launch({ executablePath: findChrome(), headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] }))

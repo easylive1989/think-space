@@ -24,10 +24,10 @@ const SHOTS = process.env.E2E_SHOTS;
 const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120"><rect width="240" height="120" fill="#a0c4ff"/><circle cx="60" cy="60" r="40" fill="#e03131"/></svg>`;
 /** a 1×1 PNG */
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
-/** the images the server has stored (FILES_DIR is the server's ./data/files in e2e) */
-const FILES = join(import.meta.dirname, "../../../server/data/files");
-const storedPages = () => (existsSync(join(FILES, "pages")) ? readdirSync(join(FILES, "pages")).length : 0);
-const storedFiles = () => (existsSync(FILES) ? readdirSync(FILES).filter((f) => f.endsWith(".webp")).length : 0);
+/** the images and 互動頁 this run's server has stored */
+const stored = (dir: string, ext: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(ext)).length : 0);
+const storedPages = (h: Harness) => stored(join(h.filesDir, "pages"), ".html");
+const storedFiles = (h: Harness) => stored(h.filesDir, ".webp");
 
 /** a call to /mcp with a bearer token, as Claude makes one */
 const mcpStatus = async (h: Harness, token: string) => (await fetch(`${h.baseUrl}/mcp`, {
@@ -165,8 +165,8 @@ export async function run(h: Harness) {
 
   // 7. allowed without 也允許修改: every writing tool is refused, and nothing changes
   const before = await (await h.api("/api/articles")).json();
-  const filesBefore = storedFiles();
-  const pagesBefore = storedPages();
+  const filesBefore = storedFiles(h);
+  const pagesBefore = storedPages(h);
   for (const [name, args] of [
     ["create_note", { title: "不該出現的筆記", body: "x" }], ["edit_article", { article: article.id, version: read.version, body: "改掉" }],
     ["add_to_space", { space: spaceId, items: [{ type: "sticky", text: "不該出現的便利貼" }] }], ["create_space", { name: "不該出現的白板" }],
@@ -187,8 +187,8 @@ export async function run(h: Harness) {
   equal(await (await h.api("/api/articles")).json(), before, "the articles after a read-only connection tried to write");
   equal((await (await h.api(`/api/spaces/${spaceId}/elements`)).json()).elements.length, 1, "the space after a read-only connection tried to write");
   equal((await (await h.api("/api/spaces")).json()).length, 1, "no space added by a read-only connection");
-  equal(storedFiles(), filesBefore, "no image stored by a read-only connection");
-  equal(storedPages(), pagesBefore, "no 互動頁 stored by a read-only connection");
+  equal(storedFiles(h), filesBefore, "no image stored by a read-only connection");
+  equal(storedPages(h), pagesBefore, "no 互動頁 stored by a read-only connection");
   equal(await waitingFor(h), [], "nothing proposed by a read-only connection either");
   //    reading the library is reading: a read-only connection may
   equal((await callJson(mcp, "list_library", {})).total, LIBRARY.length, "a read-only connection lists the library");
@@ -940,8 +940,10 @@ async function nativeElements(mcp: Client) {
 /** images Claude uploads: on a whiteboard and in a note (cases 3–4) */
 async function images(h: Harness, mcp: Client, page: Page, pngUrl: string) {
   // 3. an SVG drawn as an image, placed on a whiteboard; and one fetched by its address
+  const filesBefore = storedFiles(h);
   const svg = await callJson(mcp, "upload_image", { svg: SVG, title: "紅點" });
   equal([svg.width, svg.height, svg.markdown], [240, 120, `![紅點](/api/files/${svg.id}/display)`], "upload_image from an SVG");
+  equal(storedFiles(h), filesBefore + 2, "the image is stored in this run's own folder (display and thumb)");
   const fetched = await callJson(mcp, "upload_image", { url: pngUrl });
   equal([fetched.width, fetched.height], [1, 1], "upload_image from an address");
   const space = await callJson(mcp, "create_space", { name: "Claude 的圖片" });
@@ -959,8 +961,10 @@ async function images(h: Harness, mcp: Client, page: Page, pngUrl: string) {
 
   // a 互動頁 (a skill's HTML): uploaded, placed on a whiteboard with the image as its cover, read back, framed on start
   const html = '<!doctype html><title>Claude 的圖表</title><p id="x">還沒跑</p><script>document.getElementById("x").textContent = "圖表跑了";</script>';
+  const pagesBefore = storedPages(h);
   const page1 = await callJson(mcp, "upload_page", { html });
   equal([page1.title, page1.markdown], ["Claude 的圖表", `![Claude 的圖表](/api/pages/${page1.id})`], "upload_page");
+  equal(storedPages(h), pagesBefore + 1, "the 互動頁 is stored in this run's own folder");
   await callJson(mcp, "add_to_space", { space: space.id, items: [{ type: "page", page: page1.id, cover: svg.id, x: 800, y: 0 }] });
   const listed = (await callJson(mcp, "read_space", { space: space.id })).elements.filter((e: { kind: string }) => e.kind === "page");
   equal(listed.map((e: { page: string; title: string; cover?: string }) => [e.page, e.title, e.cover]), [[page1.id, "Claude 的圖表", svg.id]], "read_space lists the page card");

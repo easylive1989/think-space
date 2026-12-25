@@ -144,6 +144,8 @@ async function quota(h: Harness, page: Page) {
   const dot = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#2a4fd0" } }).png().toBuffer();
   await ai.getByLabel("選擇要附的檔案").setInputFiles([{ name: "點.png", mimeType: "image/png", buffer: dot }]);
   await dialog.box.fill("只回答 看圖");
+  // Enter sends nothing while the message before still runs or the file is still read: 送出 can be pressed after both
+  await eventually(() => ai.getByRole("button", { name: "送出", exact: true }).and(page.locator(":enabled")).count(), 1, "ready to send");
   await dialog.box.press("Enter");
   await visible(ai.getByText("空間已滿，附件存不下", { exact: false }));
   equal(h.claude.requests.length, asked, "nothing asked with a file past the quota");
