@@ -55,8 +55,8 @@ async function proposals(h: Harness, page: Page) {
   // a proposal that waits is never out of sight: another conversation says so, and 看提議 goes back to it
   await dialog.getByRole("button", { name: "＋ 新問題" }).click();
   equal(await proposal.count(), 0, "a new conversation has no proposal of its own");
-  await ai.say("只回答 另一串");
-  await visible(dialog.getByText("另一串"));
+  // (to its end: 看提議 pressed while it is still being sent goes back to it as the sending finishes)
+  await ai.ask("只回答 另一串");
   const elsewhere = dialog.getByRole("status").filter({ hasText: "另一串對話有 2 處還沒套用的提議。" });
   await elsewhere.getByRole("button", { name: "看提議" }).click();
   await visible(proposal.getByText("提議了 2 處修改，還沒有改"));
