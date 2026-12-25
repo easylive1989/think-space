@@ -351,19 +351,7 @@ async function highlights(h: Harness) {
   // (shut, it is in the page a moment longer with the focus in it, and a key pressed then does not turn the book's page)
   await gone(dialog);
   await eventually(async () => (await marks(owner, PINK)) >= 2, true, "drawn in pink over both paragraphs");
-  await owner.evaluate(() => {
-    const w = window as any; w.__log = [];
-    const t0 = performance.now(); const say = (m: string) => w.__log.push(`${Math.round(performance.now() - t0)} ${m}`);
-    const v = document.querySelector("foliate-view") as any;
-    say(`start page ${v.renderer.page}/${v.renderer.pages} active ${document.activeElement?.tagName}`);
-    v.renderer.addEventListener("relocate", (e: any) => say(`relocate ${e.detail.reason} page ${v.renderer.page} at ${v.renderer.start}`));
-    window.addEventListener("keydown", (e) => say(`key ${e.key} on ${(e.target as Element)?.tagName} prevented ${e.defaultPrevented}`), true);
-    window.addEventListener("keydown", (e) => say(`key after ${e.defaultPrevented}`));
-    for (const n of ["next", "prev", "goTo", "scrollToAnchor"]) { const f = v.renderer[n].bind(v.renderer); v.renderer[n] = (...a: any[]) => { say(`${n} ${new Error().stack?.split("\\n").slice(2, 5).map((l: string) => l.trim().slice(0, 60)).join(" < ")}`); return f(...a); }; }
-    const d = v.renderer.getContents()[0].doc as Document;
-    d.addEventListener("selectionchange", () => say(`selectionchange ${d.getSelection()?.type}`));
-    d.addEventListener("focusin", (e) => say(`focusin ${(e.target as Element).tagName}`));
-  });
+  await owner.evaluate("(() => {\n    const w = window; w.__log = [];\n    const t0 = performance.now(); const say = (m) => w.__log.push(Math.round(performance.now() - t0) + \" \" + m);\n    const v = document.querySelector(\"foliate-view\");\n    say(\"start page \" + v.renderer.page + \"/\" + v.renderer.pages + \" active \" + document.activeElement?.tagName);\n    v.renderer.addEventListener(\"relocate\", (e) => say(\"relocate \" + e.detail.reason + \" page \" + v.renderer.page));\n    window.addEventListener(\"keydown\", (e) => say(\"key \" + e.key + \" on \" + e.target?.tagName + \" prevented \" + e.defaultPrevented), true);\n    window.addEventListener(\"keydown\", (e) => say(\"key after \" + e.defaultPrevented));\n    for (const n of [\"next\", \"prev\", \"goTo\", \"scrollToAnchor\"]) { const f = v.renderer[n].bind(v.renderer); v.renderer[n] = (...a) => { say(n + \" \" + new Error().stack?.split(String.fromCharCode(10)).slice(2, 5).map((l) => l.trim().slice(0, 60)).join(\" < \")); return f(...a); }; }\n    const d = v.renderer.getContents()[0].doc;\n    d.addEventListener(\"selectionchange\", () => say(\"selectionchange \" + d.getSelection()?.type));\n    d.addEventListener(\"focusin\", (e) => say(\"focusin \" + e.target.tagName));\n  })()");
   await owner.keyboard.press("ArrowRight");
   try { await eventually(async () => (await shownText(owner)).includes("段落標記2-3"), false, "a page on"); }
   finally { console.log("DIAG", JSON.stringify(await owner.evaluate(() => (window as any).__log)), (await shownText(owner)).slice(-60).replace(/\n/g, " ")); }
