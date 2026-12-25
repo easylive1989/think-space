@@ -17,15 +17,15 @@ const STEP_MS = 5000;
 /** the most the server takes at once */
 const SAY_MAX_S = 120;
 
-export interface Said { seconds: number; reach?: number; edited?: true }
+export interface Said { seconds: number; reach?: number; from?: number; length?: number; edited?: true }
 
 export interface ReadingMeter {
   /** the owner did something: scrolled, typed, pointed */
   touch(): void;
   /** this far in (0 to 1) */
   reached(fraction: number): void;
-  /** its video or audio is playing, this far in when its length is known */
-  played(fraction?: number): void;
+  /** its video or audio is playing; how long it is, when that is what counts (nothing to read) */
+  played(length?: number): void;
   /** a board was changed on its page */
   edited(): void;
   /** counts the time since the last tick; called about once a second */
@@ -37,6 +37,8 @@ export interface ReadingMeter {
 export function createReadingMeter(o: {
   now(): number;
   visible(): boolean;
+  /** the day a moment is on: how far in is each day's own */
+  dayOf(at: number): string;
   send(said: Said, keepalive: boolean): Promise<void>;
 }): ReadingMeter {
   const opened = o.now();
@@ -45,11 +47,18 @@ export function createReadingMeter(o: {
   let playedAt = -Infinity;
   let inFront = 0;
   let waiting = 0;
+  let day = o.dayOf(opened);
+  /** where it is now, the furthest it was that day, and where it was first */
+  let at: number | undefined;
   let reach: number | undefined;
+  let from: number | undefined;
+  let length: number | undefined;
   let reachSaid: number | undefined;
   let changed = false;
   let said = false;
-  let saidAt = opened;
+  /** when it was last tried, and what there was in all then */
+  let triedAt: number | undefined;
+  let triedWith = 0;
   let sending = false;
 
   const say = (keepalive: boolean) => {
@@ -61,9 +70,10 @@ export function createReadingMeter(o: {
     reachSaid = reach;
     changed = false;
     said = true;
-    saidAt = o.now();
+    triedAt = o.now();
+    triedWith = inFront;
     sending = true;
-    o.send({ seconds: Math.round(seconds * 10) / 10, ...(reach !== undefined ? { reach } : {}), ...(was.changed ? { edited: true as const } : {}) }, keepalive)
+    o.send({ seconds: Math.round(seconds * 10) / 10, ...(reach !== undefined ? { reach, from } : {}), ...(length !== undefined ? { length } : {}), ...(was.changed ? { edited: true as const } : {}) }, keepalive)
       .catch(() => {
         // said again with what comes next
         waiting += seconds * 1000;
@@ -82,19 +92,28 @@ export function createReadingMeter(o: {
       inFront += step;
       waiting += step;
     }
-    if (!said ? now - saidAt >= FIRST_MS : now - saidAt >= EVERY_MS) say(false);
+    if (triedAt === undefined) say(false);
+    // (one that could not be said waits for more to say: a tab left open offline does not go on trying)
+    else if (now - triedAt >= EVERY_MS && inFront > triedWith) say(false);
+    if (o.dayOf(now) !== day) {
+      day = o.dayOf(now);
+      reach = from = at;
+    }
   };
 
   const reached = (fraction: number) => {
-    if (Number.isFinite(fraction)) reach = Math.max(reach ?? 0, Math.round(Math.min(1, Math.max(0, fraction)) * 1e4) / 1e4);
+    if (!Number.isFinite(fraction)) return;
+    at = Math.round(Math.min(1, Math.max(0, fraction)) * 1e4) / 1e4;
+    from ??= at;
+    reach = Math.max(reach ?? 0, at);
   };
 
   return {
     touch() { touched = o.now(); },
     reached,
-    played(fraction) {
+    played(ofLength) {
       playedAt = o.now();
-      if (fraction !== undefined) reached(fraction);
+      length = ofLength ?? length;
       tick();
     },
     edited() { changed = true; },

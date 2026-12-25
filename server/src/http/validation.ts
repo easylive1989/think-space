@@ -56,7 +56,9 @@ export const restoreVersionBody = z.object({ base: z.number().int().min(0) });
 export const viewBody = z.object({
   kind: z.enum(["article", "book", "space"]), id,
   /** in front of the owner since last said, how far in (0 to 1), a board changed; a page from before them says none */
-  seconds: z.number().finite().min(0).max(120).optional(), reach: z.number().finite().min(0).max(1).optional(), edited: z.boolean().optional(),
+  seconds: z.number().finite().min(0).max(120).optional(), reach: z.number().finite().min(0).max(1).optional(),
+  /** where it was opened at; how long its video or audio is, when that is what is played */
+  from: z.number().finite().min(0).max(1).optional(), length: z.number().finite().positive().optional(), edited: z.boolean().optional(),
 });
 export const reviewDayBody = z.object({ day: z.string().refine(isDay) });
 /** whether opening the site asks to go over a day */

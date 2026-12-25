@@ -170,6 +170,7 @@ describe("what the owner opened each day", () => {
     const [looked, edited] = [services.spaces.create("瞄一眼的").id, services.spaces.create("改過的").id];
     addBook("b1", "沒翻頁", 0.3);
     addBook("b2", "往後讀", 0.3);
+    addBook("b3", "慢慢打開", 0.3);
     await say("article", before, { seconds: 40, reach: 1 });
     clock.t = dec10(24 + 9);
     await say("article", before, { seconds: 10, reach: 1 });
@@ -183,11 +184,14 @@ describe("what the owner opened each day", () => {
     await say("book", "b1", { seconds: 120, reach: 0.3 });
     await say("book", "b2", { seconds: 30, reach: 0.3 });
     await say("book", "b2", { seconds: 30, reach: 0.32 });
+    // its pages were on the screen only after it was first said
+    await say("book", "b3", { seconds: 2 });
+    await say("book", "b3", { seconds: 60, from: 0.3, reach: 0.32 });
     await say("space", looked, { seconds: 5 });
     await say("space", edited, { seconds: 5, edited: true });
     const day = had("2026-12-11");
     expect(day.articles.map((a) => a.title)).toEqual(["分兩次"]);
-    expect(day.books.map((b) => b.id)).toEqual(["b2"]);
+    expect(day.books.map((b) => b.id)).toEqual(["b2", "b3"]);
     expect(day.spaces.map((s) => s.id)).toEqual([edited]);
     // once read, it stays read
     await say("article", parts, { seconds: 1, reach: 0 });
@@ -220,7 +224,7 @@ describe("what the owner opened each day", () => {
   it("refuses how long and how far that cannot be", async () => {
     const { services, say } = await setup();
     const a = services.reading.createArticle({ title: "一篇", body: "x" });
-    for (const bad of [{ seconds: -1 }, { seconds: 121 }, { reach: 1.1 }, { reach: "all" }, { edited: 1 }]) {
+    for (const bad of [{ seconds: -1 }, { seconds: 121 }, { reach: 1.1 }, { reach: "all" }, { from: 2 }, { length: 0 }, { edited: 1 }]) {
       expect((await say("article", a.id, bad)).status, JSON.stringify(bad)).toBe(400);
     }
   });

@@ -11,6 +11,12 @@ describe("readingSeconds", () => {
     expect(readingSeconds("字".repeat(500) + " word".repeat(230))).toBeCloseTo(120);
     expect(readingSeconds("")).toBe(0);
   });
+  it("takes no longer for a text made to be slow, and finds the words behind a long style sheet", () => {
+    const start = performance.now();
+    for (const s of ["](", "<", "<a", "[](", "https://"]) readingSeconds(s.repeat(150_000));
+    expect(performance.now() - start).toBeLessThan(3000);
+    expect(readingSeconds(`<style>${"p { color: red } ".repeat(20_000)}</style>${"字".repeat(500)}`)).toBeCloseTo(60);
+  });
   it("leaves out marks, addresses, tags and style sheets", () => {
     expect(readingSeconds("[字](https://example.com/a-long-address/of/words)")).toBeCloseTo(readingSeconds("字"));
     expect(readingSeconds("<style>p { color: red }</style><p class=\"a b c\">字</p>")).toBeCloseTo(readingSeconds("字"));
@@ -32,6 +38,12 @@ describe("wasRead", () => {
     expect(wasRead(article("短"), { seconds: 10, reach: 1 })).toBe(true);
     expect(wasRead(article("字".repeat(100_000)), { seconds: 179, reach: 1 })).toBe(false);
     expect(wasRead(article("字".repeat(100_000)), { seconds: 180, reach: 1 })).toBe(true);
+  });
+  it("a video or an audio with nothing to read: played for a share of its length, wherever it was gone on from", () => {
+    expect(wasRead(article("簡介"), { seconds: 10, length: 3600 })).toBe(false);
+    expect(wasRead(article("簡介"), { seconds: 180, length: 3600 })).toBe(true);
+    expect(wasRead(article("簡介"), { seconds: 24, length: 60 })).toBe(true);
+    expect(wasRead(article("簡介"), { seconds: 600 })).toBe(false);
   });
   it("a book: a minute, and further on than where it was opened", () => {
     expect(wasRead({ kind: "book" }, { seconds: 60, from: 0.3, reach: 0.31 })).toBe(true);

@@ -39,13 +39,13 @@ export function createSqliteDayActivityStore(db: Database.Database): DayActivity
     "SELECT seconds, reach, reach_from, read_at FROM day_views WHERE day = ? AND kind = ? AND subject = ?");
   const readOn = db.prepare("UPDATE day_views SET seconds = ?, reach = ?, reach_from = ?, read_at = ? WHERE day = ? AND kind = ? AND subject = ?");
   /** what the day had of it with this added, and when that first came to having read it */
-  const addTo = ({ day, kind, id, at, seconds = 0, reach, edited }: View & { day: string; at: number }, what: () => Readable) => {
+  const addTo = ({ day, kind, id, at, seconds = 0, reach, from: openedAt, length, edited }: View & { day: string; at: number }, what: () => Readable) => {
     const was = soFar.get(day, kind, id)!;
     const total = (was.seconds ?? 0) + seconds;
     const furthest = reach === undefined ? was.reach : Math.max(was.reach ?? 0, reach);
-    const from = was.reach_from ?? reach ?? null;
+    const from = was.reach_from ?? openedAt ?? reach ?? null;
     const read = was.read_at ?? (wasRead(what(), {
-      seconds: total, edited, ...(furthest !== null ? { reach: furthest } : {}), ...(from !== null ? { from } : {}),
+      seconds: total, edited, length, ...(furthest !== null ? { reach: furthest } : {}), ...(from !== null ? { from } : {}),
     }) ? at : null);
     readOn.run(total, furthest, from, read, day, kind, id);
   };

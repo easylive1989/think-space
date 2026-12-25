@@ -132,7 +132,7 @@ describe("book categories when the database is upgraded", () => {
     db.exec("DROP TABLE article_pdf_places; DROP INDEX articles_by_pdf; ALTER TABLE articles DROP COLUMN pdf_id; DROP TABLE pdf_files");
     // and v60
     db.exec("DROP TRIGGER articles_kept; ALTER TABLE articles DROP COLUMN kept_version; DROP TABLE daily_reviews; DROP TABLE day_views");
-    // and v61 (its columns went with day_views)
+    // and v61 (its columns, and v66's, went with day_views)
     db.exec("DROP TRIGGER day_views_inbox_gone");
     // and v62
     db.exec("DROP TABLE file_unused");

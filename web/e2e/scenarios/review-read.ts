@@ -137,11 +137,13 @@ export async function run(h: Harness) {
   await page.keyboard.press("Tab");
   await page.waitForFunction(() => !!document.activeElement?.closest(".mind-editor .tiptap"));
   await page.keyboard.type("新的想法");
+  // left before it is saved: the change is saved as the page goes, and counts
   const saved = page.waitForResponse((r) => r.url().endsWith("/elements") && r.request().method() === "PUT");
+  const said = page.waitForRequest((r) => r.url().endsWith("/api/views") && r.postDataJSON().edited === true);
   await page.keyboard.press("Enter");
-  await seconds(3);
+  await page.locator(".app-ribbon").getByRole("link", { name: "收件匣" }).click();
   equal((await saved).status(), 200, "the board saved");
-  await leave();
+  equal((await (await said).response())?.status(), 204, "said to be changed");
 
   moveToLastDay();
   const { invite } = await json("/api/review/invite");

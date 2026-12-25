@@ -22,10 +22,10 @@ const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/g;
 
 /** the seconds an article's words take to read: markdown or HTML, its marks, addresses and style sheets left out */
 export function readingSeconds(body: string): number {
-  const words = body.slice(0, TEXT_MAX)
-    .replace(/<(style|script)\b[\s\S]*?(?:<\/\1>|$)/gi, " ")
+  // (a page's style sheets come first, and may be longer than its words; every pattern takes time as the text is long)
+  const words = body.replace(/<(style|script)\b[\s\S]*?(?:<\/\1>|$)/gi, " ").slice(0, TEXT_MAX)
     .replace(/<[^<>]*>/g, " ")
-    .replace(/\]\([^)\s]*\)/g, "] ")
+    .replace(/\]\([^()\s]*\)/g, "] ")
     .replace(/https?:\/\/\S+/g, " ");
   const cjk = words.match(CJK)?.length ?? 0;
   const others = words.replace(CJK, " ").match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0;
@@ -41,16 +41,18 @@ export interface ReadSoFar {
   from?: number;
   /** a board changed on its page */
   edited?: boolean;
+  /** a video or an audio without its transcript, played: how long it is, in seconds */
+  length?: number;
 }
 
 /** what it is; an article's words, or paged for one that is a PDF */
 export type Readable = { kind: "book" } | { kind: "space" } | { kind: "article"; paged: true } | { kind: "article"; paged: false; body: string };
 
-export function wasRead(what: Readable, { seconds, reach = 0, from, edited }: ReadSoFar): boolean {
+export function wasRead(what: Readable, { seconds, reach = 0, from, edited, length }: ReadSoFar): boolean {
   if (what.kind === "space") return edited === true || seconds >= SPACE_S;
   const movedOn = from !== undefined && reach > from;
   if (what.kind === "book") return seconds >= PAGED_S && movedOn;
   if (what.paged) return seconds >= PAGED_S && (movedOn || reach >= 1);
-  if (reach < ARTICLE_REACH || seconds < ARTICLE_MIN_S) return false;
-  return seconds >= Math.min(ARTICLE_MAX_S, readingSeconds(what.body) * ARTICLE_SHARE);
+  if (seconds < ARTICLE_MIN_S || (length === undefined && reach < ARTICLE_REACH)) return false;
+  return seconds >= Math.min(ARTICLE_MAX_S, (length ?? readingSeconds(what.body)) * ARTICLE_SHARE);
 }

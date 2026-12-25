@@ -21,6 +21,10 @@ export interface View {
   seconds?: number;
   /** the furthest in they got (0 to 1) */
   reach?: number;
+  /** where they were as the page opened it (0 to 1): a book or a PDF is read on from there */
+  from?: number;
+  /** how long its video or audio is, in seconds: played, and without a transcript to read */
+  length?: number;
   /** a board changed on its page */
   edited?: boolean;
 }
