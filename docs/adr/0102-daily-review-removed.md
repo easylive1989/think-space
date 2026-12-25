@@ -1,6 +1,6 @@
 # 0102. 拿掉每天產生的回顧，和 AI 一起回顧直接看那天的紀錄
 
-- 狀態：採用
+- 狀態：採用（那天有沒有內容改成只算真的看過的，見 [0103](0103-review-only-read.md)）
 - 日期：2026-12-25
 - 相關：拿掉 [0071](0071-daily-review.md)、[0072](0072-daily-review-settings.md)、[0079](0079-daily-review-inbox-read.md)；部分取代 [0097](0097-review-chat.md)
 

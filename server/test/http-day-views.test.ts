@@ -13,7 +13,13 @@ async function setup() {
   const ctx = makeApp();
   ctx.clock.t = dec10(0);
   const cookie = await login(ctx.app);
-  const view = (kind: string, id: string) => send(ctx.app, "POST", "/api/views", cookie, { kind, id });
+  /** what a page says of it as it is read */
+  const say = (kind: string, id: string, said: object = {}) => send(ctx.app, "POST", "/api/views", cookie, { kind, id, ...said });
+  /** opened, and read (a book: from its first page on) */
+  const view = async (kind: string, id: string) => {
+    if (kind === "book") await say(kind, id, { seconds: 2, reach: 0 });
+    return say(kind, id, { seconds: 100, reach: 1 });
+  };
   /** what that day had, as the AI going over it reads it */
   const had = (day: string) => createSqliteDayActivityStore(ctx.db).activity(day, dayBounds(day), ctx.clock.t);
   const addBook = (id: string, title: string, fraction: number | null) =>
@@ -21,7 +27,7 @@ async function setup() {
       .run(id, title, id, fraction === null ? null : JSON.stringify({ locator: { kind: "pdf", page: 1, offset: 0 }, fraction }));
   const setProgress = (id: string, fraction: number) =>
     ctx.db.prepare("UPDATE books SET progress = ? WHERE id = ?").run(JSON.stringify({ locator: { kind: "pdf", page: 1, offset: 0 }, fraction }), id);
-  return { ...ctx, cookie, view, had, addBook, setProgress };
+  return { ...ctx, cookie, say, view, had, addBook, setProgress };
 }
 
 describe("what the owner opened each day", () => {
@@ -154,6 +160,73 @@ describe("what the owner opened each day", () => {
       ["Rust", expect.objectContaining({ kind: "inbox", skipped: true })],
       ["沒有網址", expect.objectContaining({ kind: "inbox", skipped: true })],
     ]);
+  });
+
+  it("leaves out what was only opened, and adds up what was read in several goes that day", async () => {
+    const { services, clock, say, had, addBook } = await setup();
+    clock.t = dec10(9);
+    const make = (title: string) => services.reading.createArticle({ title, body: "字".repeat(1000), sourceUrl: "https://example.com/x" }).id;
+    const [glanced, unscrolled, parts, before] = [make("瞄一眼"), make("沒往下捲"), make("分兩次"), make("昨天看一半")];
+    const [looked, edited] = [services.spaces.create("瞄一眼的").id, services.spaces.create("改過的").id];
+    addBook("b1", "沒翻頁", 0.3);
+    addBook("b2", "往後讀", 0.3);
+    addBook("b3", "慢慢打開", 0.3);
+    await say("article", before, { seconds: 40, reach: 1 });
+    clock.t = dec10(24 + 9);
+    await say("article", before, { seconds: 10, reach: 1 });
+    await say("article", glanced);
+    await say("article", glanced, { seconds: 3, reach: 1 });
+    await say("article", unscrolled, { seconds: 120, reach: 0.3 });
+    await say("article", parts, { seconds: 30, reach: 0.5 });
+    expect(had("2026-12-11").articles).toEqual([]);
+    clock.t = dec10(24 + 20);
+    await say("article", parts, { seconds: 30, reach: 0.9 });
+    await say("book", "b1", { seconds: 120, reach: 0.3 });
+    await say("book", "b2", { seconds: 30, reach: 0.3 });
+    await say("book", "b2", { seconds: 30, reach: 0.32 });
+    // its pages were on the screen only after it was first said
+    await say("book", "b3", { seconds: 2 });
+    await say("book", "b3", { seconds: 60, from: 0.3, reach: 0.32 });
+    await say("space", looked, { seconds: 5 });
+    await say("space", edited, { seconds: 5, edited: true });
+    const day = had("2026-12-11");
+    expect(day.articles.map((a) => a.title)).toEqual(["分兩次"]);
+    expect(day.books.map((b) => b.id)).toEqual(["b2", "b3"]);
+    expect(day.spaces.map((s) => s.id)).toEqual([edited]);
+    // once read, it stays read
+    await say("article", parts, { seconds: 1, reach: 0 });
+    expect(had("2026-12-11").articles).toHaveLength(1);
+  });
+
+  it("counts what was highlighted that day, however short it was open", async () => {
+    const { services, clock, say, had } = await setup();
+    clock.t = dec10(9);
+    const a = services.reading.createArticle({ title: "畫了一條", body: "慢慢讀".repeat(500), sourceUrl: "https://example.com/x" });
+    await say("article", a.id, { seconds: 2, reach: 0.1 });
+    services.highlights.create({ quote: "慢慢讀", doc: { kind: "article", id: a.id }, locator: { kind: "article", start: 0, prefix: "", suffix: "" } });
+    expect(had("2026-12-10").articles.map((x) => x.id)).toEqual([a.id]);
+    // opened again the next day: that highlight was not made then
+    clock.t = dec10(24 + 9);
+    await say("article", a.id, { seconds: 2, reach: 0.1 });
+    expect(had("2026-12-11").articles).toEqual([]);
+  });
+
+  it("counts what was opened before how long was kept, also when only opened again that day", async () => {
+    const { services, clock, db, say, had } = await setup();
+    clock.t = dec10(9);
+    const a = services.reading.createArticle({ title: "以前的", body: "x", sourceUrl: "https://example.com/x" });
+    db.prepare("INSERT INTO day_views (day, kind, subject, at) VALUES ('2026-12-10', 'article', ?, ?)").run(a.id, clock.t);
+    expect(had("2026-12-10").articles).toHaveLength(1);
+    await say("article", a.id, { seconds: 1, reach: 0 });
+    expect(had("2026-12-10").articles).toHaveLength(1);
+  });
+
+  it("refuses how long and how far that cannot be", async () => {
+    const { services, say } = await setup();
+    const a = services.reading.createArticle({ title: "一篇", body: "x" });
+    for (const bad of [{ seconds: -1 }, { seconds: 121 }, { reach: 1.1 }, { reach: "all" }, { from: 2 }, { length: 0 }, { edited: 1 }]) {
+      expect((await say("article", a.id, bad)).status, JSON.stringify(bad)).toBe(400);
+    }
   });
 
   it("counts what was opened by Taipei's day", async () => {

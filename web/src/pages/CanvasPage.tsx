@@ -37,6 +37,7 @@ import { CardSettingsPanel } from "../canvas/CardSettings";
 import { createPanelHost } from "../canvas/panel-host";
 import { SyncLight } from "../shell/SyncLight";
 import { reportSave } from "../shell/sync-state";
+import { boardEdited } from "../shell/seen";
 import { createSharedCards } from "../canvas/shared-cards";
 import { remoteCardUpdate } from "../canvas/remote-cards";
 import { remoteElementUpdate, type RemoteCounts } from "../canvas/remote-elements";
@@ -303,7 +304,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
     initial,
     serverVersions,
     onConflict: () => setStale(true),
-    onSaveStart: () => watch.ownSaveStarted(),
+    onSaveStart: () => { watch.ownSaveStarted(); boardEdited(space.id); },
     onSaved: (result) => watch.noteOwnSave(result.revision),
     onSaveFailed: () => watch.ownSaveFailed(),
     save: (batch, opts) => api.saveElements(space.id, batch, opts),

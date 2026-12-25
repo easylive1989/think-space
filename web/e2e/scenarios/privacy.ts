@@ -290,7 +290,7 @@ export async function run(h: Harness) {
         body: JSON.stringify({ doc: { kind: "book", id: book.id }, quote: "機密", locate: true }) });
       equal([made.status, (await made.json()).error], [403, "read_only_token"], "…and makes no highlight");
       // nor says what was opened
-      for (const [path, body] of [["/api/views", { kind: "article", id: noteId }],
+      for (const [path, body] of [["/api/views", { kind: "article", id: noteId, seconds: 30, reach: 1 }],
         // 和 AI 一起回顧 (2026-12-23): nor turns a day down, nor begins going over it
         ["/api/review/invite/dismiss", { day: "2026-12-10" }], ["/api/review/2026-12-10/ai", { files: [], text: "開始回顧" }]] as const) {
         const res = await fetch(`${h.apiUrl}${path}`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify(body) });

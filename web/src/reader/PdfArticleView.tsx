@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { pdfHasWords, type ArticleRecord, type EbookLocator, type HighlightColor, type HighlightItem, type PdfPlace } from "@think/shared";
 import { api, pdfFileUrl } from "../api/client";
+import { readTo } from "../shell/seen";
 import { findText } from "../books/find-text";
 import { createProgressSaver } from "../books/progress";
 import type { FindResult, ReaderControl, ReaderEvents, ReaderSelection, TocItem } from "../books/reader-types";
@@ -179,6 +180,7 @@ export function PdfArticleView({ article, highlights, at = null, control, lead, 
     },
     onLocation(location) {
       setTapped(null);
+      readTo(article.id, location.fraction);
       if (!location.atHighlight) movedOn.current = true;
       if (movedOn.current && location.locator.kind === "pdf") {
         const { page: p, offset } = location.locator;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useSeen } from "../shell/seen";
+import { readByScrolling } from "./article-video";
 import { takeKeyboardOpen } from "./keyboard-open";
 import { Link, useLocation } from "wouter";
 import { hasTranscript, INBOX_DAYS, type ArticleRecord, type ElementSummary } from "@think/shared";
@@ -92,7 +93,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
   useEffect(() => fetchArticle(false), [fetchArticle]);
 
   const article = load.state === "ready" ? load.article : undefined;
-  useSeen("article", article?.id);
+  useSeen("article", article?.id, !article || readByScrolling(article));
   const [textSize] = useState(() => readArticleSize(deviceStorage()));
   useEffect(() => {
     document.title = article ? t("reader.inboxTitle", { title: article.title }) : t("reader.inboxPageTitle");

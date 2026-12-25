@@ -6,6 +6,7 @@ import { createRevisionWatch, type RevisionWatch } from "../canvas/revision-watc
 import { mentionResolver } from "../cards/mention-resolver";
 import type { SpaceElements } from "../pages/space-load";
 import { drainInBackground } from "../save/drain";
+import { boardEdited } from "../shell/seen";
 import { createElementQueue, type ElementQueue, type QueueAdapter, type SaveQueueState } from "../save/element-queue";
 import { followTarget, type SearchTarget } from "../search/SearchResults";
 import type { BoardPanel } from "../space-panel/board-panel";
@@ -123,7 +124,7 @@ export function useBoardSync<T extends DiagramItem>(options: BoardSyncOptions<T>
     initial: doc.all(),
     serverVersions: Object.fromEntries(data.elements.map((e) => [e.id, e.version])),
     onConflict: () => pullLost.current(),
-    onSaveStart: () => { saving.current.sent++; saving.current.open++; watch.ownSaveStarted(); },
+    onSaveStart: () => { saving.current.sent++; saving.current.open++; watch.ownSaveStarted(); boardEdited(space.id); },
     onSaved: (result) => { saving.current.open--; watch.noteOwnSave(result.revision); },
     onSaveFailed: () => { saving.current.open--; watch.ownSaveFailed(); },
     save: (batch, opts) => api.saveElements(space.id, batch, opts),

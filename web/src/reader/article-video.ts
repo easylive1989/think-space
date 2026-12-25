@@ -1,4 +1,4 @@
-import { parseEmbedUrl } from "@think/shared";
+import { hasTranscript, parseEmbedUrl, type ArticleRecord } from "@think/shared";
 
 /**
  * A YouTube video saved as an article (the web clipper, as Obsidian Web Clipper does it): the video as an image of its
@@ -12,6 +12,10 @@ export function articleVideo(sourceUrl: string | undefined): { videoId: string }
   const target = sourceUrl ? parseEmbedUrl(sourceUrl) : null;
   return target?.kind === "youtube" ? { videoId: target.videoId } : null;
 }
+
+/** reading it is scrolling down it: any article but a video or an audio without its transcript, which is played */
+export const readByScrolling = (a: Pick<ArticleRecord, "body" | "sourceUrl" | "audioUrl">): boolean =>
+  (!a.audioUrl && !articleVideo(a.sourceUrl)) || hasTranscript(a.body);
 
 /** the page without the video's image (an image of its address, which no browser can draw); other images stay */
 export function withoutVideoImage(html: string, videoId: string): string {

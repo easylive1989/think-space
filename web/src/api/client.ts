@@ -304,7 +304,8 @@ export const api = {
   /** what clipping its page noticed is put away (ArticleRecord.clipNote) */
   dismissClipNote: (id: string) => request<void>("DELETE", `${articlePath(id)}/clip-note`),
   /** 和 AI 一起回顧: the owner opened it (an article, an e-book, a space) */
-  recordView: (kind: "article" | "book" | "space", id: string) => request<void>("POST", "/api/views", { kind, id }),
+  recordView: (view: { kind: "article" | "book" | "space"; id: string; seconds: number; reach?: number; from?: number; length?: number; edited?: true }, opts: { keepalive?: boolean } = {}) =>
+    request<void>("POST", "/api/views", view, opts),
   reviewSettings: () => request<ReviewSettings>("GET", "/api/settings/review"),
   saveReviewSettings: (settings: ReviewSettings) => request<ReviewSettings>("PUT", "/api/settings/review", settings),
   recordPlayed: (id: string, seconds: number, opts: { keepalive?: boolean } = {}) =>

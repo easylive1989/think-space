@@ -568,6 +568,15 @@ CREATE INDEX articles_inbox_kept ON articles (inbox_kept_at) WHERE inbox_kept_at
   `
 CREATE TABLE review_chats (day TEXT PRIMARY KEY, state TEXT NOT NULL, planned INTEGER, note_id TEXT, note_version INTEGER, at INTEGER NOT NULL);
 `,
+  // v66: 和 AI 一起回顧 goes over only what was really read (2026-12-25, Paul; docs/superpowers/specs/
+  // 2026-12-25-review-only-read-design.md): how long it was in front of the owner that day, how far in they got and
+  // from where, and when that came to having read it (domain/reading.ts). seconds NULL: opened before this, counted
+  `
+ALTER TABLE day_views ADD COLUMN seconds REAL;
+ALTER TABLE day_views ADD COLUMN reach REAL;
+ALTER TABLE day_views ADD COLUMN reach_from REAL;
+ALTER TABLE day_views ADD COLUMN read_at INTEGER;
+`,
 ];
 
 function currentVersion(db: Database.Database): number {

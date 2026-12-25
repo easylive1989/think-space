@@ -25,7 +25,7 @@ async function setup() {
   /** the owner read an article and highlighted it on the 22nd; it may be gone over from 5:00 on the 23rd */
   const aDay = async () => {
     const a = m.services.reading.createArticle({ title: "慢慢讀", body: "慢慢讀反而記得更多。" });
-    expect((await call("POST", "/api/views", { kind: "article", id: a.id })).status).toBe(204);
+    expect((await call("POST", "/api/views", { kind: "article", id: a.id, seconds: 100, reach: 1 })).status).toBe(204);
     const { highlight: h } = m.services.highlights.create({ quote: "慢慢讀反而記得更多", doc: { kind: "article", id: a.id }, locator: { kind: "article", start: 0, prefix: "", suffix: "" } });
     m.clock.t = dec22(29);
     return { a, h };
@@ -95,7 +95,7 @@ describe("和 AI 一起回顧", () => {
     m.clock.t += 1;
     expect(await m.invite()).toBeNull();
     m.clock.t = dec22(24 + 10);
-    await m.call("POST", "/api/views", { kind: "article", id: a.id });
+    await m.call("POST", "/api/views", { kind: "article", id: a.id, seconds: 100, reach: 1 });
     m.clock.t = dec22(24 + 29);
     expect((await m.invite())?.day).toBe("2026-12-23");
     // that one turned down: the older one is not asked about instead
@@ -183,7 +183,7 @@ describe("和 AI 一起回顧", () => {
     const held = (title: string, body: string) => m.services.reading.sendToInbox({ title, body, source: "測試" }).article.id;
     const opened = held("收件匣裡的", "先放著的內文");
     const other = held("沒打開的", "別的內文");
-    expect((await m.call("POST", "/api/views", { kind: "article", id: opened })).status).toBe(204);
+    expect((await m.call("POST", "/api/views", { kind: "article", id: opened, seconds: 100, reach: 1 })).status).toBe(204);
     await m.aDay();
     const job = await m.say(script({ name: "read_other_article", input: { id: opened } }, { name: "read_other_article", input: { id: other } }));
     expect(job.steps.map((x) => x.ok)).toEqual([true, false]);

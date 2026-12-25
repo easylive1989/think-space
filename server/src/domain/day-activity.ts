@@ -1,7 +1,7 @@
 import { shiftDay, taipeiDayOf, type SpaceKind } from "@think/shared";
 
 /**
- * What a day had (Taipei days): what the owner opened on it, with the highlights made and the notes written. 和 AI 一起回顧
+ * What a day had (Taipei days): what the owner read on it (domain/reading.ts), with the highlights made and the notes written. 和 AI 一起回顧
  * goes over it. (Until 2026-12-25 it was also written into the inbox every morning: ADR 0102.)
  */
 
@@ -13,6 +13,22 @@ const REVIEW_HOUR = 5;
 /** what can be opened and so remembered */
 export type ViewKind = "article" | "book" | "space";
 
+/** what a page says of it: opened, or read on since it last said */
+export interface View {
+  kind: ViewKind;
+  id: string;
+  /** in front of the owner since last said */
+  seconds?: number;
+  /** the furthest in they got (0 to 1) */
+  reach?: number;
+  /** where they were as the page opened it (0 to 1): a book or a PDF is read on from there */
+  from?: number;
+  /** how long its video or audio is, in seconds: played, and without a transcript to read */
+  length?: number;
+  /** a board changed on its page */
+  edited?: boolean;
+}
+
 type ArticlePlace =
   | { kind: "inbox"; skipped: boolean; daysLeft: number }
   /** kept: it was in the inbox when it was opened, and is in 文件 now. folderPath "": 未分類 */
@@ -22,9 +38,9 @@ type ArticlePlace =
 
 export interface DayActivity {
   day: string;
-  /** articles opened that day (文件 or the inbox), first opened first; where each is now */
+  /** articles read that day (文件 or the inbox), first opened first; where each is now */
   articles: { id: string; title: string; place: ArticlePlace }[];
-  /** e-books opened, how far in now and when first opened that day (whole percents) */
+  /** e-books read, how far in now and when first opened that day (whole percents) */
   books: { id: string; title: string; percent?: number; fromPercent?: number }[];
   spaces: { id: string; name: string; kind?: SpaceKind }[];
   /** highlights made that day, as they read in a mention */
