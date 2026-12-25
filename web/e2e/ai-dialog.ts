@@ -2,6 +2,16 @@ import type { Locator, Page } from "playwright-core";
 import { eventually, visible } from "./assert";
 
 /**
+ * Enter in 問 AI's box, once it would send: before the page has lent its article or board, or while the message before
+ * runs or a file is read, Enter sends nothing and the words stay (送出 cannot be pressed either)
+ */
+export async function pressSend(page: Page) {
+  const dialog = page.locator("dialog.ask-dialog");
+  await visible(dialog.locator("button.ask-send[type=submit]:enabled"));
+  await dialog.getByRole("textbox", { name: "問題" }).press("Enter");
+}
+
+/**
  * AI's one entry (docs/superpowers/specs/2026-12-16-one-ai-entry-design.md): 問 AI's dialog, opened from the floating
  * ✨ of any page. On an article or a board a new conversation is on it (its tag on the box) and can propose changes to
  * it; a message of the dialog's that ends with a proposal closes the dialog, and the page shows what it would change.
@@ -42,7 +52,7 @@ export function aiDialog(page: Page) {
     async say(words: string) {
       await ai.open();
       await box.fill(words);
-      await box.press("Enter");
+      await pressSend(page);
     },
     /** says it, and waits for its message to end (with a proposal, the dialog has closed: it is opened again) */
     async ask(words: string): Promise<Locator> {

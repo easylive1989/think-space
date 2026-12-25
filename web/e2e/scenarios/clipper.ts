@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type BrowserContext } from "playwright-core";
 import { equal, eventually, gone, visible } from "../assert";
-import type { Harness } from "../harness";
+import { chromiumArgs, type Harness } from "../harness";
 
 /** the extension pages' chrome.tabs, as far as this scenario uses it */
 declare const chrome: { tabs: { query(q: object): Promise<{ id?: number; url?: string }[]> } };
@@ -113,7 +113,7 @@ export async function run(h: Harness) {
     context = await chromium.launchPersistentContext(join(work, "profile"), {
       executablePath: chromiumPath(), headless: true, locale: "zh-TW",
       args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`,
-        "--host-resolver-rules=MAP www.youtube.com 127.0.0.1, MAP x.com 127.0.0.1", "--ignore-certificate-errors", "--no-proxy-server"],
+        ...chromiumArgs({ "www.youtube.com": "127.0.0.1", "x.com": "127.0.0.1" }), "--ignore-certificate-errors"],
       ignoreHTTPSErrors: true,
     });
     const ctx = context;

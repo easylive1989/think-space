@@ -1,5 +1,6 @@
 import type { Page } from "playwright-core";
 import { equal, eventually, gone, visible } from "../assert";
+import { pressSend } from "../ai-dialog";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
 import { FAKE_AGENT_ONLY_WORDS } from "../fake-agent";
 import { defaultChapters, makeEpub } from "../book-fixtures";
@@ -55,7 +56,7 @@ export async function run(h: Harness) {
   const ask = async (words: string) => {
     const n = await page.locator(".ask-message").count();
     await box.fill(words);
-    await box.press("Enter");
+    await pressSend(page);
     await eventually(() => page.locator(".ask-message").count(), n + 1, "the question shown");
     await visible(page.locator(".ask-message").last().getByText(FAKE_AGENT_ONLY_WORDS));
   };

@@ -3,6 +3,7 @@ import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, 
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { randomBytes } from "node:crypto";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { startFakeClaude } from "./fake-claude";
@@ -64,6 +65,19 @@ export function findChrome(): string {
   if (!found) throw new Error("找不到 Chrome：設定 CHROME_PATH，或先執行 npx playwright-core install chromium");
   return found;
 }
+
+/**
+ * Chrome's arguments that keep it on this machine: any other name is not found (a request a scenario answers with
+ * page.route never asks), and a proxy of the machine's is not used, which would look the names up itself.
+ * `own`: names a scenario serves here (x.com → 127.0.0.1).
+ */
+export const chromiumArgs = (own: Record<string, string> = {}): string[] => [
+  "--no-proxy-server",
+  `--host-resolver-rules=${[
+    ...Object.entries(own).map(([name, at]) => `MAP ${name} ${at}`), "MAP * ~NOTFOUND",
+    "EXCLUDE localhost", "EXCLUDE *.localhost", "EXCLUDE 127.0.0.1",
+  ].join(", ")}`,
+];
 
 function freePort(): Promise<number> {
   return new Promise((ok, fail) => {
@@ -130,7 +144,7 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   // Google 登入 goes to a fake Google, never to Google
   const google = opts.google === false ? null : await startFakeGoogle();
   const apiPort = await freePort();
-  start("npx", ["tsx", "src/main.ts"], SERVER, {
+  start("npx", ["tsx", "--import", pathToFileURL(resolve(import.meta.dirname, "offline.mjs")).href, "src/main.ts"], SERVER, {
     ...(opts.password === false ? { OWNER_PASSWORD: "" } : { OWNER_PASSWORD: password }), SESSION_SECRET: randomBytes(32).toString("hex"), COOKIE_SECURE: "false",
     // the scenarios say which address they guess from in X-Forwarded-For, as a reverse proxy would
     TRUST_PROXY: "true",
@@ -159,14 +173,14 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   });
   const cookie = login?.headers.get("set-cookie")!.split(";")[0] ?? "";
 
-  const browser = await chromium.launch({ executablePath: findChrome(), headless: true });
+  const browser = await chromium.launch({ executablePath: findChrome(), headless: true, args: chromiumArgs() });
   let barsBrowser: Browser | undefined;
 
   return {
     baseUrl, apiUrl, password, browser, claude, openai, cloudflare, groq, google, dataDir: dir, filesDir,
     async newPage({ loggedIn = false, device = "desktop", locale = "zh-TW", scrollBars = false }: { loggedIn?: boolean; device?: "desktop" | "phone"; locale?: string; scrollBars?: boolean } = {}) {
       const from = scrollBars
-        ? (barsBrowser ??= await chromium.launch({ executablePath: findChrome(), headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] }))
+        ? (barsBrowser ??= await chromium.launch({ executablePath: findChrome(), headless: true, args: chromiumArgs(), ignoreDefaultArgs: ["--hide-scrollbars"] }))
         : browser;
       // the browser's language picks the site's (i18n/locale.ts): traditional Chinese unless a scenario asks for another
       const context = await from.newContext(device === "phone"

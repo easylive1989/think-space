@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type BrowserContext, type Locator, type Page, type Request } from "playwright-core";
 import { CONTENT_SECURITY_POLICY } from "../../../shared/src/csp";
-import { findChrome, type Harness } from "../harness";
+import { chromiumArgs, findChrome, type Harness } from "../harness";
 import { equal, eventually, gone, visible } from "../assert";
 import { TO_END } from "../keys";
 import { serveTrial, trialSite, writeTrialFeeds, type TrialServer } from "../trial-site";
@@ -747,5 +747,5 @@ export async function run(h: Harness) {
 
 /** a browser profile kept on disk, so it can be closed and opened again */
 function reopened(dir: string) {
-  return chromium.launchPersistentContext(dir, { executablePath: findChrome(), headless: true, locale: "zh-TW", ...DESKTOP });
+  return chromium.launchPersistentContext(dir, { executablePath: findChrome(), headless: true, args: chromiumArgs(), locale: "zh-TW", ...DESKTOP });
 }
