@@ -117,3 +117,4 @@
 | [0106](0106-resent-files-proved.md) | 2026-12-25 | 證明 AI 對話重送哪些附件 | 採用 |
 | [0107](0107-mind-parents-proved.md) | 2026-12-25 | 證明心智圖的節點不會不見 | 採用 |
 | [0108](0108-proofs-in-ci.md) | 2026-12-25 | 證明放進 GitHub Actions，只回報 | 採用 |
+| [0109](0109-inbox-back-to-its-list.md) | 2026-12-26 | 收件匣的文章返回時回到原本的來源 | 採用 |

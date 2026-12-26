@@ -6,7 +6,8 @@ import { articleHref } from "../search/SearchResults";
 import { usePageSide } from "../shell/side";
 import { SideDivider } from "../shell/SideDivider";
 import { refreshUnread } from "../shell/unread";
-import { inboxArticleHref, InboxView, inboxShowOf } from "./InboxView";
+import { openedFrom } from "./inbox-back";
+import { inboxArticleHref, inboxHref, InboxView, inboxShowOf, sourceHref } from "./InboxView";
 import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
 import { TrialBanner } from "../trial/TrialPages";
@@ -42,10 +43,12 @@ function Inbox({ feedId, source, reading }: { feedId?: string; source?: string |
     side.close();
     document.querySelector<HTMLElement>(".inbox-head h1")?.focus();
   };
+  // the list shown: an article read from it leads back to it
+  const list = source !== undefined ? sourceHref(source, show) : inboxHref(feedId, show);
   const view = (
     <InboxView feedId={feedId} {...(source !== undefined ? { source } : {})} {...(show ? { show } : {})} onPicked={picked}
       side={{ open: side.open, toggle: side.toggle, dismiss: side.dismiss }}
-      onOpenArticle={(id) => navigate(articleHref(id))} onRead={(id) => navigate(inboxArticleHref(id))}
+      onOpenArticle={(id) => navigate(articleHref(id))} onRead={(id) => navigate(inboxArticleHref(id), { state: openedFrom(list) })}
       onChanged={refreshUnread} {...(reading ? { reading } : {})} />
   );
   // an article read in the inbox: beside the same side column, scrolling inside itself as the reading area does

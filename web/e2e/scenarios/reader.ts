@@ -603,6 +603,9 @@ export async function run(h: Harness) {
     await owner.getByRole("menuitem", { name: "未分類" }).click();
     await visible(owner.getByRole("status").getByText("已放到文件「未分類」", { exact: false }));
     await gone(owner.locator(".inbox-item"));
+    // back from the article it is still the subscription's list; the whole inbox is empty too
+    await visible(owner.getByText("這個訂閱沒有等著處理的文章。", { exact: true }));
+    await owner.getByRole("navigation", { name: "訂閱" }).getByRole("link", { name: "全部", exact: true }).click();
     await visible(owner.getByText("收件匣是空的", { exact: false }));
     await gone(unread);
     // the article kept from the card is the one read in the inbox (the same id), in 未分類

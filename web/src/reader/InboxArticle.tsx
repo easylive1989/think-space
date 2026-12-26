@@ -16,6 +16,7 @@ import { ArticleBrief } from "./ArticleBrief";
 import { ArticleView } from "./ArticleView";
 import { HtmlArticleView } from "./HtmlArticleView";
 import { ExternalIcon, SkipIcon, TranslateIcon } from "./icons";
+import { useInboxBack } from "./inbox-back";
 import { KeepMenu } from "./KeepMenu";
 import { useShortcuts } from "../shell/shortcuts";
 import { readFailure } from "./read-failure";
@@ -63,6 +64,7 @@ export function InboxArticle({ articleId }: { articleId: string }) {
 
 function HeldArticle({ articleId }: { articleId: string }) {
   const [, navigate] = useLocation();
+  const back = useInboxBack();
   const [load, setLoad] = useState<Load>({ state: "loading" });
   // opened from the keyboard (the inbox's o): focus starts at the article's title, not on the page's <body>
   const ready = load.state === "ready";
@@ -166,7 +168,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
   const skip = () => act(async () => {
     await api.skipInboxItem(articleId);
     refreshUnread();
-    navigate("/inbox");
+    navigate(back);
   });
 
   // 全站快捷鍵: what the buttons above the article do (the ones shown: a phone's are at the foot)
@@ -183,7 +185,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
     return (
       <main className="page inbox-article-gone">
         <p>{t("reader.inboxGone", { days: INBOX_DAYS })}</p>
-        <Link href="/inbox" className="button-link">{t("reader.backToInbox")}</Link>
+        <Link href={back} className="button-link">{t("reader.backToInbox")}</Link>
       </main>
     );
   }
@@ -219,7 +221,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
       <div className="reader-paper">
         <main className="reader-main" style={{ "--article-scale": String(textSize / 100) } as CSSProperties}>
           <div className="inbox-article-top" ref={measureTop}>
-            <Link href="/inbox" className="inbox-article-back" aria-label={t("reader.backToInbox")}>{t("reader.inboxBack")}</Link>
+            <Link href={back} className="inbox-article-back" aria-label={t("reader.backToInbox")}>{t("reader.inboxBack")}</Link>
             {article.inboxSource && <span className="inbox-article-from muted">{article.inboxSource}</span>}
             {actions("top")}
             {article.sourceUrl && (
