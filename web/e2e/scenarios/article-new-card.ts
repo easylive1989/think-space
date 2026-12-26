@@ -7,7 +7,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { Harness } from "../harness";
 import { equal, eventually, gone, visible } from "../assert";
 import { card, connectClaude, createSpace, getElements, putElements } from "../fixtures";
-import { caretToEnd, SELECT_TO_LINE_START } from "../keys";
+import { caretToEnd, selectToLineStart } from "../keys";
 import { unzip } from "./export";
 
 const SHOTS = process.env.E2E_SHOTS;
@@ -199,7 +199,7 @@ async function exportZip(h: Harness): Promise<Record<string, string>> {
 
 /** a dismissed [[ stays dismissed (as after Escape in the menu), so type it again on a cleared line */
 async function retype(page: Page) {
-  await page.keyboard.press(SELECT_TO_LINE_START);
+  await selectToLineStart(page, page.locator(".article-body-editing .ProseMirror"));
   await page.keyboard.press("Backspace");
   await page.keyboard.type("[[邊際報酬遞減");
 }
