@@ -48,7 +48,8 @@ function failure(err: unknown, signal: AbortSignal): unknown {
   if (signal.aborted) return signal.reason ?? err;
   if (err instanceof AgentModelError) return err;
   const detail = err instanceof Anthropic.APIError && err.status ? httpDetail(err.status, JSON.stringify(err.error ?? {}))
-    : err instanceof Error && err.message ? clipDetail(err.message) : undefined;
+    // (the SDK quotes a tool call it cannot parse, and that is the owner's content: only what went wrong is kept)
+    : err instanceof Error && err.message ? clipDetail(err.message.replace(/\bJSON: [\s\S]*$/, "").trim()) : undefined;
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) return new AgentModelError("invalid_key", detail);
   if (err instanceof Anthropic.RateLimitError) return new AgentModelError("rate_limited", detail);
   return new AgentModelError("error", detail);

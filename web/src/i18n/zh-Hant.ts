@@ -1778,7 +1778,7 @@ export const zhHant = {
   "privacy.aiSearch": "AI 生成會用供應商自己的網路搜尋（Anthropic 或 OpenAI 的 web search）：模型自己決定搜什麼，搜尋的字由供應商送到它的搜尋服務，結果回到對話裡。",
   "privacy.aiThreads": "AI 生成的對話（你說的話、AI 的回答、做了哪些步驟，以及用的模型、時間與 token 數）和它改之前的樣子（給「復原這次」用）存在你帳號的資料庫裡：每篇文章或每個白板最多留 20 段對話、每段最近 50 則，你可以刪掉一段對話（連同它改之前的樣子）；刪掉文章或白板時對話留著。這些和其他內容一樣備份到 R2；不放進匯出的資料。",
   "privacy.speech": "Podcast 轉逐字稿：依你選的語音模型，用你瀏覽器送來的 Groq 或 OpenAI API key，把那一集的音檔送到 Groq 或 OpenAI 轉成文字。",
-  "privacy.connector": "Claude、ChatGPT 與 Muse 的連接：你自己連接之後，Claude（Anthropic）、ChatGPT（OpenAI）或 Muse（Meta）可以讀你的內容；連接時勾了「也允許修改」才能改。網站會記下它們什麼時候用了哪個工具、有沒有成功、花多久，保留 90 天；不記問了什麼、回答了什麼。",
+  "privacy.connector": "Claude、ChatGPT 與 Muse 的連接：你自己連接之後，Claude（Anthropic）、ChatGPT（OpenAI）或 Muse（Meta）可以讀你的內容；連接時勾了「也允許修改」才能改。網站會記下它們（和用 API token 連進來的程式）什麼時候用了哪個工具、有沒有成功、花多久，保留 90 天；不記問了什麼、回答了什麼。",
   "privacy.fetching": "存網址、RSS 訂閱：伺服器會去抓你給的網址與訂閱的 feed。",
   "privacy.browserLoads": "你的瀏覽器直接向其他網站載入的東西：YouTube 影片與縮圖、嵌入的網頁、收件匣與新聞的圖片、podcast 的音檔，白板的手寫字型也可能從 esm.sh 載入。這些網站會看到你的 IP，依它們自己的政策處理。",
   "privacy.trialHead": "本機試用版（try.thinkspace.page）",
