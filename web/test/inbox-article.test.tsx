@@ -22,6 +22,7 @@ vi.mock("../src/settings/browser-keys", () => ({
 vi.mock("../src/auth/auth", () => ({ useAuth: () => ({ owner: true, loading: false, logout: async () => {} }) }));
 
 import { ApiError } from "../src/api/client";
+import { openedFrom } from "../src/reader/inbox-back";
 import { InboxArticle } from "../src/reader/InboxArticle";
 import { shellOf } from "../src/shell/areas";
 
@@ -87,6 +88,25 @@ describe("an article read in the inbox", () => {
     fireEvent.click((await screen.findAllByRole("button", { name: "略過" }))[0]!);
     await waitFor(() => expect(mocks.skipInboxItem).toHaveBeenCalledWith("a1"));
     await waitFor(() => expect(at.history!.at(-1)).toBe("/inbox"));
+  });
+
+  describe("opened from one list of the inbox", () => {
+    beforeEach(() => { mocks.inboxArticle.mockResolvedValue(held()); mocks.skipInboxItem.mockResolvedValue(undefined); });
+    afterEach(() => window.history.replaceState(null, ""));
+
+    it("goes back to that list from 收件匣, and after 略過", async () => {
+      window.history.replaceState(openedFrom("/inbox/f1?show=all"), "");
+      const at = open("/inbox/read/a1");
+      expect((await screen.findByRole("link", { name: "回到收件匣" })).getAttribute("href")).toBe("/inbox/f1?show=all");
+      fireEvent.click(screen.getAllByRole("button", { name: "略過" })[0]!);
+      await waitFor(() => expect(at.history!.at(-1)).toBe("/inbox/f1?show=all"));
+    });
+
+    it.each([null, { inboxList: "https://elsewhere.example/" }, { inboxList: "/inboxes" }, { inboxList: 1 }])("goes back to the whole inbox without a list of it (%j)", async (state) => {
+      window.history.replaceState(state, "");
+      open("/inbox/read/a1");
+      expect((await screen.findByRole("link", { name: "回到收件匣" })).getAttribute("href")).toBe("/inbox");
+    });
   });
 
   it("leads to 文件 once it was kept elsewhere, and says when it is gone", async () => {

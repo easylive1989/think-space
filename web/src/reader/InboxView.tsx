@@ -104,10 +104,10 @@ function SideGroup({ section, collapsed, onToggle, accepts, onDrop, children }: 
     </li>
   );
 }
-const inboxHref = (feedId?: string, show?: InboxShow) =>
+export const inboxHref = (feedId?: string, show?: InboxShow) =>
   `${feedId ? `/inbox/${encodeURIComponent(feedId)}` : "/inbox"}${show ? `?show=${show}` : ""}`;
 /** what was sent in: 存網址 (null) or under a name; with 全部 (?show=all) as a subscription's */
-const sourceHref = (source: string | null, show?: InboxShow) =>
+export const sourceHref = (source: string | null, show?: InboxShow) =>
   `${source === null ? "/inbox/saved" : `/inbox/saved/${encodeURIComponent(source)}`}${show ? `?show=${show}` : ""}`;
 /** an article of the inbox, read there */
 export const inboxArticleHref = (id: string) => `/inbox/read/${encodeURIComponent(id)}`;
