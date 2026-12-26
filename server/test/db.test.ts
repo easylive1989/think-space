@@ -121,6 +121,19 @@ describe("openDb", () => {
     expect(db.prepare("SELECT id, kind, updated_at FROM spaces").all()).toEqual([{ id: "s1", kind: null, updated_at: 2 }]);
   });
 
+  it("keeps an AI message made before its use was counted, as not known (v67)", () => {
+    const db = new Database(":memory:");
+    for (const step of MIGRATIONS.slice(0, 66)) {
+      if (typeof step === "string") db.exec(step);
+      else step(db);
+    }
+    db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', '66')").run();
+    db.prepare("INSERT INTO agent_jobs (id, thread_id, scope, scope_id, created_at, seq, text, status) VALUES ('j1', 't1', 'ask', '', 1, 1, 'hi', 'done')").run();
+    migrate(db);
+    expect(db.prepare("SELECT text, ended_at, asks, input_tokens, cached_tokens, output_tokens FROM agent_jobs").get())
+      .toEqual({ text: "hi", ended_at: null, asks: null, input_tokens: null, cached_tokens: null, output_tokens: null });
+  });
+
   it("numbers the top folders as the tree showed them, by name, keeping their updatedAt (v43)", () => {
     const db = new Database(":memory:");
     for (const step of MIGRATIONS.slice(0, 42)) {

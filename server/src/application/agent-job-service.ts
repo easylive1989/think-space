@@ -6,9 +6,9 @@ import { AGENT_JOBS_AT_ONCE, AGENT_LIMIT_MS, agentTurnsOf, pickResent, threadTit
 import { attachmentsAsk, attachmentsLeftOut } from "../domain/attachments";
 import type { AgentAttachments, KeptAttachment } from "./agent-attachments";
 import { DomainError } from "../domain/errors";
-import type { AgentChangeRecord, AgentProposalRecord, AgentRepository } from "../domain/repositories";
+import type { AgentChangeRecord, AgentJobUsed, AgentProposalRecord, AgentRepository } from "../domain/repositories";
 import { runAgentLoop, type AgentTool } from "./agent-loop";
-import type { AgentModel, AgentTurn } from "./agent-model";
+import type { AgentModel, AgentTurn, AgentUsage } from "./agent-model";
 import type { AiChoiceService } from "./ai-settings";
 
 /** what a message's tools may do besides their own work: keep what they wrote, to undo it and to show it */
@@ -109,7 +109,7 @@ export interface AgentJobService {
   idle(): Promise<void>;
 }
 
-interface Running { id: string; threadId: string; stop: AbortController; words: string; steps: AgentStepView[]; done: Promise<void> }
+interface Running { id: string; threadId: string; stop: AbortController; words: string; steps: AgentStepView[]; asks: number; tokens?: AgentJobUsed["tokens"]; done: Promise<void> }
 
 /** threads listed together at most (問 AI keeps 50, each article and board 20) */
 const ALL_THREADS_MAX = 300;
@@ -174,6 +174,13 @@ export function createAgentJobService(deps: {
     return proposal;
   };
 
+  /** what a message used until now, as it ends */
+  const usedBy = (r: Running): AgentJobUsed => ({ endedAt: deps.now(), asks: r.asks, ...(r.tokens ? { tokens: r.tokens } : {}) });
+  const count = (r: Running, u: AgentUsage) => {
+    const t = r.tokens ?? { input: 0, cached: 0, output: 0 };
+    r.tokens = { input: t.input + u.inputTokens, cached: t.cached + u.cachedTokens, output: t.output + u.outputTokens };
+  };
+
   const run = async (key: string, job: AgentJob, makeTurns: () => Promise<AgentTurn[]>, prepared: ReturnType<AgentHost["prepare"]>, r: Running, model: AgentModel, config: Parameters<AgentModel["step"]>[1], keys: RequestKeys) => {
     const limit = AbortSignal.any([r.stop.signal, AbortSignal.timeout(deps.limitMs ?? AGENT_LIMIT_MS)]);
     try {
@@ -182,22 +189,24 @@ export function createAgentJobService(deps: {
         model, config, system: prepared.system, turns, tools: prepared.tools, signal: limit, webSearch: job.webSearch === true,
         onText: (delta) => { r.words += delta; },
         onStep: (step) => { r.steps.push(step); },
+        onAsk: () => { r.asks++; },
+        onUsage: (usage) => count(r, usage),
         ...(deps.maxSteps ? { maxSteps: deps.maxSteps } : {}),
       });
       if (r.stop.signal.aborted) return;
       if (end.ok) {
-        repo.finish(job.id, { status: "done", reply: end.text, steps: r.steps, ...(end.limited ? { limited: true } : {}) });
+        repo.finish(job.id, { status: "done", reply: end.text, steps: r.steps, used: usedBy(r), ...(end.limited ? { limited: true } : {}) });
         return;
       }
       const error: AgentFailure = end.reason === "stopped" ? "timeout" : FAILURES[end.reason] ?? "error";
       if (error === "error" && end.detail) console.error("AI 生成 failed:", hideKeys(end.detail, keys));
       repo.finish(job.id, {
-        status: "failed", reply: end.text, steps: r.steps, error, model: config.model,
+        status: "failed", reply: end.text, steps: r.steps, error, used: usedBy(r),
         ...(end.detail && error !== "error" ? { detail: hideKeys(end.detail, keys) } : {}),
       });
     } catch (err) {
       console.error("AI 生成 failed:", hideKeys(err instanceof Error ? err.message : String(err), keys));
-      repo.finish(job.id, { status: "failed", reply: r.words, steps: r.steps, error: "error" });
+      repo.finish(job.id, { status: "failed", reply: r.words, steps: r.steps, error: "error", used: usedBy(r) });
     } finally {
       if (running.get(key) === r) running.delete(key);
     }
@@ -264,7 +273,7 @@ export function createAgentJobService(deps: {
       const before = repo.jobs(thread.id);
       const job: AgentJob = {
         id: deps.newId(), threadId: thread.id, createdAt: now, text: start.text, files: start.files.length,
-        status: "running", reply: "", steps: [], changes: [], ...(start.within ? { within: start.within } : {}),
+        status: "running", reply: "", steps: [], changes: [], model: config.model, ...(start.within ? { within: start.within } : {}),
         // a day's review asks about the owner's own day: no web search (the dialog doesn't offer it)
         ...(start.webSearch === true && scope !== "review" ? { webSearch: true as const } : {}),
       };
@@ -331,7 +340,7 @@ export function createAgentJobService(deps: {
           return asTurn(t.text, start.files, [attachmentsLeftOut(leftOut), prepared.preface]);
         });
       };
-      const r: Running = { id: job.id, threadId: thread.id, stop: new AbortController(), words: "", steps: [], done: Promise.resolve() };
+      const r: Running = { id: job.id, threadId: thread.id, stop: new AbortController(), words: "", steps: [], asks: 0, done: Promise.resolve() };
       running.set(key, r);
       r.done = run(key, job, makeTurns, prepared, r, agentModel, config, keys);
       return job;
@@ -345,7 +354,7 @@ export function createAgentJobService(deps: {
       if (job.status !== "running" || r?.id !== jobId) return live(key, job);
       running.delete(key);
       r.stop.abort(new Error("stopped"));
-      repo.finish(jobId, { status: "stopped", reply: r.words, steps: r.steps });
+      repo.finish(jobId, { status: "stopped", reply: r.words, steps: r.steps, used: usedBy(r) });
       return found(scope, scopeId, jobId);
     },
 

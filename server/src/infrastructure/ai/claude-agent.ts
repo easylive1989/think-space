@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { AgentModelError, type AgentModel, type AgentTurn } from "../../application/agent-model";
+import { AgentModelError, type AgentModel, type AgentTurn, type AgentUsage } from "../../application/agent-model";
 import { clipDetail, httpDetail } from "./chat";
 
 const ANTHROPIC_API = "https://api.anthropic.com";
@@ -36,6 +36,12 @@ function claudeMessages(turns: AgentTurn[]): Message[] {
     }
   }
   return out;
+}
+
+/** Claude counts the input it read from its cache, or wrote to it, apart from the rest: all of it is input here */
+function usageOf(u: Anthropic.Beta.BetaUsage): AgentUsage {
+  const cached = u.cache_read_input_tokens ?? 0;
+  return { inputTokens: u.input_tokens + cached + (u.cache_creation_input_tokens ?? 0), cachedTokens: cached, outputTokens: u.output_tokens };
 }
 
 function failure(err: unknown, signal: AbortSignal): unknown {
@@ -77,7 +83,8 @@ export function createClaudeAgent(opts: { baseURL?: string } = {}): AgentModel {
         }, { signal });
         stream.on("text", (delta) => onText(delta));
         const message = await stream.finalMessage();
-        if (message.stop_reason === "refusal") return { text: "", calls: [], stop: "refused", why: "Claude 拒絕回答" };
+        const usage = usageOf(message.usage);
+        if (message.stop_reason === "refusal") return { text: "", calls: [], stop: "refused", why: "Claude 拒絕回答", usage };
         const text = message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
         const calls = message.content.flatMap((b) => (b.type === "tool_use" ? [{ id: b.id, name: b.name, input: b.input }] : []));
         const searches = message.content.flatMap((b) => {
@@ -86,10 +93,10 @@ export function createClaudeAgent(opts: { baseURL?: string } = {}): AgentModel {
         });
         const searched = searches.length ? { searches } : {};
         // cut off in the middle of a call: its input is not whole
-        if (message.stop_reason === "max_tokens") return { text, calls: [], stop: "cut_off", ...searched };
+        if (message.stop_reason === "max_tokens") return { text, calls: [], stop: "cut_off", usage, ...searched };
         // a long turn of searches paused: sent back as it is, Claude goes on
-        if (message.stop_reason === "pause_turn") return { text, calls: [], carry: message.content, stop: "pause", ...searched };
-        return { text, calls, carry: message.content, stop: calls.length ? "tool" : "end", ...searched };
+        if (message.stop_reason === "pause_turn") return { text, calls: [], carry: message.content, stop: "pause", usage, ...searched };
+        return { text, calls, carry: message.content, stop: calls.length ? "tool" : "end", usage, ...searched };
       } catch (err) {
         throw failure(err, signal);
       }

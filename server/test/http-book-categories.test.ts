@@ -142,6 +142,8 @@ describe("book categories when the database is upgraded", () => {
     db.exec("ALTER TABLE agent_jobs DROP COLUMN web_search");
     // and v65
     db.exec("DROP TABLE review_chats");
+    // and v67
+    for (const c of ["ended_at", "asks", "input_tokens", "cached_tokens", "output_tokens"]) db.exec(`ALTER TABLE agent_jobs DROP COLUMN ${c}`);
     const add = db.prepare(`INSERT INTO listed_books (id, title, category, percent, version, created_at, updated_at) VALUES (?, ?, ?, 0, 1, 1, 1)`);
     add.run("1", "a", "商業策略");
     add.run("2", "b", "軟體工程");

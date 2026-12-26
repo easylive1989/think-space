@@ -365,7 +365,15 @@ export interface AgentProposalRecord {
 /** how an AI 生成 message ended */
 interface AgentJobEnd {
   status: Exclude<AgentJobStatus, "running">; reply: string; steps: AgentStepView[];
-  limited?: boolean; error?: AgentFailure; model?: string; detail?: string;
+  limited?: boolean; error?: AgentFailure; detail?: string;
+  /** when it ended and what it used; absent: not known (the server restarted while it ran) */
+  used?: AgentJobUsed;
+}
+
+/** what a message used (docs/adr/0110-agent-usage.md): how many times the model was asked, and the tokens of the answers that said (none did: absent) */
+export interface AgentJobUsed {
+  endedAt: number; asks: number;
+  tokens?: { input: number; /** the part of input the provider read from its cache */ cached: number; output: number };
 }
 
 /** AI 生成's conversations (docs/superpowers/specs/2026-11-25-ai-agent-design.md) */

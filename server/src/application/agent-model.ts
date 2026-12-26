@@ -42,6 +42,9 @@ export interface AgentStepRequest {
   webSearch?: boolean;
 }
 
+/** what a step used, in tokens: all the input the model read, how much of that came from the provider's cache, and all it wrote (thinking too) */
+export interface AgentUsage { inputTokens: number; cachedTokens: number; outputTokens: number }
+
 /**
  * One step's answer. stop: end (it answered, no calls), tool (it called tools), pause (the provider paused a long turn
  * of its own tools, such as web search: asked again with carry, it goes on), cut_off (ran out of room), refused (would
@@ -55,6 +58,8 @@ export interface AgentStep {
   why?: string;
   /** what the provider searched the web for in this step */
   searches?: string[];
+  /** absent: the provider did not say */
+  usage?: AgentUsage;
 }
 
 export interface AgentModel {

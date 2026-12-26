@@ -98,7 +98,10 @@ export async function startFakeOpenAi(): Promise<{ url: string; requests: any[];
         const send = (data: Record<string, unknown>) => res.write(`event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`);
         send({ type: "response.created", response: { id: "resp_fake", status: "in_progress", output: [] } });
         for (let i = 0; i < answer.text.length; i += 8) send({ type: "response.output_text.delta", item_id: "msg_fake", output_index: 1, content_index: 0, delta: answer.text.slice(i, i + 8) });
-        send({ type: "response.completed", response: { id: "resp_fake", status: "completed", incomplete_details: null, output } });
+        send({ type: "response.completed", response: {
+          id: "resp_fake", status: "completed", incomplete_details: null, output,
+          usage: { input_tokens: 14, input_tokens_details: { cached_tokens: 4 }, output_tokens: 10, total_tokens: 24 },
+        } });
         return void res.end();
       }
       const last = body.input.at(-1);
