@@ -29,6 +29,7 @@ import { scopeSummary } from "./scope";
 import { folderPathOf, ScopeDialog, ScopeTicks, type ScopeSources } from "./ScopePicker";
 import { threadDays, type ThreadDay } from "./thread-days";
 import { splitQuote, withQuote } from "./quote";
+import { usageLine } from "./usage";
 import { iconProps } from "../canvas/icon-props";
 import { AskMascot } from "../ai/AskMascot";
 import { reviewProgress, savedNoteJob, shortDay } from "./review";
@@ -757,6 +758,7 @@ function Answer({ job, names = false, onOpen, onStop, onSave, onCopy, onLeave, c
       if (c && !names) a.setAttribute("aria-label", t("ask.citeLabel", { n: c.n, name: c.label }));
     }
   }, [html]);
+  const usage = usageLine(job);
   const lines = card ? sourceLines(mentionResolver.get(card.id)) : null;
   const cardCite = card ? cites.find((c) => c.id === card.id) : undefined;
 
@@ -804,6 +806,7 @@ function Answer({ job, names = false, onOpen, onStop, onSave, onCopy, onLeave, c
           <button type="button" className="sm" onClick={onCopy}>{t("ask.copy")}</button>
         </div>
       )}
+      {usage && <p className="ask-usage">{usage}</p>}
     </li>
   );
 }

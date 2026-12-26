@@ -21,6 +21,8 @@ import { createSqliteUnusedFileRepository } from "./infrastructure/sqlite/unused
 import { createUnusedFilesService, type UnusedFilesService } from "./application/unused-files-service";
 import { createDayViewsService, type DayViewsService } from "./application/day-views-service";
 import { createSqliteDayActivityStore, createSqliteReviewChatStore } from "./infrastructure/sqlite/day-activity-store";
+import { createConnectorCallService, type ConnectorCallService } from "./application/connector-call-service";
+import { createSqliteConnectorCallRepository } from "./infrastructure/sqlite/connector-call-repository";
 import { createReviewChatService, type ReviewChatService } from "./application/review-chat-service";
 import { createReviewAgentHost } from "./application/agent-tools/review-agent";
 import { reviewChatName } from "./domain/review-chat";
@@ -153,6 +155,8 @@ export interface Services {
   backup: BackupService;
   /** the Claude connector's authorization server: clients, codes and tokens (owner only) */
   oauth: OAuthService;
+  /** who called which of the connector's tools, kept ninety days */
+  connectorCalls: ConnectorCallService;
   /** the account's own API tokens (多帳號 Task 3; owner only) */
   apiTokens: ApiTokenService;
   /** 匯出所有資料: everything as one zip (the owner, signed in in a browser) */
@@ -454,6 +458,7 @@ export function createServices(
     speechSettings,
     transcriptions,
     apiTokens: createApiTokenService({ tokens: createSqliteApiTokenRepository(db), now: deps.now, newId: deps.newId }),
+    connectorCalls: createConnectorCallService({ calls: createSqliteConnectorCallRepository(db), now: deps.now }),
     oauth: createOAuthService({
       uow, oauth: createSqliteOAuthRepository(db), now: deps.now, newId: deps.newId,
       epoch: () => (deps.sessions ?? (deps.sessions = createSessionEpochs(db))).current(),

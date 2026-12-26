@@ -118,4 +118,6 @@
 | [0107](0107-mind-parents-proved.md) | 2026-12-25 | 證明心智圖的節點不會不見 | 採用 |
 | [0108](0108-proofs-in-ci.md) | 2026-12-25 | 證明放進 GitHub Actions，只回報 | 採用 |
 | [0109](0109-inbox-back-to-its-list.md) | 2026-12-26 | 收件匣的文章返回時回到原本的來源 | 採用 |
-| [0110](0110-agent-usage.md) | 2026-12-26 | 記錄每則 AI 訊息的模型、用量與耗時 | 採用 |
+| [0110](0110-agent-usage.md) | 2026-12-26 | 記錄每則 AI 訊息的模型、用量與耗時 | 部分取代 |
+| [0111](0111-agent-log-and-connector-calls.md) | 2026-12-26 | 錯誤 log 對得回訊息，connector 的呼叫記下來 | 採用 |
+| [0112](0112-ask-shows-usage.md) | 2026-12-26 | 問 AI 的回答下面顯示模型、時間與 token | 採用 |

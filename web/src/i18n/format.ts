@@ -18,3 +18,6 @@ export function compareNames(a: string, b: string): number {
   if (collator?.tag !== intlTag()) collator = { tag: intlTag(), c: new Intl.Collator(intlTag()) };
   return collator.c.compare(a, b);
 }
+
+/** a whole number with its thousands apart, as the page's language writes it */
+export const formatCount = (n: number): string => n.toLocaleString(intlTag());

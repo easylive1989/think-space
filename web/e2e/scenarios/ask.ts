@@ -150,6 +150,9 @@ export async function run(h: Harness) {
   equal(await steps.locator("summary").textContent(), "找了 1 個地方 · 讀了 1 篇", "what it looked at");
   await steps.locator("summary").click();
   equal(await steps.locator("li").count(), 2, "both steps listed");
+  // U1. what it used, in a line under it (docs/adr/0112-ask-shows-usage.md): three answers of the model's, added up; kept on reload
+  const usage = /^Claude \S+ \S+ · (不到 1 秒|\d+ 秒) · 輸入 42（快取 12）、輸出 30 token$/;
+  equal(usage.test((await lastAnswer().locator(".ask-usage").textContent())!), true, `what the answer used: ${await lastAnswer().locator(".ask-usage").textContent()}`);
   equal(await lastAnswer().getByRole("list", { name: "出處" }).getByRole("button").count(), 2, "the sources listed under the answer");
   await visible(dialog.locator("#ask-title", { hasText: "習慣怎麼說" }));
   const firstThread = ((await json("/api/ask/ai/threads")).threads as { id: string }[])[0]!.id;
@@ -203,8 +206,13 @@ export async function run(h: Harness) {
   // 6. 停止: stopped, and it can be asked again
   await say(script("等一下 慢的", [tool("search", { query: "習慣" }), tool("search", { query: "複利" })]));
   await visible(page.locator(".ask-running"));
+  // the model's first answer is in (its tool ran), the second is awaited
+  await eventually(() => lastAnswer().locator(".ask-steps li").count(), 1, "the first tool ran");
   await page.locator(".ask-running").getByRole("button", { name: "停止" }).click();
   await visible(lastAnswer().getByText("已停止。"));
+  // U2. stopped: at least what the first answer used
+  equal(/^Claude \S+ \S+ · (不到 1 秒|\d+ 秒) · 至少輸入 14（快取 4）、輸出 10 token$/.test((await lastAnswer().locator(".ask-usage").textContent())!), true, "stopped: at least what is known");
+  if (SHOTS) await dialog.screenshot({ path: `${SHOTS}/ask-usage-stopped.png` });
   await visible(box);
 
   // the highlight's citation: 打開整篇 is its article
@@ -586,6 +594,11 @@ export async function run(h: Harness) {
   equal(await phoneWeb.getAttribute("aria-pressed"), "true", "turned on with a finger");
   await noScroll(phone);
   if (SHOTS) await phoneDialog.screenshot({ path: `${SHOTS}/ask-web-phone.png` });
+  // U3. what the answer used, on a phone too
+  await phone.locator(".ask-usage").last().scrollIntoViewIfNeeded();
+  await visible(phone.locator(".ask-usage", { hasText: "輸入 42（快取 12）、輸出 30 token" }));
+  await noScroll(phone);
+  if (SHOTS) await phoneDialog.screenshot({ path: `${SHOTS}/ask-usage-phone.png` });
   await phone.context().close();
 
   // 12. English
@@ -601,6 +614,7 @@ export async function run(h: Harness) {
   await enCite.hover();
   await visible(en.getByRole("tooltip").getByText("Click to open ›"));
   equal((await en.getByRole("tooltip").locator(".ask-card-where").textContent())?.startsWith("Article"), true, "the card in English");
+  await visible(en.locator(".ask-usage", { hasText: "42 tokens in (12 cached), 30 out" }));
   await en.context().close();
 }
 

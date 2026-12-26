@@ -219,7 +219,7 @@ export function createSpaceAgentHost(deps: BoardDeps & {
             });
           },
         },
-        ...(deps.media?.tools(start, context.keys) ?? []),
+        ...(deps.media?.tools(start, context) ?? []),
         ...(reading?.tools ?? []),
       ];
 

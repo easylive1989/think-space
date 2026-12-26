@@ -3802,6 +3802,8 @@ a.button-link.ask-sheet-open { justify-content: center; height: var(--control-h-
 }
 .ask-source-kind { grid-column: 2; color: var(--muted); font-size: var(--text-xs); }
 .ask-actions { display: flex; gap: 8px; }
+/* what an answer used: its model, time and tokens */
+.ask-usage { margin: 0; color: var(--muted); font-size: var(--text-xs); }
 /* nothing asked yet: what it does, and three ways to start (put in the box, to change before sending) */
 .ask-empty { margin-top: 8%; text-align: center; }
 .ask-empty h3 { margin: 0 0 6px; font-size: var(--text-2xl); font-weight: 700; }

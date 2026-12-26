@@ -1,3 +1,4 @@
+import Database from "better-sqlite3";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "node:http";
@@ -490,6 +491,13 @@ async function writing(h: Harness) {
     // rectangle, ellipse and plain text cards are gone: the tool takes no such item, and writes nothing
     const refused = await mcp.callTool({ name: "add_to_space", arguments: { space: space.id, items: [{ type: "rectangle", text: "框卡" }] } });
     equal(refused.isError, true, "no rectangle card from the connector");
+    // who called what is kept, with whether it worked (docs/adr/0111-agent-log-and-connector-calls.md), and none of its words
+    const calls = new Database(join(h.dataDir, "e2e.db"), { readonly: true });
+    const called = calls.prepare("SELECT * FROM connector_calls ORDER BY id DESC").all() as Record<string, unknown>[];
+    calls.close();
+    equal([called[0]!.app, called[0]!.tool, called[0]!.ok], ["Claude", "add_to_space", 0], "the refused call kept");
+    equal(called.some((c) => c.ok === 1), true, "the ones that worked too");
+    equal(JSON.stringify(called).includes("框卡"), false, "nothing of what was asked");
     // a 心智圖 (2026-11-26): made, read as a tree, branches added and nodes changed by the versions read (a stale one
     // writes nothing), add_to_space pointing at add_to_mindmap; the map in the browser shows it
     {

@@ -6,6 +6,7 @@ interface ThreadRow { id: string; title: string; created_at: number; updated_at:
 interface JobRow {
   id: string; thread_id: string; created_at: number; text: string; files: number; status: AgentJobStatus; reply: string;
   steps: string; limited: number; error: string | null; model: string | null; detail: string | null; undone: number; within: string | null; source: string | null; web_search: number;
+  ended_at: number | null; asks: number | null; input_tokens: number | null; cached_tokens: number | null; output_tokens: number | null;
 }
 interface ChangeRow { job_id: string; seq: number; kind: AgentScope; target_id: string; before: string; after: number }
 interface ProposalRow {
@@ -13,7 +14,7 @@ interface ProposalRow {
   places: number; created_at: number; updated_at: number;
 }
 
-const JOB_COLUMNS = "id, thread_id, created_at, text, files, status, reply, steps, limited, error, model, detail, undone, within, source, web_search";
+const JOB_COLUMNS = "id, thread_id, created_at, text, files, status, reply, steps, limited, error, model, detail, undone, within, source, web_search, ended_at, asks, input_tokens, cached_tokens, output_tokens";
 const toThread = (r: ThreadRow): AgentThread => ({ id: r.id, title: r.title, createdAt: r.created_at, updatedAt: r.updated_at });
 const PROPOSAL_COLUMNS = "id, scope, scope_id, job_id, status, base, content, places, created_at, updated_at";
 const toProposal = (r: ProposalRow): AgentProposalRecord => ({
@@ -83,11 +84,16 @@ export function createSqliteAgentRepository(db: Database.Database): AgentReposit
   const undone = db.prepare("UPDATE agent_jobs SET undone = 1 WHERE id = ?");
   const failRunning = db.prepare("UPDATE agent_jobs SET status = 'failed', error = 'interrupted' WHERE status = 'running'");
 
+  const usedOf = (r: JobRow): Pick<AgentJob, "used"> => (r.ended_at === null || r.asks === null ? {} : { used: {
+    ms: r.ended_at - r.created_at, asks: r.asks,
+    ...(r.input_tokens === null ? {} : { tokens: { input: r.input_tokens, cached: r.cached_tokens ?? 0, output: r.output_tokens ?? 0 } }),
+  } });
+
   const toJob = (r: JobRow): AgentJob => ({
     id: r.id, threadId: r.thread_id, createdAt: r.created_at, text: r.text, files: r.files, status: r.status, reply: r.reply,
     steps: JSON.parse(r.steps), changes: changes.all(r.id).map(toChangeView),
     ...(r.limited ? { limited: true } : {}), ...(r.error ? { error: r.error as AgentFailure } : {}),
-    ...(r.model ? { model: r.model } : {}), ...(r.detail ? { detail: r.detail } : {}), ...(r.undone ? { undone: true } : {}),
+    ...(r.model ? { model: r.model } : {}), ...(r.detail ? { detail: r.detail } : {}), ...(r.undone ? { undone: true } : {}), ...usedOf(r),
     ...(r.within ? { within: JSON.parse(r.within) } : {}), ...(r.source ? { source: r.source } : {}), ...(r.web_search ? { webSearch: true as const } : {}),
     ...((p) => (p ? { proposal: { id: p.id, status: p.status, places: p.places, ...(p.declined ? { declined: p.declined } : {}) } } : {}))(proposalOfJob.get(r.id)),
   });

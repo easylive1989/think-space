@@ -6,6 +6,7 @@ import { siteOrigin } from "./oauth-routes";
 import { limitBody } from "./validation";
 import { reserveUpload } from "./quota";
 import { createMcpServer } from "../mcp/tools";
+import { watchCalls } from "../mcp/calls";
 import { MAX_IMAGE_DATA, type ImageUploads, type PageUploads } from "../mcp/write-tools";
 import { HtmlPageError } from "../application/html-page-service";
 import { processImage, UnsupportedImageError } from "../files/process";
@@ -101,6 +102,8 @@ export function mcpRoutes(deps: AppDeps) {
     const server = createMcpServer({ services, search: deps.search, relations: deps.relations, site, canWrite: grant.write, images, pages, ...(grant.app ? { proposes: grant.app } : {}) });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
+    // (an API token that writes at once is no app's: grant.app is not there)
+    watchCalls(transport, (tool) => services.connectorCalls.begin(grant.app ?? "API token", tool));
     try {
       return await transport.handleRequest(c.req.raw);
     } finally {
