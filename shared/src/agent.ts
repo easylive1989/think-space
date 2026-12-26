@@ -104,8 +104,9 @@ export interface AgentJob {
   /** it used up its steps and stopped halfway: the owner may say 繼續 */
   limited?: boolean;
   error?: AgentFailure;
-  /** the model that failed, and why in the provider's words (keys hidden) */
+  /** the model asked (absent: a proposal from outside the site; a message from before 2026-12-26 that did not fail) */
   model?: string;
+  /** why it failed, in the provider's words (keys hidden) */
   detail?: string;
   /** its changes were undone */
   undone?: boolean;

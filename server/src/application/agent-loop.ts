@@ -1,5 +1,5 @@
 import type { AiConfig } from "./ai-settings";
-import { AgentModelError, type AgentCall, type AgentModel, type AgentResult, type AgentToolSpec, type AgentTurn } from "./agent-model";
+import { AgentModelError, type AgentCall, type AgentModel, type AgentResult, type AgentToolSpec, type AgentTurn, type AgentUsage } from "./agent-model";
 
 /**
  * AI 生成's loop (docs/superpowers/specs/2026-11-25-ai-agent-design.md): ask the model, run the tools it calls, give it
@@ -50,6 +50,10 @@ export async function runAgentLoop(opts: {
   onText: (delta: string) => void;
   /** each tool call as it ends */
   onStep: (step: LoopStep) => void;
+  /** the model is asked (each step once) */
+  onAsk?: () => void;
+  /** what an answer used, as the provider said, whatever comes of the answer (none for a step that failed or was stopped halfway) */
+  onUsage?: (usage: AgentUsage) => void;
   maxSteps?: number;
   /** the provider's web search may be used (not on the last step, which only says how far it got) */
   webSearch?: boolean;
@@ -69,9 +73,11 @@ export async function runAgentLoop(opts: {
       if (last) turns.push({ role: "user", text: OUT_OF_STEPS });
       // a step after another's words: they read as one answer
       if (said && !/\s$/.test(said)) onText("\n\n");
+      opts.onAsk?.();
       const answer = await model.step({
         system: opts.system, turns, tools: last ? [] : specs, maxTokens: STEP_MAX_TOKENS, ...(opts.webSearch && !last ? { webSearch: true } : {}),
       }, config, signal, onText);
+      if (answer.usage) opts.onUsage?.(answer.usage);
       for (const query of answer.searches ?? []) opts.onStep({ tool: "web_search", summary: `搜尋了網路：${query}`, ok: true });
       if (answer.stop === "refused") return { ok: false, reason: "refused", text: said, detail: answer.why };
       // the provider paused its own tools' turn: asked again with what it has so far, it goes on (a step of its own)

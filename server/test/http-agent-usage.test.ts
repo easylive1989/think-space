@@ -1,0 +1,67 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { AgentJob } from "@think/shared";
+import { makeApp, login } from "./helpers";
+import { createClaudeAgent } from "../src/infrastructure/ai/claude-agent";
+import { FAKE_CLAUDE_BUSY_KEY, FAKE_CLAUDE_KEY, startFakeClaude } from "../../web/e2e/fake-claude";
+
+// what each AI message used (docs/adr/0110-agent-usage.md): kept in agent_jobs, for whoever looks in the database
+let claude: Awaited<ReturnType<typeof startFakeClaude>>;
+beforeAll(async () => { claude = await startFakeClaude({ waitMs: 500 }); });
+afterAll(() => claude.close());
+
+const MAKE = '工具：[{"name":"read_article","input":{}},{"name":"set_article_title","input":{"title":"新"}}]';
+
+async function setup(opts: { agentLimitMs?: number } = {}) {
+  const m = makeApp({ agentModels: [createClaudeAgent({ baseURL: claude.url })], ...opts });
+  const cookie = await login(m.app);
+  const a = m.services.reading.createArticle({ title: "筆記", body: "甲\n" });
+  const post = (path: string, body: unknown, key = FAKE_CLAUDE_KEY) => m.app.request(`/api/articles/${a.id}/ai${path}`, {
+    method: "POST", headers: { cookie, "content-type": "application/json", "X-Think-Key-Anthropic": key }, body: JSON.stringify(body),
+  });
+  const send = async (text: string, key?: string) => {
+    const res = await post("", { files: [], text }, key);
+    expect(res.status).toBe(202);
+    return (await res.json()) as AgentJob;
+  };
+  const kept = (id: string) => m.db.prepare(
+    "SELECT status, model, created_at, ended_at, asks, input_tokens, cached_tokens, output_tokens FROM agent_jobs WHERE id = ?").get(id);
+  return { ...m, post, send, kept };
+}
+
+describe("what an AI message used", () => {
+  it("keeps its model, when it ended, how many times the model was asked and the tokens of all of them", async () => {
+    const m = await setup();
+    const started = m.clock.t;
+    const job = await m.send(MAKE);
+    m.clock.t += 5000;
+    await m.services.agents.idle();
+    expect(m.kept(job.id)).toEqual({
+      status: "done", model: expect.stringMatching(/^claude-/), created_at: started, ended_at: started + 5000,
+      asks: 3, input_tokens: 42, cached_tokens: 12, output_tokens: 30,
+    });
+  });
+
+  it("keeps them for a message that failed: asked, and no tokens known", async () => {
+    const m = await setup();
+    const job = await m.send("hi", FAKE_CLAUDE_BUSY_KEY);
+    await m.services.agents.idle();
+    expect(m.kept(job.id)).toMatchObject({
+      status: "failed", model: expect.stringMatching(/^claude-/), ended_at: m.clock.t, asks: expect.any(Number),
+      input_tokens: null, cached_tokens: null, output_tokens: null,
+    });
+  });
+
+  it("keeps them for one that was stopped or ran out of time", async () => {
+    const m = await setup();
+    const stopped = await m.send(`慢慢來 ${MAKE}`);
+    m.clock.t += 700;
+    await m.post(`/jobs/${stopped.id}/stop`, {});
+    await m.services.agents.idle();
+    expect(m.kept(stopped.id)).toMatchObject({ status: "stopped", model: expect.stringMatching(/^claude-/), ended_at: m.clock.t, asks: expect.any(Number) });
+
+    const short = await setup({ agentLimitMs: 100 });
+    const late = await short.send(`慢慢來 ${MAKE}`);
+    await short.services.agents.idle();
+    expect(short.kept(late.id)).toMatchObject({ status: "failed", ended_at: short.clock.t, asks: expect.any(Number) });
+  });
+});

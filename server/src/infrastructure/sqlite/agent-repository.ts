@@ -31,7 +31,7 @@ const toChangeView = (c: ChangeRow) => {
   };
 };
 
-/** AI 生成's threads, messages, what the messages wrote and what they propose, in SQLite (schema v46; v50 the scope 問 AI was asked within; v51 proposals; v64 搜尋網路) */
+/** AI 生成's threads, messages, what the messages wrote and what they propose, in SQLite (schema v46; v50 the scope 問 AI was asked within; v51 proposals; v64 搜尋網路; v67 what a message used) */
 export function createSqliteAgentRepository(db: Database.Database): AgentRepository {
   const threads = db.prepare<[string, string], ThreadRow>(
     "SELECT id, title, created_at, updated_at FROM agent_threads WHERE scope = ? AND scope_id = ? ORDER BY updated_at DESC, rowid DESC");
@@ -63,8 +63,8 @@ export function createSqliteAgentRepository(db: Database.Database): AgentReposit
   const jobs = db.prepare<[string], JobRow>(`SELECT ${JOB_COLUMNS} FROM agent_jobs WHERE thread_id = ? ORDER BY seq`);
   const job = db.prepare<[string, string, string], JobRow>(`SELECT ${JOB_COLUMNS} FROM agent_jobs WHERE scope = ? AND scope_id = ? AND id = ?`);
   const nextSeq = db.prepare<[], { seq: number }>("SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM agent_jobs");
-  const insertJob = db.prepare(`INSERT INTO agent_jobs (id, thread_id, scope, scope_id, created_at, seq, text, files, status, reply, within, source, web_search)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const insertJob = db.prepare(`INSERT INTO agent_jobs (id, thread_id, scope, scope_id, created_at, seq, text, files, status, reply, within, source, web_search, model)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const threadOfSource = db.prepare<[string, string, string], { thread_id: string }>(
     "SELECT thread_id FROM agent_jobs WHERE scope = ? AND scope_id = ? AND source = ? ORDER BY seq DESC LIMIT 1");
   const pendingProposals = db.prepare<[], ProposalRow & { source: string | null }>(
@@ -74,7 +74,8 @@ export function createSqliteAgentRepository(db: Database.Database): AgentReposit
     AND seq NOT IN (SELECT seq FROM agent_jobs WHERE thread_id = ? ORDER BY seq DESC LIMIT ?)`);
   const dropChanges = db.prepare("DELETE FROM agent_changes WHERE job_id = ?");
   const dropJob = db.prepare("DELETE FROM agent_jobs WHERE id = ?");
-  const finish = db.prepare(`UPDATE agent_jobs SET status = ?, reply = ?, steps = ?, limited = ?, error = ?, model = ?, detail = ?
+  const finish = db.prepare(`UPDATE agent_jobs SET status = ?, reply = ?, steps = ?, limited = ?, error = ?, detail = ?,
+    ended_at = ?, asks = ?, input_tokens = ?, cached_tokens = ?, output_tokens = ?
     WHERE id = ? AND status = 'running'`);
   const changes = db.prepare<[string], ChangeRow>("SELECT job_id, seq, kind, target_id, before, after FROM agent_changes WHERE job_id = ? ORDER BY seq");
   const nextChange = db.prepare<[string], { seq: number }>("SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM agent_changes WHERE job_id = ?");
@@ -119,7 +120,7 @@ export function createSqliteAgentRepository(db: Database.Database): AgentReposit
     addJob(scope, scopeId, j, keep) {
       db.transaction(() => {
         insertJob.run(j.id, j.threadId, scope, scopeId, j.createdAt, nextSeq.get()!.seq, j.text, j.files, j.status, j.reply,
-          j.within ? JSON.stringify(j.within) : null, j.source ?? null, j.webSearch ? 1 : 0);
+          j.within ? JSON.stringify(j.within) : null, j.source ?? null, j.webSearch ? 1 : 0, j.model ?? null);
         touch.run(j.createdAt, j.threadId);
         for (const old of oldJobs.all(j.threadId, j.threadId, keep)) {
           dropProposals.run(old.id);
@@ -129,7 +130,8 @@ export function createSqliteAgentRepository(db: Database.Database): AgentReposit
       })();
     },
     finish: (id, end) => finish.run(
-      end.status, end.reply, JSON.stringify(end.steps), end.limited ? 1 : 0, end.error ?? null, end.model ?? null, end.detail ?? null, id,
+      end.status, end.reply, JSON.stringify(end.steps), end.limited ? 1 : 0, end.error ?? null, end.detail ?? null,
+      end.used?.endedAt ?? null, end.used?.asks ?? null, end.used?.tokens?.input ?? null, end.used?.tokens?.cached ?? null, end.used?.tokens?.output ?? null, id,
     ).changes > 0,
     addChange(jobId, c) {
       insertChange.run(jobId, nextChange.get(jobId)!.seq, c.kind, c.targetId, JSON.stringify(c.before), c.version);

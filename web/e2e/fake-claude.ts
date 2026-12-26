@@ -52,7 +52,7 @@ export async function startFakeClaude(opts: { delayMs?: number; waitMs?: number 
         const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
         send("message_start", { type: "message_start", message: {
           id: "msg_fake", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null,
-          usage: { input_tokens: 10, output_tokens: 0 },
+          usage: { input_tokens: 10, cache_read_input_tokens: 4, output_tokens: 0 },
         } });
         let index = 0;
         if (answer.search) {

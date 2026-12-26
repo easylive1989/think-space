@@ -577,6 +577,16 @@ ALTER TABLE day_views ADD COLUMN reach REAL;
 ALTER TABLE day_views ADD COLUMN reach_from REAL;
 ALTER TABLE day_views ADD COLUMN read_at INTEGER;
 `,
+  // v67: what an AI message used (2026-12-26, Paul; docs/adr/0110-agent-usage.md): when it ended, how many times the
+  // model was asked, and the tokens of its answers (cached_tokens: the part of input_tokens the provider had cached).
+  // NULL: not known (a message from before, or the server restarted while it ran)
+  `
+ALTER TABLE agent_jobs ADD COLUMN ended_at INTEGER;
+ALTER TABLE agent_jobs ADD COLUMN asks INTEGER;
+ALTER TABLE agent_jobs ADD COLUMN input_tokens INTEGER;
+ALTER TABLE agent_jobs ADD COLUMN cached_tokens INTEGER;
+ALTER TABLE agent_jobs ADD COLUMN output_tokens INTEGER;
+`,
 ];
 
 function currentVersion(db: Database.Database): number {

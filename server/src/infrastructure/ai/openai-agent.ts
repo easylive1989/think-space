@@ -1,4 +1,4 @@
-import { AgentModelError, type AgentModel, type AgentTurn } from "../../application/agent-model";
+import { AgentModelError, type AgentModel, type AgentTurn, type AgentUsage } from "../../application/agent-model";
 import { callSignal, ChatError, clipDetail, fetchRetried, httpFailure, sseData, STOPPED_DETAIL } from "./chat";
 
 const OPENAI_API = "https://api.openai.com";
@@ -13,7 +13,8 @@ interface OutputItem {
   /** a web_search_call's: what it searched for */
   action?: { type?: string; query?: string };
 }
-interface ResponseBody { status?: string; incomplete_details?: { reason?: string } | null; output?: OutputItem[] }
+interface ResponseUsage { input_tokens?: number; input_tokens_details?: { cached_tokens?: number } | null; output_tokens?: number }
+interface ResponseBody { status?: string; incomplete_details?: { reason?: string } | null; output?: OutputItem[]; usage?: ResponseUsage | null }
 interface StreamEvent { type?: string; delta?: string; code?: string; message?: string; response?: ResponseBody & { error?: { code?: string; message?: string } | null } }
 
 /** the conversation as the Responses API reads it, with nothing stored at OpenAI: its own items go back as it gave them */
@@ -41,6 +42,10 @@ function openAiInput(turns: AgentTurn[]): unknown[] {
   }
   return out;
 }
+
+/** OpenAI's input counts what came from its cache already */
+const usageOf = (u: ResponseUsage): AgentUsage =>
+  ({ inputTokens: u.input_tokens ?? 0, cachedTokens: u.input_tokens_details?.cached_tokens ?? 0, outputTokens: u.output_tokens ?? 0 });
 
 /** the items of an answer that go back with the next step: its reasoning (encrypted, as nothing is stored), words, calls and searches */
 const kept = (items: OutputItem[]) => items.filter((o) => ["reasoning", "message", "function_call", "web_search_call"].includes(o.type));
@@ -95,18 +100,19 @@ export function createOpenAiAgent(opts: { baseURL?: string; retryMs?: number[] }
         }
         if (!final) throw new AgentModelError("error", STOPPED_DETAIL);
         const output = final.output ?? [];
+        const used = final.usage ? { usage: usageOf(final.usage) } : {};
         const parts = output.filter((o) => o.type === "message").flatMap((o) => o.content ?? []);
         const text = parts.filter((p) => p.type === "output_text").map((p) => p.text ?? "").join("") || streamed;
         const refused = parts.some((p) => p.type === "refusal") || (final.status === "incomplete" && final.incomplete_details?.reason === "content_filter");
-        if (refused) return { text, calls: [], stop: "refused", why: "OpenAI 拒絕回答" };
-        if (final.status === "incomplete" && final.incomplete_details?.reason === "max_output_tokens") return { text, calls: [], stop: "cut_off" };
+        if (refused) return { text, calls: [], stop: "refused", why: "OpenAI 拒絕回答", ...used };
+        if (final.status === "incomplete" && final.incomplete_details?.reason === "max_output_tokens") return { text, calls: [], stop: "cut_off", ...used };
         const calls = output.filter((o) => o.type === "function_call").map((o) => {
           let input: unknown = null;
           try { input = JSON.parse(o.arguments ?? "{}"); } catch { /* the tool says its input is wrong */ }
           return { id: o.call_id ?? o.id ?? "", name: o.name ?? "", input };
         });
         const searches = output.flatMap((o) => (o.type === "web_search_call" && typeof o.action?.query === "string" ? [o.action.query] : []));
-        return { text, calls, carry: kept(output), stop: calls.length ? "tool" : "end", ...(searches.length ? { searches } : {}) };
+        return { text, calls, carry: kept(output), stop: calls.length ? "tool" : "end", ...used, ...(searches.length ? { searches } : {}) };
       } catch (err) {
         if (signal.aborted) throw signal.reason ?? err;
         if (err instanceof AgentModelError) throw err;

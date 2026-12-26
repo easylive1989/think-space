@@ -80,6 +80,15 @@ describe.each(providers)("the agent with %s", (name, model, key, busyKey, reques
     expect((await go("只回答")).end).toEqual({ ok: true, text: FAKE_AGENT_ONLY_WORDS, limited: false });
   });
 
+  it("says what a step used: all the input read, how much of it came from the cache, and the output", async () => {
+    const step = await model().step(
+      { system: SYSTEM, turns: [{ role: "user", text: "只回答" }], tools: [], maxTokens: 100 },
+      { provider: name === "Claude" ? "anthropic" : "openai", apiKey: key, model: "m-1", effort: "low" }, new AbortController().signal, () => {},
+    );
+    // Claude counts what it read from the cache apart (10 + 4), OpenAI within its input (14): kept the same way
+    expect(step.usage).toEqual({ inputTokens: 14, cachedTokens: 4, outputTokens: 10 });
+  });
+
   it("says how far it got when the steps run out", async () => {
     const { end } = await go('一直做 工具：[{"name":"make","input":{"name":"x"}}]', key, 2);
     expect(end).toEqual({ ok: true, text: FAKE_AGENT_OUT_OF_STEPS, limited: true });

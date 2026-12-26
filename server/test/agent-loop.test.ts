@@ -90,6 +90,17 @@ describe("the agent's loop", () => {
     expect(last.turns.at(-1)).toEqual({ role: "user", text: OUT_OF_STEPS });
   });
 
+  it("says each time it asks the model, and what the answer used, also when it then fails", async () => {
+    const used = { inputTokens: 5, cachedTokens: 1, outputTokens: 2 };
+    const seen: unknown[] = [];
+    const model = scripted([{ ...call("a", "echo", { say: "1" }), usage: used }, { text: "", calls: [], stop: "refused", usage: used }]);
+    await runAgentLoop({
+      model, config, system: "sys", turns: [{ role: "user", text: "hi" }], tools: [echo], signal: new AbortController().signal,
+      onText: () => {}, onStep: () => {}, onAsk: () => seen.push("ask"), onUsage: (u) => seen.push(u),
+    });
+    expect(seen).toEqual(["ask", used, "ask", used]);
+  });
+
   it("says why it stopped: refused, cut off, the provider's error, or 停止", async () => {
     expect((await run(scripted([{ text: "", calls: [], stop: "refused", why: "不行" }]))).end).toMatchObject({ ok: false, reason: "refused", detail: "不行" });
     expect((await run(scripted([{ text: "寫到", calls: [], stop: "cut_off" }]))).end).toMatchObject({ ok: false, reason: "cut_off", text: "寫到" });
