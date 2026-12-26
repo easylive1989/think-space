@@ -6,7 +6,7 @@ import { FAKE_CLAUDE_BUSY_KEY, FAKE_CLAUDE_KEY, startFakeClaude } from "../../we
 
 // what each AI message used (docs/adr/0110-agent-usage.md): kept in agent_jobs, for whoever looks in the database
 let claude: Awaited<ReturnType<typeof startFakeClaude>>;
-beforeAll(async () => { claude = await startFakeClaude({ waitMs: 500 }); });
+beforeAll(async () => { claude = await startFakeClaude({ waitMs: 5000 }); });
 afterAll(() => claude.close());
 
 const MAKE = '工具：[{"name":"read_article","input":{}},{"name":"set_article_title","input":{"title":"新"}}]';
@@ -46,22 +46,27 @@ describe("what an AI message used", () => {
     const job = await m.send("hi", FAKE_CLAUDE_BUSY_KEY);
     await m.services.agents.idle();
     expect(m.kept(job.id)).toMatchObject({
-      status: "failed", model: expect.stringMatching(/^claude-/), ended_at: m.clock.t, asks: expect.any(Number),
+      status: "failed", model: expect.stringMatching(/^claude-/), ended_at: m.clock.t, asks: 1,
       input_tokens: null, cached_tokens: null, output_tokens: null,
     });
   });
 
-  it("keeps them for one that was stopped or ran out of time", async () => {
+  it("keeps them for one that was stopped (what its earlier answers used) or ran out of time", async () => {
     const m = await setup();
-    const stopped = await m.send(`慢慢來 ${MAKE}`);
+    const before = claude.requests.length;
+    const stopped = await m.send(`等一下 ${MAKE}`);
+    // the first answer came, the second is awaited
+    await expect.poll(() => claude.requests.length - before, { interval: 5 }).toBe(2);
     m.clock.t += 700;
     await m.post(`/jobs/${stopped.id}/stop`, {});
     await m.services.agents.idle();
-    expect(m.kept(stopped.id)).toMatchObject({ status: "stopped", model: expect.stringMatching(/^claude-/), ended_at: m.clock.t, asks: expect.any(Number) });
+    expect(m.kept(stopped.id)).toMatchObject({
+      status: "stopped", model: expect.stringMatching(/^claude-/), ended_at: m.clock.t, asks: 2, input_tokens: 14, cached_tokens: 4, output_tokens: 10,
+    });
 
     const short = await setup({ agentLimitMs: 100 });
     const late = await short.send(`慢慢來 ${MAKE}`);
     await short.services.agents.idle();
-    expect(short.kept(late.id)).toMatchObject({ status: "failed", ended_at: short.clock.t, asks: expect.any(Number) });
+    expect(short.kept(late.id)).toMatchObject({ status: "failed", ended_at: short.clock.t, asks: 1, input_tokens: null });
   });
 });

@@ -73,6 +73,8 @@ export async function runAgentLoop(opts: {
       if (last) turns.push({ role: "user", text: OUT_OF_STEPS });
       // a step after another's words: they read as one answer
       if (said && !/\s$/.test(said)) onText("\n\n");
+      // the time ran out while a tool worked (or before the first step): the model is not asked again
+      if (signal.aborted) throw signal.reason;
       opts.onAsk?.();
       const answer = await model.step({
         system: opts.system, turns, tools: last ? [] : specs, maxTokens: STEP_MAX_TOKENS, ...(opts.webSearch && !last ? { webSearch: true } : {}),
