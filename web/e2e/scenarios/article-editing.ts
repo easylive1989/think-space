@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import { equal, eventually, gone, visible } from "../assert";
 import type { Harness } from "../harness";
-import { caretToEnd, SELECT_TO_LINE_START } from "../keys";
+import { caretToEnd, nothingSelected, selectToLineStart } from "../keys";
 
 const SHOTS = process.env.E2E_SHOTS;
 
@@ -24,13 +24,13 @@ export async function run(h: Harness) {
   await visible(toolbar);
   const editor = owner.locator(".article-body-editing .ProseMirror");
   const press = (name: string) => toolbar.getByRole("button", { name, exact: true }).click();
-  const selectLine = async () => { await owner.keyboard.press(SELECT_TO_LINE_START); };
+  const selectLine = () => selectToLineStart(owner, editor);
   // ArrowRight puts the cursor after the selected words
   // (ProseMirror reads a moved selection a moment later; a key before that acts on the selection it last knew)
   const nextLine = async () => {
     await owner.waitForTimeout(100);
     await owner.keyboard.press("ArrowRight");
-    await owner.waitForTimeout(100);
+    await nothingSelected(editor);
     await owner.keyboard.press("Enter");
   };
 
@@ -305,8 +305,7 @@ async function textBackgrounds(h: Harness, make: (title: string, body?: string) 
   const select = async (text: string) => {
     await editor.locator("p", { hasText: text }).click();
     await owner.keyboard.press("End");
-    await owner.keyboard.press(SELECT_TO_LINE_START);
-    await owner.waitForTimeout(100);
+    await selectToLineStart(owner, editor);
   };
 
   // 16. select words, 文字底色 → 黃: the words have a yellow background, kept after 完成 and a reload

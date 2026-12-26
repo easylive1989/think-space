@@ -3,7 +3,7 @@ import type { ElementRecord } from "@think/shared";
 import type { Harness } from "../harness";
 import { equal, eventually, gone, visible } from "../assert";
 import { card, createSpace, getElements, putElements } from "../fixtures";
-import { caretToEnd, SELECT_TO_LINE_START, TO_END } from "../keys";
+import { caretToEnd, selectToLineStart, TO_END } from "../keys";
 
 const SHOTS = process.env.E2E_SHOTS;
 
@@ -164,7 +164,7 @@ export async function run(h: Harness) {
   await edit.locator(".tiptap").click();
   // its last line taken out: the words, then the line itself
   await page.keyboard.press(TO_END);
-  await page.keyboard.press(SELECT_TO_LINE_START);
+  await selectToLineStart(page, edit.locator(".tiptap"));
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   await edit.getByRole("button", { name: "儲存" }).click();

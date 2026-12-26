@@ -6,7 +6,7 @@ import { aiDialog } from "../ai-dialog";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
 import { keepAiKeys } from "../fixtures";
 import type { Harness } from "../harness";
-import { SELECT_TO_LINE_START } from "../keys";
+import { selectToLineStart } from "../keys";
 
 const SHOTS = process.env.E2E_SHOTS;
 
@@ -53,7 +53,7 @@ export async function run(h: Harness) {
   }, true, "the cursor in the last line");
   // the whole line at once: one Backspace a character could lose a press, leaving part of the old words
   await page.keyboard.press("End");
-  await page.keyboard.press(SELECT_TO_LINE_START);
+  await selectToLineStart(page, editor);
   await page.keyboard.type("新的結尾");
   await eventually(() => editor.evaluate((el: any) => el.editor.state.doc.textContent.includes("舊版才有的獨特字眼")), false, "the old words typed away");
   await page.getByRole("button", { name: "完成" }).click();
