@@ -587,6 +587,13 @@ ALTER TABLE agent_jobs ADD COLUMN input_tokens INTEGER;
 ALTER TABLE agent_jobs ADD COLUMN cached_tokens INTEGER;
 ALTER TABLE agent_jobs ADD COLUMN output_tokens INTEGER;
 `,
+  // v68: the calls to the connector's tools (2026-12-26, Paul; docs/adr/0111-agent-log-and-connector-calls.md): who
+  // (Claude, ChatGPT, API token…), which tool, whether it worked and how long it took; never what was asked or answered.
+  // Kept ninety days
+  `
+CREATE TABLE connector_calls (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, app TEXT NOT NULL, tool TEXT NOT NULL, ok INTEGER NOT NULL, ms INTEGER NOT NULL);
+CREATE INDEX connector_calls_by_time ON connector_calls(at);
+`,
 ];
 
 function currentVersion(db: Database.Database): number {

@@ -210,7 +210,7 @@ export function createArticleAgentHost(deps: {
             return write(() => ({ title: title.trim() }), "提議改標題");
           },
         },
-        ...(deps.media?.tools(start, context.keys) ?? []),
+        ...(deps.media?.tools(start, context) ?? []),
         ...(reading?.tools ?? []),
       ];
 

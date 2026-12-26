@@ -25,7 +25,8 @@ async function setup(opts: { agentLimitMs?: number } = {}) {
   };
   const kept = (id: string) => m.db.prepare(
     "SELECT status, model, created_at, ended_at, asks, input_tokens, cached_tokens, output_tokens FROM agent_jobs WHERE id = ?").get(id);
-  return { ...m, post, send, kept };
+  const shown = (job: AgentJob) => m.services.agents.thread("article", a.id, job.threadId).jobs.find((j) => j.id === job.id);
+  return { ...m, post, send, kept, shown };
 }
 
 describe("what an AI message used", () => {
@@ -39,6 +40,21 @@ describe("what an AI message used", () => {
       status: "done", model: expect.stringMatching(/^claude-/), created_at: started, ended_at: started + 5000,
       asks: 3, input_tokens: 42, cached_tokens: 12, output_tokens: 30,
     });
+  });
+
+  it("tells the page: its model, how long it took and its tokens; nothing while it runs", async () => {
+    const m = await setup();
+    const started = await m.send(MAKE);
+    expect(started.used).toBeUndefined();
+    m.clock.t += 5000;
+    await m.services.agents.idle();
+    expect(m.shown(started)).toMatchObject({ model: expect.stringMatching(/^claude-/), used: { ms: 5000, asks: 3, tokens: { input: 42, cached: 12, output: 30 } } });
+    const busy = await m.send("hi", FAKE_CLAUDE_BUSY_KEY);
+    await m.services.agents.idle();
+    expect(m.shown(busy)!.used).toEqual({ ms: 0, asks: 1 });
+    // a message from before it was counted
+    m.db.prepare("UPDATE agent_jobs SET ended_at = NULL, asks = NULL WHERE id = ?").run(started.id);
+    expect(m.shown(started)!.used).toBeUndefined();
   });
 
   it("keeps them for a message that failed: asked, and no tokens known", async () => {

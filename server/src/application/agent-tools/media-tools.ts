@@ -73,8 +73,8 @@ export function createAgentMedia(media: AgentMedia) {
   };
 
   return {
-    /** the tools for one message: its attachments and the keys its request brought */
-    tools(start: Pick<AgentStart, "files">, keys: RequestKeys): AgentTool[] {
+    /** the tools for one message: its attachments, its id (for the log) and the keys its request brought */
+    tools(start: Pick<AgentStart, "files">, { keys, jobId }: { keys: RequestKeys; jobId: string }): AgentTool[] {
       const attached = start.files;
       const imageAt = (n: unknown): AssistantImage | string => {
         if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > attached.length) return `沒有第 ${String(n)} 個附件（這則訊息附了 ${attached.length} 個，從 1 數起）。`;
@@ -134,7 +134,7 @@ export function createAgentMedia(media: AgentMedia) {
             } catch (err) {
               if (signal.aborted) return fail("已停止。", "生圖停止");
               if (err instanceof ImageError) return fail(`${FAILED[err.reason](name)}${err.detail ? `（${hideKeys(err.detail, keys)}）` : ""}`, "生圖失敗");
-              console.error("AI 生成: drawing failed:", hideKeys(String(err), keys));
+              console.error(`AI 生成: drawing failed: message ${jobId}: ${hideKeys(String(err), keys)}`);
               return fail(FAILED.error(name), "生圖失敗");
             } finally {
               drawing--;

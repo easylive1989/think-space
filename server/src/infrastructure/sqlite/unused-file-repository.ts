@@ -37,7 +37,7 @@ const ROWS: Record<string, string> = {
 
 /** tables that never name an image or video */
 export const NEVER_NAMES_FILES = [
-  "activity", "agent_files", "agent_threads", "api_tokens", "article_pdf_places", "article_played", "book_categories",
+  "activity", "agent_files", "agent_threads", "api_tokens", "article_pdf_places", "article_played", "book_categories", "connector_calls",
   "daily_reviews", "day_views", "element_links", "feed_groups", "feed_items", "feeds", "file_backups", "file_drops",
   "file_unused", "files", "folders", "html_pages", "meta", "news_items", "notion_pages", "oauth_clients", "oauth_connections",
   "outbox", "pdf_files", "recent_views", "review_chats", "search_docs", "space_groups", "videos",

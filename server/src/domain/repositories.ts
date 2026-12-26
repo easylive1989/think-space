@@ -1,5 +1,6 @@
+import type { ConnectorCall } from "./connector-call";
 import type { ArticleBrief, BriefSections, ArticleVersion, ArticleVersionCause, ArticleVersionItem, PdfPlace } from "@think/shared";
-import type { AgentFailure, AgentJob, AgentJobStatus, AgentProposalStatus, AgentScope, AgentStepView, AgentThread } from "@think/shared";
+import type { AgentFailure, AgentJob, AgentJobStatus, AgentProposalStatus, AgentScope, AgentStepView, AgentThread, AgentTokens } from "@think/shared";
 import type { Account, AccountBasics, AccountStatus } from "./account";
 import type { ApiTokenRecord } from "@think/shared";
 import type { Feed, FeedEntry } from "./feed";
@@ -373,7 +374,7 @@ interface AgentJobEnd {
 /** what a message used (docs/adr/0110-agent-usage.md): how many times the model was asked, and the tokens of the answers that said (none did: absent) */
 export interface AgentJobUsed {
   endedAt: number; asks: number;
-  tokens?: { input: number; /** the part of input the provider read from its cache */ cached: number; output: number };
+  tokens?: AgentTokens;
 }
 
 /** AI 生成's conversations (docs/superpowers/specs/2026-11-25-ai-agent-design.md) */
@@ -446,6 +447,13 @@ export interface OAuthRepository {
   list(): (OAuthConnection & { clientName: string })[];
   /** false when there was no such connection */
   remove(id: string): boolean;
+}
+
+/** the calls to the connector's tools (domain/connector-call.ts) */
+export interface ConnectorCallRepository {
+  add(call: ConnectorCall): void;
+  /** forgets those made before this time */
+  forgetBefore(at: number): void;
 }
 
 /** 多帳號: the accounts, in a database of their own (accounts.db) */

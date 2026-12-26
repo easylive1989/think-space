@@ -88,6 +88,9 @@ export interface ArticleProposal extends AgentProposalView {
   after: { title: string; body: string };
 }
 
+/** cached: the part of input the provider read from its cache */
+export interface AgentTokens { input: number; cached: number; output: number }
+
 export interface AgentJob {
   id: string;
   threadId: string;
@@ -108,6 +111,11 @@ export interface AgentJob {
   model?: string;
   /** why it failed, in the provider's words (keys hidden) */
   detail?: string;
+  /**
+   * how long it took, how many times the model was asked, and the tokens of its answers (absent: none said). Absent: it
+   * runs, or is not known (from before it was counted, or the server restarted while it ran)
+   */
+  used?: { ms: number; asks: number; tokens?: AgentTokens };
   /** its changes were undone */
   undone?: boolean;
   /** what it proposes (the newest message that added to a proposal carries it) */

@@ -217,6 +217,7 @@ export async function startServer(opts: {
   // the Claude connector: codes past their minute, connections that ended, clients that never got one
   const stopPrune = safeInterval(forEachAccount((ws) => {
     ws.deps.services.oauth.prune();
+    ws.deps.services.connectorCalls.forgetOld();
     // the trash: what has been in it for 30 days goes for good, with the files only it used
     ws.deps.services.trash.expire();
     // images and videos nothing uses: marked once a day, removed for good 30 days on
