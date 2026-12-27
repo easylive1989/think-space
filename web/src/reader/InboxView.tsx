@@ -22,6 +22,7 @@ import { useShortcuts } from "../shell/shortcuts";
 import { useMedia } from "../ui/use-media";
 import { keptOf, useKeep, useKept } from "../ui/kept";
 import { onArticleLeft } from "./inbox-left";
+import { readAhead } from "./read-ahead";
 import { showSiteOnly } from "../trial/site-only";
 
 /** the key of 全部's list among the subscriptions' lists: every entry, newest first */
@@ -320,12 +321,22 @@ export function InboxView(props: {
     return next;
   });
 
+  // the list stays until the article is read (at most AHEAD_MS): only the last one pressed opens, and none once the
+  // owner went elsewhere meanwhile
+  const pressed = useRef(0);
+  useEffect(() => () => { pressed.current++; }, [key, show, reading]);
+  async function openArticle(id: string) {
+    const mine = ++pressed.current;
+    const forget = await readAhead(id);
+    if (mine === pressed.current) props.onRead(id);
+    else forget();
+  }
   /**
    * 閱讀: what has its full text opens; what has not is fetched and stays in the list, its card saying so. The title
    * (`open`) opens it once fetched
    */
   async function read(item: InboxItem, open = false) {
-    if (item.article) return props.onRead(item.article.id);
+    if (item.article) return openArticle(item.article.id);
     hold(item.id);
     setError(null);
     try {
@@ -336,7 +347,7 @@ export function InboxView(props: {
         return;
       }
       update({ ...item, article: { id: got.article.id, title: got.article.title, inboxSince: Date.now() } });
-      if (open) props.onRead(got.article.id);
+      if (open) await openArticle(got.article.id);
     } catch (err) {
       setError({ id: item.id, text: saveFailure(err) });
     } finally {

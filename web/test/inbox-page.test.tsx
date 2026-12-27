@@ -5,7 +5,7 @@ import { memoryLocation } from "wouter/memory-location";
 
 const mocks = vi.hoisted(() => ({
   listFeeds: vi.fn(), inbox: vi.fn(), skipInboxItem: vi.fn(), readInboxItem: vi.fn(), keepInboxItem: vi.fn(), clipInboxItem: vi.fn(),
-  handledInbox: vi.fn(), restoreInboxItem: vi.fn(), listFeedGroups: vi.fn(), updateFeed: vi.fn(), inboxSources: vi.fn(), listFolders: vi.fn(),
+  inboxArticle: vi.fn(async (_id: string): Promise<unknown> => { throw new Error("offline"); }), handledInbox: vi.fn(), restoreInboxItem: vi.fn(), listFeedGroups: vi.fn(), updateFeed: vi.fn(), inboxSources: vi.fn(), listFolders: vi.fn(),
 }));
 const clipper = vi.hoisted(() => ({ grabVideo: vi.fn() }));
 vi.mock("../src/reader/clipper-bridge", async (orig) => ({ ...(await orig<object>()), ...clipper }));
@@ -17,6 +17,7 @@ vi.mock("../src/auth/auth", () => ({ useAuth: () => ({ owner: true, loading: fal
 
 import { InboxPage } from "../src/reader/InboxPage";
 import { articleLeft } from "../src/reader/inbox-left";
+import { takeAhead } from "../src/reader/read-ahead";
 import { ApiError } from "../src/api/client";
 
 const feed = (id: string, title: string, unread: number, groupId?: string) =>
@@ -200,7 +201,7 @@ describe("InboxPage", () => {
     expect(screen.getByText("Narwhals").className).toContain("inbox-original-title");
     expect(screen.getByText("已翻譯")).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "獨角鯨" }));
-    expect(at.history!.at(-1)).toBe("/inbox/read/a1");
+    await waitFor(() => expect(at.history!.at(-1)).toBe("/inbox/read/a1"));
     expect(mocks.readInboxItem).not.toHaveBeenCalled();
   });
 
@@ -408,5 +409,39 @@ describe("InboxPage", () => {
     await waitFor(() => expect(screen.queryByText("早報")).toBeNull());
     expect(screen.queryByText("第一篇")).toBeNull();
     expect(screen.queryByText("部落格")).toBeNull();
+  });
+
+  it("the list stays until the article pressed is read; the last one pressed opens, and none after going elsewhere", async () => {
+    const read = (id: string, title: string) => ({ ...entry(id, title), article: { id: `a-${id}`, title, inboxSince: 1 } });
+    mocks.listFeeds.mockResolvedValue([feed("f1", "部落格", 2)]);
+    mocks.inbox.mockResolvedValue([read("i1", "第一篇"), read("i2", "第二篇")]);
+    const answers: Record<string, () => void> = {};
+    mocks.inboxArticle.mockImplementation((id: string) => new Promise((r) => { answers[id] = () => r({ id, title: id, body: "" }); }));
+    const at = open("/inbox");
+    const title = (name: string) => screen.getByText(name, { selector: ".inbox-title" });
+    fireEvent.click(await screen.findByText("第一篇", { selector: ".inbox-title" }));
+    fireEvent.click(title("第二篇"));
+    await act(async () => answers["a-i1"]!());
+    expect(at.history).toEqual(["/inbox"]);
+    expect(title("第一篇")).toBeTruthy();
+    await act(async () => answers["a-i2"]!());
+    expect(at.history).toEqual(["/inbox", "/inbox/read/a-i2"]);
+    expect(takeAhead("a-i2")?.id).toBe("a-i2");
+
+    act(() => at.navigate("/inbox"));
+    fireEvent.click(await screen.findByText("第一篇", { selector: ".inbox-title" }));
+    act(() => at.navigate("/inbox/f1"));
+    await act(async () => answers["a-i1"]!());
+    expect(at.history.at(-1)).toBe("/inbox/f1");
+    expect(takeAhead("a-i1")).toBeUndefined();
+  });
+
+  it("goes to the article's page when it takes long to read", async () => {
+    mocks.listFeeds.mockResolvedValue([feed("f1", "部落格", 1)]);
+    mocks.inbox.mockResolvedValue([{ ...entry("i1", "第一篇"), article: { id: "a1", title: "第一篇", inboxSince: 1 } }]);
+    mocks.inboxArticle.mockImplementation(() => new Promise(() => {}));
+    const at = open("/inbox");
+    fireEvent.click(await screen.findByText("第一篇", { selector: ".inbox-title" }));
+    await waitFor(() => expect(at.history.at(-1)).toBe("/inbox/read/a1"));
   });
 });

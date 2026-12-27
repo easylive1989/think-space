@@ -70,7 +70,8 @@ export async function run(h: Harness) {
   await page.locator(".inbox-item", { hasText: "頭條" }).locator(".inbox-title").click();
   await visible(page.locator(".article-read"));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/transitions-inbox-article.png` });
-  equal((await stopFrames(page)).blank, 0, "to the article: no blank frame");
+  const opened = await stopFrames(page);
+  equal([opened.blank, opened.seen.includes("loader")], [0, false], "to the article: the list, then the article, no loader in between");
   equal(await same(), true, "the side column stayed as the article opened");
   await startFrames(page, ".inbox-item");
   await page.getByRole("link", { name: "回到收件匣" }).click();
