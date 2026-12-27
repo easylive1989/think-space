@@ -122,3 +122,4 @@
 | [0111](0111-agent-log-and-connector-calls.md) | 2026-12-26 | 錯誤 log 對得回訊息，connector 的呼叫記下來 | 採用 |
 | [0112](0112-ask-shows-usage.md) | 2026-12-26 | 問 AI 的回答下面顯示模型、時間與 token | 採用 |
 | [0113](0113-pages-keep-what-they-had.md) | 2026-12-27 | 換頁不再變空白：清單留在記憶體，舊內容留到新的好了 | 採用 |
+| [0114](0114-back-to-where-it-was.md) | 2026-12-27 | 返回時回到原本的捲動位置與白板位置 | 採用 |

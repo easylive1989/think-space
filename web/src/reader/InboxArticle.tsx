@@ -19,6 +19,7 @@ import { ArticleBrief } from "./ArticleBrief";
 import { ArticleView } from "./ArticleView";
 import { HtmlArticleView } from "./HtmlArticleView";
 import { ExternalIcon, SkipIcon, TranslateIcon } from "./icons";
+import { BACK } from "../shell/places";
 import { useInboxBack } from "./inbox-back";
 import { KeepMenu } from "./KeepMenu";
 import { useShortcuts } from "../shell/shortcuts";
@@ -178,7 +179,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
     await api.skipInboxItem(articleId);
     articleLeft(articleId);
     refreshUnread();
-    navigate(back);
+    navigate(back, { state: BACK });
   });
 
   // 全站快捷鍵: what the buttons above the article do (the ones shown: a phone's are at the foot)
@@ -195,7 +196,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
     return (
       <main className="page inbox-article-gone">
         <p>{t("reader.inboxGone", { days: INBOX_DAYS })}</p>
-        <Link href={back} className="button-link">{t("reader.backToInbox")}</Link>
+        <Link href={back} state={BACK} className="button-link">{t("reader.backToInbox")}</Link>
       </main>
     );
   }
@@ -231,7 +232,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
       <div className="reader-paper">
         <main className="reader-main" style={{ "--article-scale": String(textSize / 100) } as CSSProperties}>
           <div className="inbox-article-top" ref={measureTop}>
-            <Link href={back} className="inbox-article-back" aria-label={t("reader.backToInbox")}>{t("reader.inboxBack")}</Link>
+            <Link href={back} state={BACK} className="inbox-article-back" aria-label={t("reader.backToInbox")}>{t("reader.inboxBack")}</Link>
             {article.inboxSource && <span className="inbox-article-from muted">{article.inboxSource}</span>}
             {actions("top")}
             {article.sourceUrl && (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { flushSync } from "react-dom";
+import { keepNow, keptOf } from "../ui/kept";
 
 /**
  * What a diagram drawn as HTML boxes on one zoomed layer has in common (a mind map's, a causal loop diagram's;
@@ -96,6 +97,8 @@ export interface ViewportOptions {
    * `opening: "corner"`, its top left corner at the screen's) */
   initialFocus?: string | null;
   opening?: "middle" | "corner";
+  /** the board whose view this is: opened again, it is where it was left (for as long as the site is open) */
+  remember?: string;
   onZoom(zoom: number): void;
 }
 
@@ -123,11 +126,16 @@ export interface Viewport {
   focus(quiet?: boolean): void;
 }
 
+/** a board's view as it was left: its zoom, and the point of the drawing in the middle */
+interface LeftAt { zoom: number; x: number; y: number }
+
 type Geometry = { padX: number; padY: number; bx: number; by: number; z: number };
 
 export function useViewport(o: ViewportOptions): Viewport {
   const viewport = useRef<HTMLDivElement>(null);
   const [vp, setVp] = useState({ w: 0, h: 0 });
+  const vpRef = useRef(vp);
+  vpRef.current = vp;
   const [zoom, setZoomState] = useState(1);
   const [ready, setReady] = useState(false);
   const [, setTick] = useState(0);
@@ -153,6 +161,17 @@ export function useViewport(o: ViewportOptions): Viewport {
   const anchor = useRef<{ mx: number; my: number; sx: number; sy: number } | null>(null);
   /** a box or a point to bring to the middle once it is drawn */
   const centreReq = useRef<{ id?: string; x?: number; y?: number } | null>(o.initialFocus ? { id: o.initialFocus } : null);
+  const viewKey = o.remember && `view:${o.remember}`;
+  const placed = useRef(false);
+  placed.current = ready;
+  useLayoutEffect(() => () => {
+    if (!viewKey || !placed.current) return;
+    const g = geomRef.current;
+    const left: LeftAt = {
+      zoom: g.z, x: g.bx + (scroll.current.left + vpRef.current.w / 2 - g.padX) / g.z, y: g.by + (scroll.current.top + vpRef.current.h / 2 - g.padY) / g.z,
+    };
+    keepNow(viewKey, left);
+  }, [viewKey]);
   /** the selected box last brought into view */
   const revealed = useRef<string | null>(null);
   /** boxes to bring into view once drawn */
@@ -201,7 +220,9 @@ export function useViewport(o: ViewportOptions): Viewport {
     if (!ready) {
       // the drawing opens at a zoom that shows all of it, between 50% and 100%; centred when it fits, else on (0, 0)
       const fz = fitZoom(b, vp.w, vp.h);
-      const z = clampZoom(Math.min(1, Math.max(0.5, fz)));
+      const left = viewKey && !centreReq.current ? keptOf<LeftAt>(viewKey) : undefined;
+      const z = left?.zoom ?? clampZoom(Math.min(1, Math.max(0.5, fz)));
+      if (left) centreReq.current = { x: left.x + ((o.cover?.right ?? 0) / -2) / z, y: left.y + ((o.cover?.bottom ?? 0) / -2) / z };
       if (!centreReq.current) {
         centreReq.current = fz >= z ? { x: b.x + b.w / 2, y: b.y + b.h / 2 }
           : o.opening === "corner" ? { x: b.x + (clear.w / 2 - FIT_MARGIN) / z, y: b.y + (clear.h / 2 - FIT_MARGIN - HEAD) / z }

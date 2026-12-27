@@ -13,6 +13,7 @@ import { sendEbook } from "./upload";
 import { NotesPicker, type Notes } from "./NotesPicker";
 import { CategorySelect } from "./CategorySelect";
 import { Loading } from "../ui/Loading";
+import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
 
 /** a book on the shelf without a file: what is known about it and its reading notes, not a reader (owner only) */
@@ -234,7 +235,7 @@ function Book({ id }: { id: string }) {
     if (!window.confirm(ask)) return;
     try {
       await run(() => api.deleteBook(current.id));
-      navigate("/books");
+      navigate(backTo("/books"), { state: BACK });
     } catch {
       say("delete", { error: t("books.deleteFailed") });
     }
@@ -250,7 +251,7 @@ function Book({ id }: { id: string }) {
     <>
       <SiteHeader title={book.title} />
       <main className="page-main listed-book">
-        <Link href="/books" className="listed-book-back">
+        <Link href={backTo("/books")} state={BACK} className="listed-book-back">
           <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m12 15-5-5 5-5" /></svg>{t("books.books")}</Link>
         {notice && (
           <p className="listed-book-notice" role="alert">

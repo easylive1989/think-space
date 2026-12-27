@@ -58,6 +58,8 @@ export interface LoopViewProps {
   onMention(id: string): void;
   onZoom(zoom: number): void;
   initialFocus?: string | null;
+  /** opened again, the board is where it was left (not in a panel) */
+  remember?: boolean;
   cover?: { right: number; bottom: number };
 }
 
@@ -132,6 +134,7 @@ export const LoopDiagramView = forwardRef<LoopViewHandle, LoopViewProps>(functio
     home: () => layout.order[0] ?? null,
     cover: props.cover,
     initialFocus: props.initialFocus,
+    ...(props.remember ? { remember: props.spaceId } : {}),
     onZoom: (z) => latest.current.onZoom(z),
   });
   const viewport = view.ref;

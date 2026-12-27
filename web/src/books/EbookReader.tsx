@@ -28,6 +28,7 @@ import { findText } from "./find-text";
 import type { FindResult, ReaderControl, ReaderEvents, ReaderSelection, TocItem } from "./reader-types";
 import { deviceStorage } from "../ui/device-storage";
 import { Loading } from "../ui/Loading";
+import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
 
 // pdf.js comes with it, and only to read a PDF; foliate-js only to read an EPUB
@@ -99,7 +100,7 @@ function useMark(bookId: string): Mark | null {
 }
 
 const BackLink = () => (
-  <Link href="/books" className="book-back" aria-label={t("books.backToBooksShort")}><span aria-hidden="true">←</span><span className="book-back-label">{t("books.books")}</span></Link>
+  <Link href={backTo("/books")} state={BACK} className="book-back" aria-label={t("books.backToBooksShort")}><span aria-hidden="true">←</span><span className="book-back-label">{t("books.books")}</span></Link>
 );
 
 /**

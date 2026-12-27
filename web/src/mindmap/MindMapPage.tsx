@@ -36,6 +36,7 @@ import {
   addChild, addSibling, invert, moveBranch, pasteOutline, removeBranches, setColor, setFolded, setLayout, setText,
   shiftBranch, topmost, type Change,
 } from "./tree-ops";
+import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
 
 /**
@@ -229,7 +230,7 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
 
   const copyLink = () => copyBoardLink(space.id, showNotice);
   const saveSpace = (patch: SpacePatch) => saveSpaceChange(watch, info, () => api.updateSpace(space.id, patch));
-  const goBack = async () => { if (await mayLeave()) navigate("/spaces"); };
+  const goBack = async () => { if (await mayLeave()) navigate(backTo("/spaces"), { state: BACK }); };
 
   // ---- changing the map
   const focusView = () => view.current?.focus();
@@ -508,7 +509,7 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     <div ref={pageEl} className={`canvas-page mind-page${panel ? " in-panel" : ""}${owner ? "" : " visitor"}${reviewing ? " diagram-reviewing" : ""}`}>
       <MindMapView ref={view} tree={proposedTree ?? tree} spaceId={space.id} editable={owner && !reviewing} selected={reviewing ? NONE : shown} onSelect={reviewing ? noop : setSelected}
         editing={editing?.id ?? null} editor={editor} open={allOpen ?? open} onFold={fold} onKeyDown={reviewing ? noop : onKeyDown}
-        onEdit={(id) => startEdit(id, "end")} onDrop={moveTo} onMention={onMention} onZoom={setZoom} initialFocus={initialFocus}
+        onEdit={(id) => startEdit(id, "end")} onDrop={moveTo} onMention={onMention} onZoom={setZoom} initialFocus={initialFocus} remember={!panel}
         />
       <div className="mind-head" ref={headEl}>
         <div className="canvas-head">
