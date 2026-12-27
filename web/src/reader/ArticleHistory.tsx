@@ -12,6 +12,7 @@ import { useMedia } from "../ui/use-media";
 import { Loading } from "../ui/Loading";
 import { READER_PHONE } from "./ArticleTop";
 import { OldMediaTools } from "./OldMediaTools";
+import { Segmented } from "../ui/Segmented";
 
 const DEL_LAYER = "think-diff-del";
 const INS_LAYER = "think-diff-ins";
@@ -111,10 +112,10 @@ export default function ArticleHistory({ article, hasDraft, onClose, onRestored 
               {item && <span className="muted"> {item.title}</span>}
             </h2>
             {item && (
-              <div className="segmented" role="tablist" aria-label={t("history.howToSee")}>
+              <Segmented role="tablist" aria-label={t("history.howToSee")}>
                 <button type="button" role="tab" aria-selected={!plain} onClick={() => setPlain(false)}>{t("history.compare")}</button>
                 <button type="button" role="tab" aria-selected={plain} onClick={() => setPlain(true)}>{t("history.plain")}</button>
-              </div>
+              </Segmented>
             )}
             {item && !phone && <button type="button" className="sm primary" disabled={!version || busy} onClick={() => setAsking(true)}>{t("history.restore")}</button>}
           </div>

@@ -38,6 +38,7 @@ import {
 } from "./tree-ops";
 import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
+import { Segmented } from "../ui/Segmented";
 
 /**
  * A mind map's page (docs/superpowers/specs/2026-11-26-board-types-design.md): the map, the title row (back, the
@@ -478,11 +479,11 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     <div className="mind-tools" role="toolbar" aria-label={t("mind.tools")}
       onMouseDown={(e) => { if (!(e.target as Element).closest(".menu")) e.preventDefault(); }}>
       {owner && (
-        <div className="segmented" role="group" aria-label={t("mind.layout")}>
+        <Segmented role="group" aria-label={t("mind.layout")}>
           <button type="button" aria-pressed={!mindLayout} onClick={() => apply(setLayout(tree, undefined))}>{t("mind.layoutBoth")}</button>
           <button type="button" aria-pressed={mindLayout === "right"} onClick={() => apply(setLayout(tree, "right"))}>{t("mind.layoutRight")}</button>
           <button type="button" aria-pressed={mindLayout === "radial"} onClick={() => apply(setLayout(tree, "radial"))}>{t("mind.layoutRadial")}</button>
-        </div>
+        </Segmented>
       )}
       {owner && activeIsMain && activeNode && (
         <Menu label={t("mind.branchColor")} buttonClassName="sm" items={[

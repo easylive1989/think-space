@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/auth";
 import { Brand } from "./SiteHeader";
@@ -72,7 +72,7 @@ export function LoginPage() {
             {error === ERRORS.not_invited && options?.password && t("pages.linkGoogleFirst")}
           </p>
         )}
-        <p className="muted center-card-foot"><a href="/privacy">{t("pages.privacy")}</a></p>
+        <p className="muted center-card-foot"><Link href="/privacy">{t("pages.privacy")}</Link></p>
       </div>
     </main>
   );

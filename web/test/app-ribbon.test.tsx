@@ -48,10 +48,10 @@ describe("AppRibbon", () => {
     ribbonAt("/read/a1");
     const links = [...ribbon().querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")]);
     expect(links).toEqual([
-      ["", "/", null], ["收件匣", "/inbox", null], ["文件", "/read", "page"], ["書庫", "/books", null], ["白板", "/spaces", null], ["卡片", "/cards", null], ["", "/settings", null],
+      ["", "/inbox", null], ["收件匣", "/inbox", null], ["文件", "/read", "page"], ["書庫", "/books", null], ["白板", "/spaces", null], ["卡片", "/cards", null], ["", "/settings", null],
     ]);
     // the logo leads home, which is the inbox: the inbox is what is marked there
-    expect(screen.getByRole("link", { name: "Think Space 首頁" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "Think Space 首頁" }).getAttribute("href")).toBe("/inbox");
     cleanup();
     ribbonAt("/inbox");
     expect(screen.getByRole("link", { name: "Think Space 首頁" }).getAttribute("aria-current")).toBeNull();

@@ -3,6 +3,7 @@ import { REFERRER_POLICY } from "@think/shared";
 import type { MediaControl } from "./ArticleVideo";
 import { claimMediaSession, tellPosition } from "./media-session";
 import { t } from "../i18n";
+import { Segmented } from "../ui/Segmented";
 
 const RATES = [1, 1.25, 1.5, 2] as const;
 
@@ -88,12 +89,12 @@ export function ArticleAudio({ src, title, podcast, control, resumeAt = 0, onTim
         onEnded={(e) => { onTime(e.currentTarget.duration, e.currentTarget.duration); onStop?.(); }}
         onDurationChange={(e) => tellPosition(e.currentTarget)}
         onRateChange={(e) => { setRate(e.currentTarget.playbackRate); tellPosition(e.currentTarget); }} />
-      <div className="article-audio-rates segmented" role="group" aria-label={t("reader.speed")}>
+      <Segmented className="article-audio-rates" role="group" aria-label={t("reader.speed")}>
         {RATES.map((r) => (
           <button key={r} type="button" aria-pressed={rate === r} aria-label={t("reader.speedOf", { rate: r })}
             onClick={() => setRate(r)}>{r}×</button>
         ))}
-      </div>
+      </Segmented>
     </div>
   );
 }

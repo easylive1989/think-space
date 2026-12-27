@@ -1,7 +1,7 @@
 import { useLayoutEffect } from "react";
-import { useSearch } from "wouter";
-import { navigate as push, usePathname } from "wouter/use-browser-location";
+import { useLocation, useSearch } from "wouter";
 import { keepNow, keptOf } from "../ui/kept";
+import { leadsUp } from "./transition";
 
 /**
  * Where each page was scrolled to (docs/adr/0114-back-to-where-it-was.md). The browser's back and forward, and a link that
@@ -44,46 +44,42 @@ const SCROLLERS = {
 };
 const PARTS = Object.keys(SCROLLERS) as (keyof Place)[];
 
-/** from a board, a book or an article of the inbox to the list it is in (the ribbon's 白板 on a board): that is going back too */
-export const leadsUp = (from: string, to: string): boolean =>
-  (to === "/spaces" && from.startsWith("/s/")) || (to === "/books" && from.startsWith("/books/"))
-  || (/^\/inbox(?!\/read\/)/.test(to) && from.startsWith("/inbox/read/"));
-
 /** the page as it is scrolled now, before another takes its place */
-function leave() {
+export function leavePlace() {
   // one left while still being put back is where it was to be
   const place = arriving?.place ?? (Object.fromEntries(PARTS.map((p) => [p, Math.round(SCROLLERS[p]()?.scrollTop ?? 0)])) as unknown as Place);
   places[at] = place;
   keepNow(lastKey(address.split("?")[0]!), { address, place });
 }
 
-/** the site's own links, for wouter: as its browser location, each new entry named */
-export function go(to: string, opts: { replace?: boolean; state?: unknown } = {}) {
-  const state = (opts.state ?? null) as Record<string, unknown> | null;
-  if (opts.replace) {
-    push(to, { ...opts, state: { ...state, place: at } });
-    if (address !== here()) delete places[at];
-    address = here();
+/** the state of the entry about to be made (or changed in its place), named */
+export function enterEntry(state: Record<string, unknown> | null, replace: boolean): Record<string, unknown> {
+  if (!replace) at = newName();
+  return { ...state, place: at };
+}
+
+/** the entry gone back or forward to */
+export function nameOfEntry(): void { at = nameOf(history.state) ?? newName(); }
+
+/**
+ * The address has changed: where its page is to be put once drawn. A link (`from` another page) starts at the top, unless
+ * it leads back to a page as it was left.
+ */
+export function arriveOn(how: "link" | "back" | "popped" | "replaced", from = ""): void {
+  const before = address;
+  address = here();
+  if (how === "replaced") {
+    if (before !== address) delete places[at];
     return;
   }
-  leave();
   stopWaiting();
-  const from = location.pathname;
-  const next = new URL(to, location.href);
-  const target = next.pathname + next.search;
-  const name = newName();
-  const last = state?.back || leadsUp(from, next.pathname) ? keptOf<{ address: string; place: Place }>(lastKey(next.pathname)) : undefined;
-  arriving = last?.address === target ? { address: target, place: last.place }
-    : next.pathname !== from ? { address: target, place: TOP } : null;
-  at = name;
-  address = target;
-  push(to, { ...opts, state: { ...state, place: name } });
+  if (how === "popped") { arriving = { address, place: places[at] ?? TOP }; return; }
+  const last = how === "back" || leadsUp(from, location.pathname) ? keptOf<{ address: string; place: Place }>(lastKey(location.pathname)) : undefined;
+  arriving = last?.address === address ? { address, place: last.place } : location.pathname !== from ? { address, place: TOP } : null;
 }
 
 /** the address a page was last left at (書庫 with its category), for the link back to it */
 export const backTo = (path: string) => keptOf<{ address: string }>(lastKey(path))?.address ?? path;
-
-export const useSiteLocation = (): [string, typeof go] => [usePathname(), go];
 
 /** from here on, before anything is drawn */
 export function keepPlaces(): () => void {
@@ -94,23 +90,13 @@ export function keepPlaces(): () => void {
   address = here();
   if (!known) history.replaceState({ ...(history.state as object | null), place: at }, "");
   arriving = places[at] ? { address, place: places[at]! } : null;
-  const onPop = () => {
-    leave();
-    stopWaiting();
-    at = nameOf(history.state) ?? newName();
-    address = here();
-    arriving = { address, place: places[at] ?? TOP };
-  };
   const onHide = () => {
-    leave();
+    leavePlace();
     try { sessionStorage.setItem(STORED, JSON.stringify(places)); } catch { /* only a convenience */ }
   };
-  // before wouter's own, which draws the page gone to at once
-  window.addEventListener("popstate", onPop);
   window.addEventListener("pagehide", onHide);
   return () => {
     stopWaiting();
-    window.removeEventListener("popstate", onPop);
     window.removeEventListener("pagehide", onHide);
   };
 }
@@ -155,7 +141,7 @@ function arrive(place: Place) {
 
 /** after the pages (their own layout effects first) */
 export function Places() {
-  const path = usePathname();
+  const [path] = useLocation();
   const search = useSearch();
   useLayoutEffect(() => {
     if (arriving?.place && arriving.address === here()) arrive(arriving.place);

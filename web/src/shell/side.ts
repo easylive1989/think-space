@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useMedia } from "../ui/use-media";
+import { change } from "./transition";
 
 /**
  * Pressing the ribbon's item for the area already open shows or hides the page's side column (home: the groups;
@@ -66,7 +67,7 @@ export function usePageSide() {
   const wide = useWideSide();
   useShowsSide(wide ? !hidden : open);
   const toggle = (onWide = isWide()) => {
-    if (onWide) { setHidden((h) => !h); return; }
+    if (onWide) { change("area", () => setHidden((h) => !h)); return; }
     setOpener(document.activeElement instanceof HTMLElement ? document.activeElement : null);
     setOpen((o) => !o);
   };

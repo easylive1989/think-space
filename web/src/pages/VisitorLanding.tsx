@@ -13,7 +13,7 @@ export function VisitorLanding() {
       <h1>Think Space</h1>
       <p className="muted">{t("pages.visitorNote")}</p>
       <Link href="/login" className="visitor-login">{t("ui.login")}</Link>
-      <a href="/privacy" className="muted visitor-privacy">{t("pages.privacy")}</a>
+      <Link href="/privacy" className="muted visitor-privacy">{t("pages.privacy")}</Link>
     </main>
   );
 }

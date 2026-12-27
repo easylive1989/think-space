@@ -731,14 +731,15 @@ describe("ArticleEditor", () => {
   it("is saved once a title with spaces around it is saved (the server trims it)", async () => {
     localStorage.clear();
     const { ArticleEditor } = await import("../src/reader/ArticleEditor");
-    const article: ArticleRecord = { id: "a1", title: "T", body: "原文", version: 1, createdAt: 1, updatedAt: 1 };
+    // (its own id: an editor of the test before may still write its draft)
+    const article: ArticleRecord = { id: "a-spaces", title: "T", body: "原文", version: 1, createdAt: 1, updatedAt: 1 };
     mocks.update.mockResolvedValueOnce({ ...article, title: "新標題", version: 2 });
     const onDone = vi.fn();
     render(<ArticleEditor article={article} onSaved={() => {}} onDone={onDone} onReload={() => {}} />);
     fireEvent.change(screen.getByRole("textbox", { name: "標題" }), { target: { value: "新標題 " } });
     fireEvent.click(screen.getByRole("button", { name: "完成" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(localStorage.getItem("think.articleDraft.a1")).toBeNull();
+    expect(localStorage.getItem("think.articleDraft.a-spaces")).toBeNull();
   });
 
   it("ignores a draft that says what the server already has, and starts from the server's version", async () => {

@@ -8,6 +8,7 @@ import { forgetKey, keepKey, useKeyHints } from "../settings/browser-keys";
 import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
 import { modelLabel } from "../i18n/names";
+import { Segmented } from "../ui/Segmented";
 
 const EFFORT_LABELS: Record<string, string> = {
   low: t("pages.effortLow"), medium: t("pages.effortMedium"), high: "high", xhigh: "xhigh", max: t("pages.effortMax"),
@@ -313,12 +314,12 @@ function AiChoice<V extends AiChoiceView>({ id, name, note, hasKey, load, save: 
       {!keyed && <p className="ai-choice-warn">{t("pages.setKeyFirst", { key: provider.keyLabel })}</p>}
       <div className="ai-choice-field">
         <span>{t("pages.effort")}</span>
-        <div className="segmented" role="group" aria-label={`${of} effort`}>
+        <Segmented role="group" aria-label={`${of} effort`}>
           {provider.efforts.map((e) => (
             <button key={e} type="button" aria-pressed={e === view.effort} title={EFFORT_LABELS[e] ?? e} disabled={busy}
               onClick={() => { if (e !== view.effort) void save({ provider: view.provider, model: view.model, effort: e }); }}>{e}</button>
           ))}
-        </div>
+        </Segmented>
         <span className="ai-choice-hint muted">{t("pages.effortNote")}</span>
       </div>
       {error && <p className="settings-message error" role="alert">{t("pages.choiceSaveFailed", { of })}</p>}

@@ -117,7 +117,7 @@ export async function run(h: Harness) {
   const s = await serveTrial(site);
   const profiles: BrowserContext[] = [];
   const profile = async (options = DESKTOP) => {
-    const context = await h.browser.newContext({ locale: "zh-TW", ...options });
+    const context = await h.browser.newContext({ locale: "zh-TW", reducedMotion: "reduce", ...options });
     profiles.push(context);
     return context;
   };

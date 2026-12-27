@@ -31,7 +31,7 @@ export function SiteHeader({ title, children }: {
     <header className="site-header">
       {owner && title ? (
         <div className="header-name">
-          <Link href="/" className="header-home" aria-label={t("nav.homeLabel")}><Logo /></Link>
+          <Link href="/inbox" className="header-home" aria-label={t("nav.homeLabel")}><Logo /></Link>
           <span className="header-title">{title}</span>
         </div>
       ) : <Brand />}

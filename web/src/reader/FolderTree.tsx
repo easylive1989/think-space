@@ -6,6 +6,7 @@ import { Chevron, FoldLeftIcon, FolderLook, MoreIcon, NoteIcon, PdfIcon, PlusIco
 import { Menu, type MenuItem } from "../ui/Menu";
 import { FolderLookDialog, type FolderLookPick } from "./FolderLookDialog";
 import { MoveDialog } from "./MoveDialog";
+import { useSlidingMark } from "../ui/sliding-mark";
 import { draggingFiles, UPLOAD_ACCEPT } from "./doc-upload";
 import { t } from "../i18n";
 import { showSiteOnly } from "../trial/site-only";
@@ -101,6 +102,8 @@ export function FolderTree(props: {
   };
 
   // ⋯ 上傳 PDF 或 HTML…: the file picker, then the files go into the folder it was opened for
+  const list = useRef<HTMLUListElement>(null);
+  useSlidingMark(list, ".tree-row.active");
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadInto = useRef<string | null>(null);
   const pickFiles = (folderId: string | null) => {
@@ -285,7 +288,7 @@ export function FolderTree(props: {
             if (files.length) actions.upload(files, uploadInto.current);
           }} />
       )}
-      <ul role="tree" className="tree-list" onKeyDown={treeKeys}>
+      <ul ref={list} role="tree" className="tree-list" onKeyDown={treeKeys}>
         <li role="treeitem" aria-expanded={props.expanded.has("")} tabIndex={tabStop("")} className={`tree-top${dropOn === null ? " drop" : ""}`}
           {...dropTarget(null)}>
           <div className="tree-row tree-folder tree-top-row tree-unfiled"

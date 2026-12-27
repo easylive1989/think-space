@@ -1,9 +1,10 @@
-import type { MouseEvent, ReactNode } from "react";
+import { useRef, type MouseEvent, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { areaOf, type Area } from "./areas";
 import { BooksIcon, CardsIcon, InboxIcon, DocsIcon, SpacesIcon } from "./icons";
 import { useUnread } from "./unread";
 import { useTabsShrink } from "./tabs-shrink";
+import { useSlidingMark } from "../ui/sliding-mark";
 import { t } from "../i18n";
 
 /**
@@ -20,6 +21,8 @@ export function AppTabBar() {
   const unread = useUnread();
   const [shrunk, setShrunk] = useTabsShrink(path);
   // only a page in one of the areas has something to shrink to
+  const box = useRef<HTMLElement>(null);
+  useSlidingMark(box, '.tab-item[aria-current="page"]');
   const small = shrunk && area !== null;
   // shrunk, the area open makes the bar whole again rather than leading where it already is
   const grow = (e: MouseEvent) => { if (small) { e.preventDefault(); setShrunk(false); } };
@@ -31,7 +34,7 @@ export function AppTabBar() {
     </Link>
   );
   return (
-    <nav className={`app-tabs${small ? " small" : ""}`} aria-label={t("nav.tabBar")}>
+    <nav ref={box} className={`app-tabs${small ? " small" : ""}`} aria-label={t("nav.tabBar")}>
       {tab("inbox", "/inbox", t("nav.inbox"), <InboxIcon />, unread)}
       {tab("read", "/read", t("nav.docs"), <DocsIcon />)}
       {tab("books", "/books", t("nav.books"), <BooksIcon />)}

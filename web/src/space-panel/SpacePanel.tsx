@@ -12,6 +12,7 @@ import { timeAgo } from "../ui/TimeAgo";
 import { BoardIcon, Chevron, ExternalIcon, FoldIcon, NoteIcon } from "../reader/icons";
 import { t } from "../i18n";
 import { spaceKindName } from "../i18n/names";
+import { Segmented } from "../ui/Segmented";
 
 // each kind's editor, loaded once a board of that kind is opened in the panel: a mind map or a causal loop diagram brings no
 // Excalidraw
@@ -199,11 +200,11 @@ function PanelPicker({ reading, current, onPickBoard, onPickArticle, onCancel }:
       <div className="panel-picker-head">
         <input ref={search} type="search" aria-label={t("panel.search")} placeholder={t("panel.search")}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} />
-        <div className="segmented" role="tablist" aria-label={t("panel.pickWhat")}>
+        <Segmented role="tablist" aria-label={t("panel.pickWhat")}>
           {tabs.map(([key, label]) => (
             <button key={key} type="button" role="tab" aria-selected={show === key} onClick={() => setShow(key)}>{label}</button>
           ))}
-        </div>
+        </Segmented>
       </div>
       {failed && <p className="error" role="alert">{t("panel.listFailed")}</p>}
       {!rows && !failed && <Loading />}

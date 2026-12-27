@@ -5,6 +5,7 @@ import { HighlightColors } from "../highlights/HighlightColors";
 import { highlightFailure } from "../highlights/use-doc-highlights";
 import { choiceWords, markedParts, matchesWords } from "./folder-tree";
 import { t } from "../i18n";
+import { Segmented } from "../ui/Segmented";
 
 /** where it goes: a free board (as a highlight's card) or an article of 文件 (as a blockquote at its end) */
 type To = "board" | "article";
@@ -214,10 +215,10 @@ export function SendQuoteDialog(props: {
         <div className="quote-dialog-head">
           <h2 id={`${ids}-title`}>{t("reader.sendToTitle")}</h2>
           {!sent && (
-            <div className="segmented" role="tablist" aria-label={t("reader.sendWhere")}>
+            <Segmented role="tablist" aria-label={t("reader.sendWhere")}>
               {tab("board", t("reader.board"))}
               {tab("article", t("reader.toArticle"))}
-            </div>
+            </Segmented>
           )}
         </div>
         <blockquote className="quote-preview">{props.quote}</blockquote>

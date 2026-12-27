@@ -9,6 +9,11 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 const kept = new Map<string, unknown>();
 
 export const keptOf = <T,>(key: string): T | undefined => kept.get(key) as T | undefined;
+/** keeps what is still being read, unless it was all forgotten meanwhile */
+export function keepLater(): (key: string, value: unknown) => void {
+  const from = round;
+  return (key, value) => { if (from === round) kept.set(key, value); };
+}
 /** keeps it now, for what is not a page's own state */
 export const keepNow = (key: string, value: unknown): void => { kept.set(key, value); };
 export const forgetKept = (): void => { kept.clear(); round++; };

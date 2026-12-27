@@ -37,6 +37,7 @@ import { createLoopDoc, loopAdapter, mergeLoop, type LocalDiagram } from "./loop
 import { LoopDiagramView, type LoopViewHandle } from "./LoopDiagramView";
 import { LoopList } from "./LoopList";
 import { diagramColorName } from "../i18n/names";
+import { Segmented } from "../ui/Segmented";
 
 /**
  * A causal loop diagram's page (docs/superpowers/specs/2026-11-26-loop-diagram-design.md 5): the diagram, the title
@@ -493,10 +494,10 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
       )}
       {owner && pickedLinks.length > 0 && (
         <>
-          <div className="segmented" role="group" aria-label={t("loop.sign")}>
+          <Segmented role="group" aria-label={t("loop.sign")}>
             <button type="button" aria-pressed={signOf === "+"} title={t("loop.signSame")} onClick={() => { sign("+"); focusView(); }}>{t("diagram.plus")}</button>
             <button type="button" aria-pressed={signOf === "-"} title={t("loop.signOpposite")} onClick={() => { sign("-"); focusView(); }}>−</button>
-          </div>
+          </Segmented>
           <button type="button" className="sm" aria-pressed={allDelayed} onClick={() => { toggleDelay(); focusView(); }}>{t("loop.delay")}</button>
           <button type="button" className="sm" onClick={() => { reverse(); focusView(); }}>{t("loop.reverse")}</button>
         </>

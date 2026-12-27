@@ -23,6 +23,7 @@ import { useMedia } from "../ui/use-media";
 import { keptOf, useKeep, useKept } from "../ui/kept";
 import { onArticleLeft } from "./inbox-left";
 import { readAhead } from "./read-ahead";
+import { useSlidingMark } from "../ui/sliding-mark";
 import { showSiteOnly } from "../trial/site-only";
 
 /** the key of 全部's list among the subscriptions' lists: every entry, newest first */
@@ -676,10 +677,15 @@ export function InboxView(props: {
   const heading = feedId ? selected?.title ?? t("reader.inbox") : source !== undefined ? sourceName(source) : phone ? t("reader.all") : t("reader.inbox");
   const headCount = feedId ? selected?.unread : source !== undefined ? sentWaiting(source) : total;
 
+  const sideBox = useRef<HTMLElement>(null);
+  useSlidingMark(sideBox, 'a[aria-current="page"]');
+  const viewsBox = useRef<HTMLElement>(null);
+  useSlidingMark(viewsBox, '[aria-current="page"]', "::after");
+
   const manage = () => (__TRIAL__ ? showSiteOnly("feeds") : setManaging(true));
   return (
     <>
-      <nav className="inbox-side area-side" aria-label={t("reader.feeds")}>
+      <nav ref={sideBox} className="inbox-side area-side" aria-label={t("reader.feeds")}>
         {/* the drawer's top on a phone: 管理訂閱, and closing it (as the reading area's tree has 新增 and 收合) */}
         {props.side && (
           <div className="inbox-side-head">
@@ -740,7 +746,7 @@ export function InboxView(props: {
             <button type="button" className="inbox-manage" onClick={manage}>{t("reader.manageFeeds")}</button>
           </span>
         </div>
-        <nav className="tabs inbox-views" aria-label={t("reader.inboxView")}>
+        <nav ref={viewsBox} className="tabs inbox-views" aria-label={t("reader.inboxView")}>
           {([[undefined, t("reader.pending")], ["all", t("reader.all")]] as const).map(([v, label]) => (
             <Link key={label} href={source !== undefined ? sourceHref(source, v) : inboxHref(feedId, v)}
               aria-current={show === v ? "page" : undefined}>{label}</Link>

@@ -5,6 +5,7 @@ import { mathInnerHtml, selectedMath } from "../cards/math-node";
 import type { MathRenderer } from "../cards/markdown";
 import { t } from "../i18n";
 import { unwrapMath } from "@think/shared";
+import { Segmented } from "../ui/Segmented";
 
 /**
  * The toolbar's 公式 box (文章裡的數學公式): LaTeX typed, in a line or a block of its own, drawn as it is typed. Puts a
@@ -45,10 +46,10 @@ export function MathPop({ editor, left, onClose }: { editor: Editor; left: numbe
   return (
     <span className="tool-pop math-pop" style={{ left }} role="group" aria-label={t("reader.math")}>
       <span className="math-pop-row">
-        <span className="segmented" role="group" aria-label={t("reader.mathKind")}>
+        <Segmented role="group" aria-label={t("reader.mathKind")}>
           <button type="button" aria-pressed={!shown} onClick={() => choose(false)}>{t("reader.mathInline")}</button>
           <button type="button" aria-pressed={shown} onClick={() => choose(true)}>{t("reader.mathBlock")}</button>
-        </span>
+        </Segmented>
       </span>
       <textarea aria-label={t("reader.mathTex")} placeholder="\sqrt{a}" value={tex} rows={shown ? 3 : 1} autoFocus spellCheck={false}
         onChange={(e) => setTex(e.target.value)}

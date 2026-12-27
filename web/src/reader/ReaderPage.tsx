@@ -51,7 +51,9 @@ import { useMedia } from "../ui/use-media";
 import { SideDivider } from "../shell/SideDivider";
 import { EdgeDivider } from "../shell/EdgeDivider";
 import { READER_SIDE_COLUMN } from "../shell/edge-width";
+import { change } from "../shell/transition";
 import { t } from "../i18n";
+import { useTitle } from "../ui/title";
 import { TrashedNotice, trashNoticeOf } from "../ui/TrashedNotice";
 import type { TrashedNotice as TrashedNoticeInfo } from "@think/shared";
 import { showSiteOnly } from "../trial/site-only";
@@ -119,7 +121,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
   // the tree is the side column: the ribbon's 文件 hides it on a wide screen, opens it as a drawer on a narrower one
   const [treeHidden, setTreeHidden] = useState(false);
   useEffect(() => onSideRequest((wide) => {
-    if (wide) setTreeHidden((h) => !h);
+    if (wide) change("area", () => setTreeHidden((h) => !h));
     else setDrawer((d) => (d === "tree" ? null : "tree"));
   }), []);
   // a window widening past the drawer's screens puts the tree back in its column, without the drawer's backdrop
@@ -303,10 +305,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
   const atShown = () => { if (window.location.search) history.replaceState(history.state, "", window.location.pathname); };
   // its folder's path; not known while the folders are not (still loading, or failed)
   const articlePath = article?.folderId && !folders.some((f) => f.id === article.folderId) ? null : folderPath(article?.folderId, folders);
-  useEffect(() => {
-    document.title = article ? `${article.title} · Think Space` : t("reader.docsPageTitle");
-    return () => { document.title = "Think Space"; };
-  }, [article?.title]);
+  useTitle(article ? `${article.title} · Think Space` : t("reader.docsPageTitle"));
 
   // the folders holding the open article are opened, so it can be seen in the tree
   useEffect(() => {
@@ -559,8 +558,8 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
   const toggleTree = () => setDrawer(drawer === "tree" ? null : "tree");
   /** the tree beside the article on a wide screen (until hidden); narrower, it is a drawer */
   const treeBeside = wide && !treeHidden;
-  const showTree = () => (wide ? setTreeHidden(false) : toggleTree());
-  const hideTree = () => (wide ? setTreeHidden(true) : setDrawer(null));
+  const showTree = () => (wide ? change("area", () => setTreeHidden(false)) : toggleTree());
+  const hideTree = () => (wide ? change("area", () => setTreeHidden(true)) : setDrawer(null));
   // the side column beside the article: on a wide screen, without a space beside it, until folded
   const sideScreen = useMedia("(min-width: 1101px)");
   const sideShown = drawer === "side" || (sideScreen && !panel.open && !sideFold);

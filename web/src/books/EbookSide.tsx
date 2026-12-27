@@ -7,6 +7,7 @@ import { FoldIcon, FoldLeftIcon } from "../reader/icons";
 import type { TocItem } from "./reader-types";
 import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
+import { Segmented } from "../ui/Segmented";
 
 export type EbookSideTab = "highlights" | "backlinks";
 /** what mentions the book: null until read, "error" when it cannot be */
@@ -107,12 +108,12 @@ export function EbookSide(props: {
   return (
     <aside className="book-col book-side reader-side" aria-label={t("books.sideLabel")}>
       <div className="side-head">
-        <div className="side-tabs segmented" role="tablist">
+        <Segmented className="side-tabs" role="tablist">
           {tabs.map((each) => (
             <button key={each.id} type="button" role="tab" aria-selected={tab === each.id} className={tab === each.id ? "active" : undefined}
               onClick={() => props.onTab(each.id)}>{each.label}</button>
           ))}
-        </div>
+        </Segmented>
         <button type="button" className="side-fold" aria-label={t("reader.foldSide")} title={t("reader.foldSide")} onClick={props.onClose}><FoldIcon /></button>
       </div>
       <div className="side-body" role="tabpanel">

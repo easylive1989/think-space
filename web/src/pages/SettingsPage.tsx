@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useRef, useEffect, useState, type ReactNode } from "react";
 import { readSingleKeys, saveSingleKeys } from "../shell/shortcuts";
 import { Link, Redirect } from "wouter";
 import { useAuth } from "../auth/auth";
@@ -20,6 +20,7 @@ import { AccountIcon, BackIcon, ChevronIcon, CloudIcon, MicIcon, PlugIcon, Spark
 import { SiteOnlyPart, TrialSettings } from "../trial/TrialPages";
 import { usePageSide } from "../shell/side";
 import { SideDivider } from "../shell/SideDivider";
+import { useSlidingMark } from "../ui/sliding-mark";
 import { t } from "../i18n";
 import { versionLabel } from "../shell/version";
 import { chooseLocale, chosenLocale, LOCALE_NAMES, LOCALES, type Locale } from "../i18n/locale";
@@ -85,6 +86,8 @@ function Settings({ part }: { part?: string }) {
   // the parts are the page's side column, as the reading tree and the boards' groups are (2026-12-07, Paul's ask)
   const side = usePageSide();
   useEffect(() => (__TRIAL__ ? undefined : watchSyncState()), []);
+  const navBox = useRef<HTMLElement>(null);
+  useSlidingMark(navBox, '.settings-nav-item[aria-current="page"]');
   if (part !== undefined && !isPart(part)) return <Redirect to="/settings" replace />;
   // a wide screen shows 帳號 at /settings; a phone only the list (styles.css)
   const shown: SettingsPart = part ?? PARTS.find((p) => !siteOnly(p.key))!.key;
@@ -103,7 +106,7 @@ function Settings({ part }: { part?: string }) {
       <main className="page-main settings-shell" data-at={part ? "part" : "index"}>
         <h1 className="settings-title">{t("nav.settings")}</h1>
         <button type="button" className="side-toggle" aria-expanded={side.open} onClick={side.toggle}>{t("pages.settingsCats")}</button>
-        <nav className="settings-nav area-side" aria-label={t("pages.settingsCats")}>
+        <nav ref={navBox} className="settings-nav area-side" aria-label={t("pages.settingsCats")}>
           <div className="settings-who">
             <span className="settings-avatar" aria-hidden="true">{host.slice(0, 1).toUpperCase()}</span>
             <div><b>{host}</b><small className="muted">{__TRIAL__ ? t("pages.trialSite") : t("pages.siteOwner")}</small></div>
@@ -123,7 +126,7 @@ function Settings({ part }: { part?: string }) {
               </Link>
             ))}
           </div>
-          <p className="muted settings-foot"><a href="/licenses">{t("pages.licensesTitle")}</a> · <a href="/privacy">{t("pages.privacy")}</a></p>
+          <p className="muted settings-foot"><Link href="/licenses">{t("pages.licensesTitle")}</Link> · <Link href="/privacy">{t("pages.privacy")}</Link></p>
           <p className="muted settings-foot settings-version" data-version={__VERSION__}>{t("pages.version", { version: versionLabel(__VERSION__) })}</p>
         </nav>
         <SideDivider label={t("pages.resizeSettingsCats")} />
