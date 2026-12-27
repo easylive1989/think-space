@@ -5,6 +5,7 @@ import { forgetKey, keepKey, useKeyHints } from "../settings/browser-keys";
 import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
 import { modelLabel } from "../i18n/names";
+import { confirmFirst } from "../ui/confirm";
 
 /**
  * The settings page's speech to text section, for podcast transcripts: the Groq API key, kept in this browser alone
@@ -65,7 +66,7 @@ export function SpeechSettings() {
   };
 
   const removeKey = async () => {
-    if (!confirm(t("pages.removeGroqConfirm"))) return;
+    if (!(await confirmFirst(t("pages.removeGroqConfirm"), t("pages.remove")))) return;
     setBusy(true);
     try {
       await forgetKey("groq");

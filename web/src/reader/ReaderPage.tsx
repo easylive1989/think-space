@@ -57,6 +57,7 @@ import { useTitle } from "../ui/title";
 import { TrashedNotice, trashNoticeOf } from "../ui/TrashedNotice";
 import type { TrashedNotice as TrashedNoticeInfo } from "@think/shared";
 import { showSiteOnly } from "../trial/site-only";
+import { confirmFirst } from "../ui/confirm";
 
 
 const EXPANDED_KEY = "think.reader.expanded";
@@ -118,6 +119,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
   const articleId = held ? shownId : wanted;
   const [savedAt, setSavedAt] = useState(0);
   const [drawer, setDrawer] = useState<"tree" | "side" | null>(null);
+  const moveDrawer = (to: "tree" | "side" | null) => change("drawer", () => setDrawer(to));
   // the tree is the side column: the ribbon's 文件 hides it on a wide screen, opens it as a drawer on a narrower one
   const [treeHidden, setTreeHidden] = useState(false);
   useEffect(() => onSideRequest((wide) => {
@@ -382,7 +384,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
       setDeleting({ folder, ...folderContents(folder.id, folders, articles) });
     },
     async deleteArticle(a) {
-      if (!window.confirm(t("reader.deleteArticleConfirm", { title: a.title }))) return;
+      if (!(await confirmFirst(t("reader.deleteArticleConfirm", { title: a.title }), t("ui.delete")))) return;
       try {
         await api.deleteArticle(a.id);
         // gone from the list at once, so /read does not open it again before the tree comes back
@@ -549,23 +551,23 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
     box?.querySelector<HTMLElement>('[tabindex="0"], a[href], button:not(:disabled), input, [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog:modal, .menu-list")) return;
-      setDrawer(null);
+      moveDrawer(null);
       opener?.focus({ preventScroll: true });
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [drawer]);
-  const toggleTree = () => setDrawer(drawer === "tree" ? null : "tree");
+  const toggleTree = () => moveDrawer(drawer === "tree" ? null : "tree");
   /** the tree beside the article on a wide screen (until hidden); narrower, it is a drawer */
   const treeBeside = wide && !treeHidden;
   const showTree = () => (wide ? change("area", () => setTreeHidden(false)) : toggleTree());
-  const hideTree = () => (wide ? change("area", () => setTreeHidden(true)) : setDrawer(null));
+  const hideTree = () => (wide ? change("area", () => setTreeHidden(true)) : moveDrawer(null));
   // the side column beside the article: on a wide screen, without a space beside it, until folded
   const sideScreen = useMedia("(min-width: 1101px)");
   const sideShown = drawer === "side" || (sideScreen && !panel.open && !sideFold);
   const toggleSide = () => {
-    if (sideInColumn()) foldSide(!sideFold);
-    else setDrawer(drawer === "side" ? null : "side");
+    if (sideInColumn()) change("area", () => foldSide(!sideFold));
+    else moveDrawer(drawer === "side" ? null : "side");
   };
   const closeSide = () => {
     if (sideInColumn()) foldSide(true);
@@ -785,7 +787,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
         <PublicationDialog title={article.title} publishedOn={article.publishedOn} summary={article.summary} busy={publishing.busy}
           onClose={() => setPublishing(null)} onSave={(set) => void setPublication(article.id, set)} />
       )}
-      {drawer && <div className="reader-backdrop" aria-hidden="true" onClick={() => setDrawer(null)} />}
+      {drawer && <div className="reader-backdrop" aria-hidden="true" onClick={() => moveDrawer(null)} />}
       <div className={`reader${drawer ? ` drawer-${drawer}` : ""}${treeHidden ? " side-hidden" : ""}${panel.open ? " with-panel" : ""}${sideFold ? " side-folded" : ""}${article ? "" : " no-side"}`}>
         <div className="reader-tree">
           {treeError ? <p className="error">{t("reader.tocFailed")}</p> : (
@@ -825,8 +827,8 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
               <ArticleEditor key={article.id} article={article} onSaved={onSaved} onDone={leaveEditing} top={articleTop}
                 locked={agent.running || agent.applying} replaced={replaced} control={editorControl}
                 onMention={(id) => openSummary(mentionResolver.get(id))}
-                onReload={() => {
-                  if (!window.confirm(t("reader.reloadConfirm"))) return;
+                onReload={async () => {
+                  if (!(await confirmFirst(t("reader.reloadConfirm"), t("ui.reload")))) return;
                   dropDraft(deviceStorage(), article.id); leaveEditing(); loadArticle();
                 }} />
             ) : (

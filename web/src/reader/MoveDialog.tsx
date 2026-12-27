@@ -4,6 +4,7 @@ import { choiceWords, folderPath, markedParts, matchesWords, moveChoices, type D
 import { FolderLook } from "./icons";
 import { recentFolders, rememberRecentFolder } from "./recent-folders";
 import { t } from "../i18n";
+import { useLeaving } from "../ui/leaving";
 
 /** one place in the list: a folder, or null for 未分類 (an article) or 最上層 (a folder) */
 interface Place { key: string; id: string | null; choice?: FolderChoice; recent?: boolean }
@@ -35,6 +36,7 @@ export function MoveDialog(props: {
   const { moving, folders, onMove, onClose } = props;
   const here = props.folderId ?? null;
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogLeaves = useLeaving(dialog);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const ids = useId();
@@ -110,7 +112,7 @@ export function MoveDialog(props: {
   const where = here ? folderPath(here, folders).join(" › ") : noFolder;
   const grouped = !words.length && recent.length > 0;
   return (
-    <dialog ref={dialog} className="modal move-dialog" aria-labelledby={`${ids}-title`} {...{ closedby: "any" }}
+    <dialog ref={dialogLeaves} className="modal move-dialog" aria-labelledby={`${ids}-title`} {...{ closedby: "any" }}
       onClose={onClose} onClick={outside}>
       <div className="move-body">
         <h2 id={`${ids}-title`}>{t("reader.moveToFolder")}</h2>

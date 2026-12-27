@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { QUOTE_MAX, type HighlightColor, type HighlightInput, type HighlightItem, type HighlightRecord } from "@think/shared";
 import { api, ApiError } from "../api/client";
 import { t } from "../i18n";
+import { confirmFirst } from "../ui/confirm";
 
 /** as much of selected text as a highlight keeps (a whole chapter selected is more than the server takes) */
 export const clipQuote = (text: string) => Array.from(text.trim()).slice(0, QUOTE_MAX).join("");
@@ -120,10 +121,10 @@ export function useDocHighlights(docId: string | undefined, onCards?: () => void
     });
   }, []);
 
-  const remove = useCallback((item: HighlightItem) => {
+  const remove = useCallback(async (item: HighlightItem) => {
     const spaces = item.placements.map((p) => p.spaceName);
     if (spaces.length > 0
-      && !window.confirm(t("highlight.placedDelete", { n: spaces.length, boards: spaces.join(t("ui.listSep")) }))) return;
+      && !(await confirmFirst(t("highlight.placedDelete", { n: spaces.length, boards: spaces.join(t("ui.listSep")) }), t("ui.delete")))) return;
     setNotice(null);
     api.deleteHighlight(item.highlight.id).then(({ removed }) => {
       drop(item.highlight.id);

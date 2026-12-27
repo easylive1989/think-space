@@ -1,6 +1,6 @@
 import type { Page } from "playwright-core";
 import sharp from "sharp";
-import { equal, eventually, gone, visible } from "../assert";
+import { equal, eventually, gone, visible, sayYes } from "../assert";
 import { aiDialog } from "../ai-dialog";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
 import { FAKE_AGENT_ONLY_WORDS, FAKE_SEARCH_QUERY, FAKE_SEARCH_TITLE } from "../fake-agent";
@@ -137,7 +137,7 @@ export async function run(h: Harness) {
   await page.reload();
   await ai.open();
   await visible(dialog.getByRole("heading", { name: "問或請 AI 改這裡" }));
-  page.once("dialog", (d) => void d.accept());
+  sayYes(page);
   await listed.getByRole("button", { name: /「只回答 第二串.*」的選單/ }).click();
   await page.getByRole("menuitem", { name: "刪除" }).click();
   await eventually(async () => (await json(`/api/articles/${id}/ai/threads`)).threads.length, 1, "one thread left");

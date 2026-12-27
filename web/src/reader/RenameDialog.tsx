@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { t } from "../i18n";
+import { leaving } from "../ui/leaving";
 
 /**
  * a new title for an article only read here (a PDF or an HTML article: its words are its file's, its title is not).
@@ -21,7 +22,7 @@ export function RenameDialog(props: { title: string; busy?: boolean; problem?: s
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
       <form className="modal" role="dialog" aria-modal="true" aria-labelledby="rename-article-title" onKeyDown={onKeyDown} onSubmit={submit}>
         <h2 id="rename-article-title">{t("reader.renameTitle")}</h2>
         <label className="modal-field">

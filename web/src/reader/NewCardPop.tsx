@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CARD_TITLE_MAX, cleanCardTitle } from "@think/shared";
 import { api } from "../api/client";
 import { t } from "../i18n";
+import { useLeaving } from "../ui/leaving";
 
 /**
  * A card made from an article's [[ (2026-12-10): its title (what was typed after [[) and its text, in no board. A
@@ -12,6 +13,7 @@ export function NewCardPop({ query, onMade, onClose }: {
   query: string; onMade(card: { id: string; label: string }): void; onClose(): void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogLeaves = useLeaving(dialog);
   const [title, setTitle] = useState(() => cleanCardTitle(query));
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,7 +49,7 @@ export function NewCardPop({ query, onMade, onClose }: {
   };
 
   return (
-    <dialog ref={dialog} className="modal new-card-dialog" aria-labelledby="new-card-title"
+    <dialog ref={dialogLeaves} className="modal new-card-dialog" aria-labelledby="new-card-title"
       {...{ closedby: "any" }} onClose={close} onClick={outside}>
       <h2 id="new-card-title">{t("cards.newTitle")}</h2>
       <form onSubmit={(e) => void make(e)}>

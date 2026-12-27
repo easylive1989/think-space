@@ -25,6 +25,8 @@ import { onArticleLeft } from "./inbox-left";
 import { readAhead } from "./read-ahead";
 import { useSlidingMark } from "../ui/sliding-mark";
 import { showSiteOnly } from "../trial/site-only";
+import { confirmFirst } from "../ui/confirm";
+import { leaving } from "../ui/leaving";
 
 /** the key of 全部's list among the subscriptions' lists: every entry, newest first */
 const ALL = "";
@@ -467,7 +469,7 @@ export function InboxView(props: {
   }, [under, key, loadList]);
 
   async function skipAll(feed: FeedListItem) {
-    if (!window.confirm(t("reader.skipAllConfirm", { title: feed.title, n: feed.unread }))) return;
+    if (!(await confirmFirst(t("reader.skipAllConfirm", { title: feed.title, n: feed.unread }), t("reader.skip")))) return;
     hold(feed.id);
     setError(null);
     try {
@@ -767,7 +769,7 @@ export function InboxView(props: {
         )}
         {/* a toast, not a line at the top of the list: after skipping a card far down, the line would be off the screen */}
         {skipped && (
-          <p className="toast inbox-skipped" role="status">
+          <p ref={leaving} className="toast inbox-skipped" role="status">
             {t("reader.skippedTitle", { title: skipped.article?.title ?? skipped.title })}{" "}
             <button type="button" className="link" onClick={() => void undoSkip(skipped)}>{t("reader.undo")}</button>
           </p>

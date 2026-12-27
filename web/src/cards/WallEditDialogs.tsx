@@ -7,6 +7,7 @@ import { failure } from "../highlights/HighlightDialog";
 import { changeOf, HighlightForm, type HighlightDraft } from "../highlights/HighlightForm";
 import { StickyEditor } from "./StickyEditor";
 import { t } from "../i18n";
+import { leaving } from "../ui/leaving";
 
 /** a card of a space on the wall (not a highlight in none) */
 export type PlacedCard = Extract<WallCard, { kind: "sticky" | "quote" }>;
@@ -40,7 +41,7 @@ function WallDialog({ title, labelId, onClose, children, className }: {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <dialog open ref={box} tabIndex={-1} aria-modal="true" className={`modal wall-dialog ${className ?? ""}`} aria-labelledby={labelId}
         onKeyDownCapture={onKey}>
         <h2 id={labelId}>{title}</h2>

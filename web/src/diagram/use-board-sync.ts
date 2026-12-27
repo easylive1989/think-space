@@ -16,6 +16,7 @@ import { useNoFocusZoom } from "../ui/no-focus-zoom";
 import type { DiagramItem, ElementDoc, Local } from "./element-doc";
 import type { RemoteMerge } from "./remote";
 import { t } from "../i18n";
+import { confirmFirst } from "../ui/confirm";
 
 /**
  * A diagram's page kept in step with the server (a mind map's, a causal loop diagram's):
@@ -229,12 +230,12 @@ export function useBoardSync<T extends DiagramItem>(options: BoardSyncOptions<T>
   // ---- leaving
   const mayLeave = async (why: Leaving = "leave") => {
     const lost = queue?.lostChanges() ?? 0;
-    if (lost > 0 && !window.confirm(latest.current.lostConfirm(lost))) return false;
+    if (lost > 0 && !(await confirmFirst(latest.current.lostConfirm(lost), t("ui.leave")))) return false;
     if (queue && (queue.hasUnsaved() || latest.current.editing())) {
       await flushAll(false);
-      if (queue.hasUnsaved() && !window.confirm(why === "logout"
+      if (queue.hasUnsaved() && !(await confirmFirst(why === "logout"
         ? t("diagram.logoutUnsaved")
-        : t("diagram.leaveUnsaved"))) return false;
+        : t("diagram.leaveUnsaved"), t(why === "logout" ? "pages.logout" : "ui.leave")))) return false;
     }
     return true;
   };

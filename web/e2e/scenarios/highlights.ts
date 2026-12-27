@@ -82,7 +82,7 @@ export async function run(h: Harness) {
   await tap("blue");
   const asked = nextConfirm(owner);
   await tapped.getByRole("button", { name: "刪除" }).click();
-  if (!/^這段畫線在 2 個白板裡（(讀書會、工作|工作、讀書會)），刪除後那些卡也會一起刪掉。$/.test(await asked)) throw new Error(`deleting asks: ${await asked}`);
+  if (!/這段畫線在 2 個白板裡（(讀書會、工作|工作、讀書會)），刪除後那些卡也會一起刪掉。/.test(await asked)) throw new Error(`deleting asks: ${await asked}`);
   await eventually(() => painted(owner, "blue"), "", "no longer drawn");
   await eventually(async () => [(await quotes(h, club)).length, (await quotes(h, work)).length], [0, 0], "its cards are gone");
   equal((await highlightsOf(h, article.id)).length, 0, "no highlight left");

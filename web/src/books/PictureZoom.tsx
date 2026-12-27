@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import type { BookPicture } from "./epub-picture";
 import { DRAG_SLOP, FITTED, panBy, scrollToKeep, zoomAround, type PictureZoomState } from "./picture-gesture";
 import { t } from "../i18n";
+import { useLeaving } from "../ui/leaving";
 
 const iconProps = { width: 20, height: 20, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 const CloseIcon = () => <svg {...iconProps}><path d="m5 5 10 10M15 5 5 15" /></svg>;
@@ -18,6 +19,7 @@ type Point = { x: number; y: number };
  */
 export function PictureZoom({ picture, label, onClose }: { picture: BookPicture; /** its name when it has no caption or alt (書裡的圖) */ label?: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogLeaves = useLeaving(dialog);
   const img = useRef<HTMLImageElement>(null);
   /** the picture's own size, once loaded */
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -115,7 +117,7 @@ export function PictureZoom({ picture, label, onClose }: { picture: BookPicture;
   };
 
   return (
-    <dialog ref={dialog} className={`picture-zoom${actual ? " actual" : ""}${canGrow ? " can-grow" : ""}`} tabIndex={-1}
+    <dialog ref={dialogLeaves} className={`picture-zoom${actual ? " actual" : ""}${canGrow ? " can-grow" : ""}`} tabIndex={-1}
       aria-label={picture.caption || picture.alt || label || t("books.picture")} {...{ closedby: "any" }} onClose={onClose}
       onClick={clicked} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <div className="picture-zoom-tools">

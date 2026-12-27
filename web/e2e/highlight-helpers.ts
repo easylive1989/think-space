@@ -1,4 +1,5 @@
 import type { HighlightColor, HighlightItem } from "@think/shared";
+import { answer } from "./assert";
 import type { Locator, Page } from "playwright-core";
 import type { Harness } from "./harness";
 
@@ -59,12 +60,7 @@ export async function dragOver(page: Page, scope: Locator, text: string) {
 }
 
 /** the message of the next confirm (it is accepted); fails instead of hanging when none appears */
-export function nextConfirm(page: Page, timeoutMs = 5000): Promise<string> {
-  return new Promise((ok, fail) => {
-    const timer = setTimeout(() => fail(new Error("no confirm appeared")), timeoutMs);
-    page.once("dialog", (d) => { clearTimeout(timer); ok(d.message()); void d.accept(); });
-  });
-}
+export const nextConfirm = (page: Page): Promise<string> => answer(page);
 
 /** a book's or article's highlights, as the owner lists them */
 export async function highlightsOf(h: Harness, docId: string): Promise<HighlightItem[]> {

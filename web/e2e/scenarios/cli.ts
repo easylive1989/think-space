@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "playwright-core";
 import type { Harness } from "../harness";
-import { equal, eventually, visible } from "../assert";
+import { answer, equal, eventually, visible } from "../assert";
 import { syncLight, uploadEbook } from "../fixtures";
 import { makePdf } from "../book-fixtures";
 
@@ -110,10 +110,8 @@ export async function run(h: Harness) {
   await page.waitForTimeout(3000);
   equal(puts, settled, "the canvas does not keep retrying the conflicted card");
   //    reloading would discard that unsaved edit: the notice's button asks first, and "no" keeps the page
-  // answered as it opens: the click does not return while a confirm is up
-  let asked = "";
-  page.once("dialog", (d) => { asked = d.message(); void d.dismiss(); });
   await page.locator(".canvas-stale button", { hasText: "重新整理" }).click();
+  const asked = await answer(page, false);
   equal(asked.includes("修改沒有儲存"), true, "reloading asks about the lost edit");
   await page.waitForTimeout(500);
   await visible(page.locator(".canvas-stale"));

@@ -7,6 +7,7 @@ import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
 import { useModalFocus } from "../ui/modal-focus";
 import { Segmented } from "../ui/Segmented";
+import { leaving } from "../ui/leaving";
 
 type Tab = "find" | "new";
 
@@ -80,7 +81,7 @@ export function HighlightDialog({ spaceId, onClose, onPlace }: {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={modalRef} className="modal hl-dialog" role="dialog" aria-modal="true" aria-labelledby="hl-dialog-title" onKeyDown={onKeyDown}>
         <h2 id="hl-dialog-title">{t("highlight.title")}</h2>
         <>

@@ -23,10 +23,23 @@ export async function eventually<T>(read: () => Promise<T>, expected: T, what = 
   equal(last, expected, what);
 }
 
-/** the next dialog's type (it is accepted); fails instead of hanging when none appears */
+/** answers the site's own question before a delete (ui/confirm.tsx) once it is there, and gives its words; fails when none appears */
+export async function answer(page: Page, yes = true): Promise<string> {
+  const asked = page.locator("dialog.trash-confirm[open]:not([data-leaving])");
+  await visible(asked, 5000);
+  const words = await asked.locator(".trash-confirm-body").innerText();
+  await asked.locator(".modal-actions button").nth(yes ? 1 : 0).click();
+  await gone(asked);
+  return words;
+}
+/** the next question is answered yes, whatever asks it (what it leads to is what the scenario checks) */
+export const sayYes = (page: Page): void => void nextDialog(page).catch(() => {});
+
+/** the next question's kind: "confirm" for the site's own, or the browser's (beforeunload); it is accepted, and fails when none appears */
 export function nextDialog(page: Page, timeoutMs = 5000): Promise<string> {
   return new Promise((ok, fail) => {
     const timer = setTimeout(() => fail(new Error("no dialog appeared")), timeoutMs);
     page.once("dialog", (d) => { clearTimeout(timer); ok(d.type()); void d.accept(); });
+    answer(page).then(() => { clearTimeout(timer); ok("confirm"); }, () => {});
   });
 }

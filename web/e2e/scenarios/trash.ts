@@ -3,7 +3,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import type { Page } from "playwright-core";
 import type { Harness } from "../harness";
-import { equal, eventually, gone, visible } from "../assert";
+import { answer, equal, eventually, gone, visible } from "../assert";
 import { card, createSpace, putElements, uploadImage } from "../fixtures";
 
 /**
@@ -39,9 +39,9 @@ export async function run(h: Harness) {
   const B = await article(h, "提到它的", `見 [[${A}|原子習慣]]`);
   await page.goto(`${h.baseUrl}/read/${A}`);
   await visible(page.getByRole("heading", { name: "原子習慣", level: 1 }));
-  page.once("dialog", (d) => { equal(d.message().includes("垃圾桶"), true, "the confirm says it goes to the trash"); void d.accept(); });
   await page.getByRole("button", { name: "更多動作" }).click();
   await page.getByRole("menuitem", { name: "刪除" }).click();
+  equal((await answer(page)).includes("垃圾桶"), true, "the confirm says it goes to the trash");
   // it leaves the article (to /read, which opens another one)
   await page.waitForURL((u) => !u.pathname.endsWith(A));
   await gone(page.getByRole("navigation", { name: "目錄" }).getByText("原子習慣"));

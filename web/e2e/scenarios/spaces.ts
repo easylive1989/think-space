@@ -1,6 +1,6 @@
 import type { Locator } from "playwright-core";
 import sharp from "sharp";
-import { equal, eventually, gone, visible } from "../assert";
+import { answer, equal, eventually, gone, visible, sayYes } from "../assert";
 import { createSpace } from "../fixtures";
 import type { Harness } from "../harness";
 
@@ -66,10 +66,10 @@ export async function run(h: Harness) {
   await gone(coverImage(owner));
 
   // delete with confirmation, from the edit dialog: the book itself only offers its ⋯ (編輯)
-  owner.on("dialog", (d) => d.accept());
   equal(await row.getByRole("button", { name: /刪除/ }).count(), 0, "no 刪除 on the book");
   await row.getByRole("button", { name: "編輯「測試書 2」" }).click();
   await edit.getByRole("button", { name: "刪除白板" }).click();
+  await answer(owner);
   await gone(edit);
   await gone(book("測試書 2"));
 
@@ -267,7 +267,7 @@ async function groups(h: Harness) {
   equal(await head.getByRole("button", { name: "刪除" }).count(), 0, "no 刪除 on the section head");
   await head.getByRole("button", { name: "編輯" }).click();
   const editGroup = owner.getByRole("dialog", { name: "編輯分組" });
-  owner.once("dialog", (d) => void d.accept());
+  sayYes(owner);
   await editGroup.getByRole("button", { name: "刪除分組" }).click();
   await gone(editGroup);
   await gone(section("理財"));

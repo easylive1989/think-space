@@ -49,6 +49,7 @@ dialog.xxx::backdrop { overflow: hidden; overscroll-behavior: contain; }
 - 進場用 `@starting-style`（寫在打開狀態的規則裡面）；`<dialog>`、popover 的退場要在 `transition-property` 加 `display, overlay`，並**另外一行**寫 `transition-behavior: allow-discrete`（寫進 `transition` 簡寫裡，舊瀏覽器會整條丟掉）。不支援退場動畫的瀏覽器就是直接消失，可以接受。
 - 會移動的（`transform`、位移、縮放）只放在 `@media (prefers-reduced-motion: no-preference)` 裡；`reduce` 時只留很短的淡入淡出或不動。**不要**全站設 `animation-duration: 0.01ms`。顏色、底色的變化不算動畫，不用關。
 - 時間與曲線用 `:root` 的 `--motion-*`、`--ease-*`：浮層打開 160ms、收起 110ms，讓位 220ms，換頁 300ms 以內；退場比進場快。只用 `opacity` 與 `transform`。
+- 新的對話框、選單、通知：外框加 `ref={leaving}`（自己有 ref 的用 `useLeaving(ref)`，`ui/leaving.ts`），收起時就會淡出；打開的動作由 class（`.modal`、`.menu-list`、`.toast`）帶著。刪除前的確認用 `confirmFirst()`（`ui/confirm.tsx`），不用 `window.confirm`。見 [ADR 0117](../../../docs/adr/0117-overlays.md)。
 - 換頁一律走 wouter 的 `navigate`／`Link`（`shell/site-location.ts` 會加轉場與還原捲動位置），不要自己呼叫 `startViewTransition`；同一頁裡大塊的切換用 `shell/transition.ts` 的 `change()`。返回的連結帶 `state={BACK}`。選中的底色用 `ui/sliding-mark.ts`。見 [ADR 0115](../../../docs/adr/0115-page-transitions.md)。
 
 ## 鍵盤與中文輸入法

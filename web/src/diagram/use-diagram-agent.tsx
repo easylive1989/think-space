@@ -6,6 +6,7 @@ import { useBoardReview } from "../ai/use-board-review";
 import { reviewCss } from "./board-review";
 import { usePanelHead } from "./use-overlay";
 import { t } from "../i18n";
+import { leaving } from "../ui/leaving";
 
 /**
  * AI 生成 on a diagram's page, a mind map's or a causal loop diagram's
@@ -147,7 +148,7 @@ export function useDiagramAgent(opts: DiagramAgentOptions) {
     <>
       {review.bar("", <style>{reviewCss(steps, review.step?.id ?? null)}</style>)}
       {toast && !open && (
-        <div className="toast ai-toast" role="status">
+        <div ref={leaving} className="toast ai-toast" role="status">
           {toast.text}
           {!toast.job.undone && toast.text !== UNDONE && (
             <button className="link" onClick={() => {
@@ -160,7 +161,7 @@ export function useDiagramAgent(opts: DiagramAgentOptions) {
         </div>
       )}
       {waits && (
-        <div className="toast ai-toast ai-waits" role="status">
+        <div ref={leaving} className="toast ai-toast ai-waits" role="status">
           {t("diagram.aiProposes", { who: waits.source ?? t("proposals.ai"), n: waits.proposal.places })}
           <button className="link" onClick={() => void openReview()}>{t("ai.seeDiff")}</button>
           <button className="link" onClick={seeProposal}>{t("reader.seeThread")}</button>

@@ -1,6 +1,6 @@
 import type { Locator, Page } from "playwright-core";
 import sharp from "sharp";
-import { equal, eventually, gone, visible } from "../assert";
+import { answer, equal, eventually, gone, visible, sayYes } from "../assert";
 import { makeEpub, makePdf, makeZip } from "../book-fixtures";
 import { uploadEbook } from "../fixtures";
 import type { Harness } from "../harness";
@@ -97,7 +97,7 @@ export async function run(h: Harness) {
   await twice.getByRole("button", { name: "打開書的資訊" }).click();
   await visible(owner.getByRole("heading", { name: "快思慢想（再一本）", level: 1 }));
   await visible(owner.getByRole("button", { name: "上傳電子書檔" }));
-  owner.once("dialog", (d) => void d.accept());
+  sayYes(owner);
   await owner.getByRole("button", { name: "刪除" }).click();
   await eventually(async () => new URL(owner.url()).pathname, "/books", "back on the shelf");
 
@@ -520,7 +520,7 @@ export async function run(h: Harness) {
     quote: "架構的目標", doc: { kind: "book", id: clean.id }, locator: { kind: "epub", cfi: "epubcfi(/6/2!/4/2,/1:0,/1:5)" }, where: "第一章",
   }) })).json();
   await openInfo("架構整潔之道");
-  owner.once("dialog", (d) => void d.accept());
+  sayYes(owner);
   await owner.getByRole("button", { name: "電子書檔的選項" }).click();
   await owner.getByRole("menuitem", { name: "移除電子書檔" }).click();
   await visible(owner.getByRole("button", { name: "上傳電子書檔" }));
@@ -535,9 +535,8 @@ export async function run(h: Harness) {
     quote: "每天進步", doc: { kind: "book", id: atomicFile }, locator: { kind: "epub", cfi: "epubcfi(/6/2!/4/2,/1:0,/1:4)" }, where: "第一章",
   }) })).json();
   await openInfo("原子習慣");
-  let asked = "";
-  owner.once("dialog", (d) => { asked = d.message(); void d.accept(); });
   await owner.getByRole("button", { name: "刪除" }).click();
+  const asked = await answer(owner);
   await eventually(async () => new URL(owner.url()).pathname, "/books", "back on the shelf");
   equal(asked.includes("電子書檔也會刪掉"), true, `the e-book is named when asked: ${asked}`);
   await gone(shelfTile("原子習慣"));

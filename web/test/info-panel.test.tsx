@@ -132,7 +132,7 @@ describe("InfoPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "解除共用" }));
     expect(onUnshare).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "解除共用" }));
-    expect(onUnshare).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onUnshare).toHaveBeenCalledTimes(1));
     expect(confirm).toHaveBeenCalledTimes(2);
   });
 

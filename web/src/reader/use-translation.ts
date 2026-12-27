@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { aiModelName, estimateTranslationCost, keysForChoice, TRANSLATE_CONFIRM_CHARS, type TranslationProgress } from "@think/shared";
 import { api, ApiError, loadBrowserKeys } from "../api/client";
 import { t } from "../i18n";
+import { confirmFirst } from "../ui/confirm";
 
 /** how often a run in progress is asked about */
 const TRANSLATION_POLL_MS = 1000;
@@ -24,7 +25,7 @@ export async function beforeTranslating(chars: number): Promise<"go" | "cancelle
   if (missing.length > 0) return "no_api_key";
   const cost = estimateTranslationCost(chars, settings.model);
   const price = cost === null ? t("reader.noPrice") : t("reader.priceAbout", { price: cost < 0.01 ? t("reader.priceBelow") : cost.toFixed(2) });
-  return window.confirm(t("reader.translateConfirm", { chars: Math.round(chars / 1000), model: aiModelName(settings.model), price })) ? "go" : "cancelled";
+  return (await confirmFirst(t("reader.translateConfirm", { chars: Math.round(chars / 1000), model: aiModelName(settings.model), price }), t("reader.translate"), { danger: false })) ? "go" : "cancelled";
 }
 
 /**

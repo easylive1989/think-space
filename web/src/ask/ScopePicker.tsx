@@ -3,6 +3,7 @@ import type { AskWithin, EbookRecord, FolderRecord, SpaceListItem } from "@think
 import { t } from "../i18n";
 import { compareNames } from "../i18n/format";
 import { kindState, toggleKind, withinOf, type KindState, type ScopeKind } from "./scope";
+import { useLeaving } from "../ui/leaving";
 
 /** what the scope is picked from: the folders, whiteboards and books there are */
 export interface ScopeSources { folders: FolderRecord[]; spaces: SpaceListItem[]; books: EbookRecord[] }
@@ -84,6 +85,7 @@ export function ScopeDialog({ within, sources, onDone, onClose }: {
   onClose(): void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogLeaves = useLeaving(dialog);
   useEffect(() => {
     const el = dialog.current;
     if (!el) return;
@@ -113,7 +115,7 @@ export function ScopeDialog({ within, sources, onDone, onClose }: {
   const spaceIds = sources.spaces.map((s) => s.id);
   const bookIds = sources.books.map((b) => b.id);
   return (
-    <dialog ref={dialog} className="modal ask-scope-dialog" aria-labelledby="ask-scope-title" {...{ closedby: "any" }} onClose={onClose} onClick={outside}>
+    <dialog ref={dialogLeaves} className="modal ask-scope-dialog" aria-labelledby="ask-scope-title" {...{ closedby: "any" }} onClose={onClose} onClick={outside}>
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); done(); }}>
         <h2 id="ask-scope-title">{t("ask.scopeDialog")}</h2>
         <div className="ask-scope-lists">

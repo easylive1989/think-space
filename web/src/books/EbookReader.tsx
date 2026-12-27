@@ -31,8 +31,10 @@ import { Loading } from "../ui/Loading";
 import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
 import { useTitle } from "../ui/title";
+import { change } from "../shell/transition";
 import { aheadOf, takeAheadOf } from "../shell/ahead";
 import { bookPageHref } from "./shelf";
+import { leaving } from "../ui/leaving";
 
 // pdf.js comes with it, and only to read a PDF; foliate-js only to read an EPUB
 const PdfReader = lazyWithReload(() => import("./PdfReader"));
@@ -240,11 +242,13 @@ function EbookReader({ bookId }: { bookId: string }) {
     return () => { window.removeEventListener("keydown", onKey); stop(); };
   });
 
+  // over the book on a phone they slide; beside it they are there at once, as the book is laid out anew
+  const moveColumns = (update: () => void) => change(phone ? "drawer" : "none", update);
   // a drawer closes with Escape (a dialog over it first)
   const drawer = phone && (side !== null || tocOpen);
   useEffect(() => {
     if (!drawer) return;
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { setSide(null); setTocOpen(false); } };
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) moveColumns(() => { setSide(null); setTocOpen(false); }); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [drawer]);
@@ -296,11 +300,13 @@ function EbookReader({ bookId }: { bookId: string }) {
     if (!phone && panel.open) panel.close();
     setSide((open) => tab ?? open ?? columns.side ?? "backlinks");
   };
-  const toggleSide = () => (side ? setSide(null) : openSide(lastSide.current));
+  const toggleSide = () => moveColumns(() => (side ? setSide(null) : openSide(lastSide.current)));
   const toggleToc = () => {
-    if (tocOpen) { setTocOpen(false); return; }
-    if (phone || narrow()) setSide(null);
-    setTocOpen(true);
+    moveColumns(() => {
+      if (tocOpen) { setTocOpen(false); return; }
+      if (phone || narrow()) setSide(null);
+      setTocOpen(true);
+    });
   };
   const lastSide = useRef<EbookSideTab>(columns.side ?? "backlinks");
   if (side) lastSide.current = side;
@@ -384,7 +390,7 @@ function EbookReader({ bookId }: { bookId: string }) {
     <div className={`book-reader ${book.format}${phone ? " phone" : ""}${panel.open ? " with-panel" : ""}`}>
       <div className="book-body">
         {tocOpen && (
-          <EbookToc percent={percent} chapter={chapter} toc={toc} onClose={() => setTocOpen(false)}
+          <EbookToc percent={percent} chapter={chapter} toc={toc} onClose={() => moveColumns(() => setTocOpen(false))}
             onGo={(item) => { control.current?.goTo(item); if (phone) setTocOpen(false); }} />
         )}
         {/* the book is a card with its bar at its top; what opens beside it (目錄, 被提到與畫線, a board or an article) stands
@@ -462,9 +468,9 @@ function EbookReader({ bookId }: { bookId: string }) {
             {!ready && !failed && <Loading className="book-message" />}
           </div>
         </div>
-        {drawer && <div className="book-backdrop" aria-hidden="true" onClick={() => { setSide(null); setTocOpen(false); }} />}
+        {drawer && <div className="book-backdrop" aria-hidden="true" onClick={() => moveColumns(() => { setSide(null); setTocOpen(false); })} />}
         {side && (
-          <EbookSide tab={side} onTab={setSide} highlights={listed} backlinks={backlinks} onOpen={openSummary} onClose={() => setSide(null)}
+          <EbookSide tab={side} onTab={setSide} highlights={listed} backlinks={backlinks} onOpen={openSummary} onClose={() => moveColumns(() => setSide(null))}
             onHighlight={(item) => { control.current?.show?.(item.highlight); if (phone) setSide(null); }} />
         )}
         {!phone && <PanelSlot panel={panel} />}
@@ -491,7 +497,7 @@ function EbookReader({ bookId }: { bookId: string }) {
           }} />
       )}
       {highlights.notice && (
-        <div className="hl-toast" role="alert">
+        <div ref={leaving} className="hl-toast" role="alert">
           {highlights.notice} <button type="button" className="link" onClick={highlights.dismiss}>{t("ui.close")}</button>
         </div>
       )}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { t } from "../i18n";
+import { useLeaving } from "../ui/leaving";
 
 const iconProps = {
   width: 16, height: 16, viewBox: "0 0 20 20", fill: "none", stroke: "currentColor",
@@ -39,6 +40,7 @@ export function CanvasTitle({ spaceName, groupName, onEdit, onCopyLink, onShowAl
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const menuLeaves = useLeaving(menu);
 
   useEffect(() => {
     if (!open) return;
@@ -96,7 +98,7 @@ export function CanvasTitle({ spaceName, groupName, onEdit, onCopyLink, onShowAl
           </button>
         )}
         {open && (
-          <div className="space-menu" role="menu" aria-label={spaceName} ref={menu} onKeyDown={onMenuKey}
+          <div className="space-menu" role="menu" aria-label={spaceName} ref={menuLeaves} onKeyDown={onMenuKey}
             onKeyUp={(e) => e.stopPropagation()}>
             {items.map((item) => (
               <button key={item.label} role="menuitem" tabIndex={-1} onClick={() => choose(item.run)}>{item.label}</button>

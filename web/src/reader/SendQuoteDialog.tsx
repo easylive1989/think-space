@@ -6,6 +6,7 @@ import { highlightFailure } from "../highlights/use-doc-highlights";
 import { choiceWords, markedParts, matchesWords } from "./folder-tree";
 import { t } from "../i18n";
 import { Segmented } from "../ui/Segmented";
+import { useLeaving } from "../ui/leaving";
 
 /** where it goes: a free board (as a highlight's card) or an article of 文件 (as a blockquote at its end) */
 type To = "board" | "article";
@@ -38,6 +39,7 @@ export function SendQuoteDialog(props: {
   onClose(): void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogLeaves = useLeaving(dialog);
   const ids = useId();
   const [to, setTo] = useState<To>(() => (recall(LAST_TO) === "article" ? "article" : "board"));
   const [spaces, setSpaces] = useState<SpaceRecord[] | null>(null);
@@ -209,7 +211,7 @@ export function SendQuoteDialog(props: {
   );
 
   return (
-    <dialog ref={dialog} className="modal quote-dialog" aria-labelledby={`${ids}-title`} {...{ closedby: "any" }}
+    <dialog ref={dialogLeaves} className="modal quote-dialog" aria-labelledby={`${ids}-title`} {...{ closedby: "any" }}
       onClose={props.onClose} onCancel={(e) => { if (busy) e.preventDefault(); }} onClick={outside}>
       <form onSubmit={send}>
         <div className="quote-dialog-head">

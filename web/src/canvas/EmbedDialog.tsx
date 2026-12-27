@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { parseEmbedUrl } from "@think/shared";
 import { t } from "../i18n";
 import { useModalFocus } from "../ui/modal-focus";
+import { leaving } from "../ui/leaving";
 
 /** asks for the link (and an optional title) of a web page or video to place on the canvas */
 export function EmbedDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: (embed: { url: string; title: string }) => void }) {
@@ -30,7 +31,7 @@ export function EmbedDialog({ onClose, onSubmit }: { onClose: () => void; onSubm
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="embed-title" onKeyDown={onKeyDown} onSubmit={submit}>
         <h2 id="embed-title">{t("canvas.embedHint")}</h2>
         <label className="modal-field">

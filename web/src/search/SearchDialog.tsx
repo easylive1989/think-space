@@ -3,6 +3,7 @@ import type { HighlightSummary, SpaceTargetSummary } from "@think/shared";
 import { primaryTargets, SearchResults, useSearch, type SearchTarget } from "./SearchResults";
 import { keepSearchQuery, onSearchQuery, searchQuery } from "../shell/search-event";
 import { t } from "../i18n";
+import { useLeaving } from "../ui/leaving";
 
 /** what the search covers, worded the same wherever it is offered (only to the owner) */
 const SEARCH_HINT = t("search.placeholder");
@@ -41,6 +42,7 @@ export function SearchDialog({ onClose, onOpen, here, onAddHere, onAddHighlight,
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRefLeaves = useLeaving(dialogRef);
 
   useEffect(() => { keepSearchQuery(q); }, [q]);
   // a search asked for while the box is open (a result that is a search) is shown in it
@@ -72,7 +74,7 @@ export function SearchDialog({ onClose, onOpen, here, onAddHere, onAddHighlight,
 
   return (
     // a press on the backdrop is a press on the dialog itself (closedby="any" does this too where it is known)
-    <dialog ref={dialogRef} className="search-dialog" aria-label={t("search.search")} {...{ closedby: "any" }}
+    <dialog ref={dialogRefLeaves} className="search-dialog" aria-label={t("search.search")} {...{ closedby: "any" }}
       onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }} onKeyDown={onKeyDown}
       onMouseDown={(e: MouseEvent) => { if (e.target === e.currentTarget) onClose(); }}>
         <div className="search-dialog-bar">

@@ -8,6 +8,7 @@ import { ClaudeConnections } from "./ClaudeConnections";
 import { GoogleLink } from "./GoogleLink";
 import { ApiTokens } from "./ApiTokens";
 import { t } from "../i18n";
+import { confirmFirst } from "../ui/confirm";
 
 /**
  * 設定 › 帳號 (once its own page, /account): 登出 here, or on every device at once (for a session that may have
@@ -17,7 +18,7 @@ export function AccountSection() {
   const { logout, logoutAll } = useAuth();
   const [, navigate] = useLocation();
   const signOut = async (everywhere: boolean) => {
-    if (everywhere && !window.confirm(t("pages.logoutAllConfirm"))) return;
+    if (everywhere && !(await confirmFirst(t("pages.logoutAllConfirm"), t("pages.logoutAll")))) return;
     if (!(await mayLeave("logout"))) return;
     await (everywhere ? logoutAll() : logout());
     navigate("/");

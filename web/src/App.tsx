@@ -27,6 +27,7 @@ import { preparePage } from "./shell/prepare";
 import { InboxArticleLoading } from "./reader/InboxArticleLoading";
 import { Shortcuts } from "./shell/ShortcutListener";
 import { openAsk } from "./shell/ask-launch";
+import { ConfirmHost } from "./ui/confirm";
 import { SiteOnlyDialog } from "./trial/TrialPages";
 
 // Excalidraw is large; the space list should not wait for it
@@ -94,6 +95,7 @@ function Shell() {
       {/* 問 AI: a floating button on every page of the owner's, and its dialog (the trial's says it is the site's) */}
       {ribbon && <AskLauncher />}
       {__TRIAL__ && <SiteOnlyDialog />}
+      <ConfirmHost />
       {/* 全站快捷鍵: the owner's, wherever the ribbon is */}
       {ribbon && <Shortcuts />}
     </div>

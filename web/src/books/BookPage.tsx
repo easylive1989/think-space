@@ -17,6 +17,7 @@ import { CategorySelect } from "./CategorySelect";
 import { Loading } from "../ui/Loading";
 import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
+import { confirmFirst } from "../ui/confirm";
 
 /** a book on the shelf without a file: what is known about it and its reading notes, not a reader (owner only) */
 export function BookPage({ params }: { params: { id?: string } }) {
@@ -225,8 +226,8 @@ function Book({ id }: { id: string }) {
     }
   }, () => t("books.uploadFailed"));
 
-  const takeFileOff = () => {
-    if (!window.confirm(t("books.removeEbookConfirm"))) return;
+  const takeFileOff = async () => {
+    if (!(await confirmFirst(t("books.removeEbookConfirm"), t("books.removeEbook")))) return;
     void act("file", async () => { setBook(await api.unlinkEbook(bookRef.current!.id)); }, () => t("books.removeFailed"));
   };
 
@@ -236,7 +237,7 @@ function Book({ id }: { id: string }) {
     const ask = current.bookId
       ? t("books.deleteWithEbook", { title: current.title })
       : t("books.deleteBook", { title: current.title });
-    if (!window.confirm(ask)) return;
+    if (!(await confirmFirst(ask, t("ui.delete")))) return;
     try {
       await run(() => api.deleteBook(current.id));
       navigate(backTo("/books"), { state: BACK });

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { t } from "../i18n";
 import { useModalFocus } from "../ui/modal-focus";
+import { leaving } from "../ui/leaving";
 
 /**
  * where an article came from: a note brought over from elsewhere gets the page's address, and an emptied field makes
@@ -34,7 +35,7 @@ export function SourceDialog(props: {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
       <form ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="source-title" onKeyDown={onKeyDown} onSubmit={submit}>
         <h2 id="source-title">{t("reader.sourceUrlTitle")}</h2>
         <p className="modal-note">{t("reader.sourceNote", { title: props.title })}</p>

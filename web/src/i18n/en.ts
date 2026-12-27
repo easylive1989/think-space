@@ -75,6 +75,7 @@ export const en: Messages = {
   "ui.comma": ", ",
   "ui.loadFailedReload": "Couldn't load. Check your connection and reload.",
   "ui.reload": "Reload",
+  "ui.leave": "Leave",
   "ui.period": ".",
 
   "time.justNow": "just now",
