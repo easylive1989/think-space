@@ -13,6 +13,7 @@
 - 書庫：50 本書的書庫頁 1 秒內、500 頁 5MB 的 PDF 與大的 EPUB 第一頁畫好 1.5 秒內、PDF 捲動 ≥ 50fps、EPUB 翻頁 ≤ 100ms；首頁、畫布、訪客頁面不下載 pdf.js 與 foliate-js
 - 兩種圖（心智圖、系統循環圖）500 個元素：打開 1 秒內、平移 ≥ 50fps、打字 ≤ 50ms
 - 每一頁只下載自己用到的：大套件（Excalidraw、pdf.js、foliate-js、highlight.js、Temml、TipTap）與各種圖的編輯器、AI 面板、問 AI 都 lazy 載入（`web/test/bundle-boundaries.test.ts` 與 e2e `perf` 檢查）
+- 站內換頁（[ADR 0113](adr/0113-pages-keep-what-they-had.md)）：收件匣 → 文章 500ms 內、清單 → 500 元素的白板 1 秒內、看過的白板清單再打開 100ms 內；其他頁的程式碼只在閒置時預先下載
 - 量的時候 500 元素的 space 裡有 20 張畫線卡、20 張白板卡、20 張文章卡、50 張約 2000 字的長便利貼（400×500，打字量在這裡），大 PDF 的前 30 頁各有一段畫線
 
 ## 隱私的細項

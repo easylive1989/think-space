@@ -25,6 +25,8 @@ export function useAgent(scope: AgentScope, id: string, opts: {
   const [threadsOf, setThreadsOf] = useState<string | null>(null);
   const [threadId, setThreadIdState] = useState<string | null>(null);
   const [jobs, setJobs] = useState<AgentJob[]>([]);
+  /** the thread shown whose messages are still to come */
+  const [reading, setReading] = useState<string | null>(null);
   /** the proposal that waits here, on whichever thread (the one shown may be another) */
   const [waiting, setWaiting] = useState<AgentWaiting | undefined>(undefined);
   /** a proposal is being applied: the host locks what it would write over */
@@ -81,6 +83,7 @@ export function useAgent(scope: AgentScope, id: string, opts: {
     setThreads(null);
     setThreadsOf(null);
     setThreadId(null);
+    setReading(null);
     setJobs([]);
     setWaiting(undefined);
     setApplying(false);
@@ -96,7 +99,8 @@ export function useAgent(scope: AgentScope, id: string, opts: {
       const last = want === undefined ? list[0] : list.find((t) => t.id === want);
       if (last) {
         setThreadId(last.id);
-        await readThread(last.id, true);
+        setReading(last.id);
+        await readThread(last.id, true).finally(() => setReading((r) => (r === last.id ? null : r)));
       }
     }, () => { if (!gone) setThreads([]); });
     return () => { gone = true; };
@@ -132,6 +136,8 @@ export function useAgent(scope: AgentScope, id: string, opts: {
 
   return {
     scope, threads, threadsOf, threadId, jobs, running, waiting, applying,
+    /** the conversation to show is being read: it has messages, not here yet (a new one has none to read) */
+    opening: !opts.off && jobs.length === 0 && (threads === null ? opts.first !== null : reading !== null && reading === threadId),
     /**
      * the page saw its article or whiteboard change: a message (from another tab or device) may have written it; reads
      * the newest thread (shown, unless one runs on the one shown) and resolves once its writes are told to the host
@@ -211,7 +217,8 @@ export function useAgent(scope: AgentScope, id: string, opts: {
     async pick(tid: string) {
       setThreadId(tid);
       setJobs([]);
-      await readThread(tid, true);
+      setReading(tid);
+      await readThread(tid, true).finally(() => setReading((r) => (r === tid ? null : r)));
     },
     async remove(tid: string) {
       await api.deleteAgentThread(scope, id, tid);

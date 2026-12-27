@@ -51,29 +51,24 @@ function Inbox({ feedId, source, reading }: { feedId?: string; source?: string |
       onOpenArticle={(id) => navigate(articleHref(id))} onRead={(id) => navigate(inboxArticleHref(id), { state: openedFrom(list) })}
       onChanged={refreshUnread} {...(reading ? { reading } : {})} />
   );
-  // an article read in the inbox: beside the same side column, scrolling inside itself as the reading area does
-  if (reading) {
-    return (
-      <div className={`inbox-page inbox-reading ${side.className}`}>
-        {side.open && <div className="side-backdrop" aria-hidden="true" onClick={side.dismiss} />}
-        <SideDivider label={t("reader.resizeFeeds")} />
-        {view}
-      </div>
-    );
-  }
+  // an article read in the inbox: beside the same side column, scrolling inside itself as the reading area does. One
+  // structure for both, so that the side column and the lists stay as an article opens and closes
   return (
-    <div className={`inbox-page ${side.className}`}>
-      <SiteHeader title={t("reader.inbox")} />
+    <div className={`inbox-page${reading ? " inbox-reading" : ""} ${side.className}`}>
+      {!reading && <SiteHeader title={t("reader.inbox")} />}
       {side.open && <div className="side-backdrop" aria-hidden="true" onClick={side.dismiss} />}
       <SideDivider label={t("reader.resizeFeeds")} />
-      <main className="page-main">
+      {/* the article read has a <main> of its own */}
+      <div className={reading ? "inbox-read" : "page-main"} role={reading ? undefined : "main"}>
         {/* the trial starts here (the home page is the inbox): what the trial is, as above the boards */}
-        {__TRIAL__ && <TrialBanner />}
-        <div className="inbox-toggle-row">
-          <button type="button" className="side-toggle" aria-expanded={side.open} onClick={side.toggle}>{t("reader.allFeeds")}</button>
-        </div>
+        {__TRIAL__ && !reading && <TrialBanner />}
+        {!reading && (
+          <div className="inbox-toggle-row">
+            <button type="button" className="side-toggle" aria-expanded={side.open} onClick={side.toggle}>{t("reader.allFeeds")}</button>
+          </div>
+        )}
         {view}
-      </main>
+      </div>
     </div>
   );
 }

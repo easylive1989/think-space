@@ -13,6 +13,7 @@ import { targetHref } from "../search/SearchResults";
 import { renderSticky } from "./markdown";
 import { renderQuoteCard } from "./quote-card";
 import { Loading } from "../ui/Loading";
+import { keptOf, useKeep } from "../ui/kept";
 import { Menu } from "../ui/Menu";
 import { ApiError } from "../api/client";
 import {
@@ -77,6 +78,8 @@ function cardHref(card: WallCard): string | undefined {
   return first ? targetHref({ spaceId: first.spaceId, elementId: first.id }) : undefined;
 }
 
+interface WallShown { key: string; cards: WallCard[]; next: string | null }
+
 /** the card a mention opened (/cards?card=<element or card id>): shown first and marked */
 const focusOf = (search: string) => new URLSearchParams(search).get("card");
 
@@ -111,8 +114,15 @@ function Wall() {
     setTyped(text);
     navigate(hrefOf({ ...filter, q: text }), { replace: true });
   };
-  const [cards, setCards] = useState<WallCard[] | null>(null);
-  const [next, setNext] = useState<string | null>(null);
+  /** the wall drawn, and which filter it is of: the one before stays until the next is read */
+  const wallKey = `cards:${filter.kind}:${filter.space ?? ""}:${searched}`;
+  const [wall, setWall] = useState<WallShown | null>(() => keptOf<WallShown>(wallKey) ?? null);
+  const cards = wall?.cards ?? null;
+  const next = wall?.next ?? null;
+  const setCards = (change: (list: WallCard[]) => WallCard[]) => setWall((w) => w && { ...w, cards: change(w.cards) });
+  // (a search is typed anew: only the walls of the filters are kept)
+  const keep = useKeep();
+  useEffect(() => { if (wall?.key.endsWith(":")) keep(wall.key, wall); }, [wall, keep]);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   // a second ask while one is out (a click and the observer, two quick clicks) waits for it
@@ -126,12 +136,17 @@ function Wall() {
 
   useEffect(() => {
     const n = ++asked.current;
-    inFlight.current = false;
-    setCards(null);
+    // the wall still drawn is another filter's: its next page is not this one's
+    inFlight.current = true;
     setFailed(false);
+    setWall((w) => (w?.key === wallKey ? w : keptOf<WallShown>(wallKey) ?? w));
     api.listCards({ kind: filter.kind, space: filter.space, q: searched || undefined, limit: PAGE }).then(
-      (p) => { if (n === asked.current) { setCards(p.cards); setNext(p.next); } },
-      () => { if (n === asked.current) setFailed(true); },
+      (p) => {
+        if (n !== asked.current) return;
+        inFlight.current = false;
+        setWall({ key: wallKey, cards: p.cards, next: p.next });
+      },
+      () => { if (n === asked.current) { inFlight.current = false; setFailed(true); } },
     );
   }, [filter.kind, filter.space, searched]);
 
@@ -143,11 +158,10 @@ function Wall() {
     api.listCards({ kind: filter.kind, space: filter.space, q: searched || undefined, limit: PAGE, before: next }).then(
       (p) => {
         if (n !== asked.current) return;
-        setCards((list) => [...(list ?? []), ...p.cards]);
-        setNext(p.next);
+        setWall((w) => w && { ...w, cards: [...w.cards, ...p.cards], next: p.next });
       },
       () => {},
-    ).finally(() => { inFlight.current = false; setLoadingMore(false); });
+    ).finally(() => { if (n === asked.current) inFlight.current = false; setLoadingMore(false); });
   };
 
   // the next page comes as the end of the wall nears
@@ -168,11 +182,11 @@ function Wall() {
   const [notice, setNotice] = useState<string | null>(null);
   const same = (a: WallCard, b: WallCard) => a.id === b.id && (a.kind === "highlight") === (b.kind === "highlight");
   const replace = (card: WallCard) => {
-    setCards((list) => list && list.map((c) => (same(c, card) ? card : c)));
+    setCards((list) => list.map((c) => (same(c, card) ? card : c)));
     setFocused((f) => (f && same(f, card) ? card : f));
   };
   const drop = (card: WallCard) => {
-    setCards((list) => list && list.filter((c) => !(c.id === card.id && c.kind === card.kind)));
+    setCards((list) => list.filter((c) => !(c.id === card.id && c.kind === card.kind)));
     setFocused((f) => (f && f.id === card.id && f.kind === card.kind ? null : f));
   };
   const gone = (card: WallCard) => { drop(card); setActing(null); setNotice(t("cards.deleted")); };
@@ -242,7 +256,7 @@ function Wall() {
                 {cards.length === 0 && !next && !focused
                   ? <p className="muted cards-empty">{searching ? t("cards.noMatch", { q: searched }) : filtered ? t("cards.noMatchAny") : t("cards.empty")}</p>
                   : (
-                    <ul className="card-wall" aria-label={t("cards.title")}>
+                    <ul className="card-wall" aria-label={t("cards.title")} aria-busy={wall?.key !== wallKey || undefined}>
                       {[...(focused ? [focused] : []), ...cards.filter((c) => !(focused && same(c, focused)))].map((c) => (
                         <WallItem key={`${c.kind}:${c.id}`} card={c} onOpen={navigate}
                           {...(focused && same(c, focused) ? { focused: true, itemRef: focusRef } : {})}

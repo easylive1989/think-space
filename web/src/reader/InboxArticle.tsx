@@ -9,6 +9,8 @@ import { useAuth } from "../auth/auth";
 import { mentionResolver } from "../cards/mention-resolver";
 import { summaryTarget, followTarget } from "../search/SearchResults";
 import { refreshUnread } from "../shell/unread";
+import { articleLeft } from "./inbox-left";
+import { InboxArticleLoading } from "./InboxArticleLoading";
 import { deviceStorage } from "../ui/device-storage";
 import { Loading } from "../ui/Loading";
 import { readArticleSize } from "./article-look";
@@ -162,11 +164,13 @@ function HeldArticle({ articleId }: { articleId: string }) {
   }
   const keep = (folderId: string | null) => act(async () => {
     const kept = await api.keepInboxItem(articleId, folderId);
+    articleLeft(articleId);
     refreshUnread();
     navigate(`/read/${encodeURIComponent(kept.article.id)}`, { replace: true });
   });
   const skip = () => act(async () => {
     await api.skipInboxItem(articleId);
+    articleLeft(articleId);
     refreshUnread();
     navigate(back);
   });
@@ -180,7 +184,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
     { key: "t", label: "help.inboxTranslate", when: canTranslate, run: () => void translate() },
   ]);
 
-  if (load.state === "loading") return <Loading />;
+  if (load.state === "loading") return <InboxArticleLoading />;
   if (load.state === "missing") {
     return (
       <main className="page inbox-article-gone">

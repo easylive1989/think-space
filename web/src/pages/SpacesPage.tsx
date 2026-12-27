@@ -19,6 +19,8 @@ import { SiteHeader } from "./SiteHeader";
 import { TrialBanner } from "../trial/TrialPages";
 import { VisitorLanding } from "./VisitorLanding";
 import { Loading } from "../ui/Loading";
+import { keptOf, useKept } from "../ui/kept";
+import { preloadBoard } from "../shell/preload";
 import { t } from "../i18n";
 import { spaceKindName } from "../i18n/names";
 
@@ -35,7 +37,8 @@ function SpaceRow({ space, onEdit, onDragStart, onDragEnd }: {
     })} onDragEnd={onDragEnd}>
       <div className="board-tile">
         {/* the link's name is the space's: the thumbnail is a picture only */}
-        <Link href={`/s/${encodeURIComponent(space.id)}`} className="board-link">
+        <Link href={`/s/${encodeURIComponent(space.id)}`} className="board-link"
+          onPointerEnter={() => preloadBoard(space.kind)} onPointerDown={() => preloadBoard(space.kind)}>
           <span className="board-thumb" aria-hidden="true">
             {space.coverFileId
               ? <img className="cover-image" src={coverUrl(space.coverFileId)} alt="" loading="lazy" decoding="async" />
@@ -182,8 +185,8 @@ export function SpacesPage() {
 }
 
 function Shelf() {
-  const [spaces, setSpaces] = useState<SpaceListItem[] | null>(null);
-  const [groups, setGroups] = useState<SpaceGroupRecord[]>([]);
+  const [spaces, setSpaces] = useKept<SpaceListItem[] | null>("spaces", null);
+  const [groups, setGroups] = useKept<SpaceGroupRecord[]>("spaces.groups", []);
   // undefined: closed; null: a new ungrouped space; a record: a new space in that group
   const [creating, setCreating] = useState<SpaceGroupRecord | null | undefined>(undefined);
   const [editing, setEditing] = useState<SpaceRecord | null>(null);
@@ -204,9 +207,10 @@ function Shelf() {
   const reload = () => {
     const seq = ++loads.current;
     const latest = <T,>(set: (v: T) => void) => (v: T) => { if (seq === loads.current) set(v); };
+    // not read: what was kept stays (nothing is, once the session is over)
     return Promise.all([
-      api.listSpaces().then(latest(setSpaces)).catch(() => latest(setSpaces)([])),
-      api.listGroups().then(latest(setGroups)).catch(() => latest(setGroups)([])),
+      api.listSpaces().then(latest(setSpaces)).catch(() => latest(setSpaces)(keptOf<SpaceListItem[]>("spaces") ?? [])),
+      api.listGroups().then(latest(setGroups)).catch(() => latest(setGroups)(keptOf<SpaceGroupRecord[]>("spaces.groups") ?? [])),
     ]);
   };
   useEffect(() => { void reload(); }, []);

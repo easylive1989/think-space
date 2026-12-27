@@ -8,7 +8,7 @@ import type { ArticleRecord } from "@think/shared";
 const mocks = vi.hoisted(() => ({
   relations: vi.fn(), update: vi.fn(), lookup: vi.fn(), listFeeds: vi.fn(), listFolders: vi.fn(), listArticles: vi.fn(), getArticle: vi.fn(),
   createArticle: vi.fn(), listHighlights: vi.fn(), translate: vi.fn(), progress: vi.fn(), cancelTranslation: vi.fn(), aiSettings: vi.fn(),
-  transcribe: vi.fn(), transcription: vi.fn(), cancelTranscription: vi.fn(),
+  deleteArticle: vi.fn(), transcribe: vi.fn(), transcription: vi.fn(), cancelTranscription: vi.fn(),
 }));
 vi.mock("../src/api/client", async (orig) => {
   const mod = await orig<typeof import("../src/api/client")>();
@@ -17,7 +17,7 @@ vi.mock("../src/api/client", async (orig) => {
     listFolders: mocks.listFolders, listArticles: mocks.listArticles, getArticle: mocks.getArticle, createArticle: mocks.createArticle,
     listHighlights: mocks.listHighlights, translateArticle: mocks.translate, translationProgress: mocks.progress,
     cancelTranslation: mocks.cancelTranslation, aiSettings: mocks.aiSettings,
-    transcribeArticle: mocks.transcribe, transcriptionProgress: mocks.transcription, cancelTranscription: mocks.cancelTranscription,
+    deleteArticle: mocks.deleteArticle, transcribeArticle: mocks.transcribe, transcriptionProgress: mocks.transcription, cancelTranscription: mocks.cancelTranscription,
   } };
 });
 /** this browser's vault */
@@ -325,5 +325,77 @@ describe("ReaderPage: a podcast episode's transcript", () => {
     open([], "/read/a", (id) => (id === "a" ? episode("## Transcript\n\n**0:00** · hi") : article(id, "Beta")));
     await heading("Alpha");
     expect(screen.queryByRole("button", { name: "產生逐字稿" })).toBeNull();
+  });
+
+  it("keeps the article on the page, untouchable, until the next one is read", async () => {
+    const at = open();
+    await heading("Alpha");
+    let answer!: (a: ArticleRecord) => void;
+    mocks.getArticle.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    act(() => at.navigate("/read/b"));
+    expect(screen.getByRole("heading", { level: 1, name: "Alpha", hidden: true })).toBeTruthy();
+    expect(document.querySelector(".reader-main")!.hasAttribute("inert")).toBe(true);
+    expect(document.querySelector(".reader")!.classList.contains("no-side")).toBe(false);
+    await act(async () => answer(article("b", "Beta")));
+    await heading("Beta");
+    expect(screen.queryByRole("heading", { level: 1, name: "Alpha", hidden: true })).toBeNull();
+    expect(document.querySelector(".reader-main")!.hasAttribute("inert")).toBe(false);
+  });
+
+  it("back to the article before the next one came: it is there, and the late answer does not land", async () => {
+    const at = open();
+    await heading("Alpha");
+    let answer!: (a: ArticleRecord) => void;
+    mocks.getArticle.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    act(() => at.navigate("/read/b"));
+    act(() => at.navigate("/read/a"));
+    expect(document.querySelector(".reader-main")!.hasAttribute("inert")).toBe(false);
+    await act(async () => answer(article("b", "Beta")));
+    expect(screen.getByRole("heading", { level: 1, name: "Alpha" })).toBeTruthy();
+  });
+
+  it("the tree is there at once when 文件 is opened again", async () => {
+    open();
+    await heading("Alpha");
+    await screen.findByText("讀書");
+    cleanup();
+    stubApi();
+    mocks.listFolders.mockImplementation(() => new Promise(() => {}));
+    const at = memoryLocation({ path: "/read/a" });
+    render(<Router hook={at.hook} searchHook={at.searchHook}><Route path="/read/:articleId?">{(params) => <ReaderPage params={params} />}</Route></Router>);
+    expect(screen.getByText("讀書")).toBeTruthy();
+    await heading("Alpha");
+  });
+
+  it("deleting the article read shows the loader, not an empty paper, until the next is there", async () => {
+    vi.stubGlobal("confirm", () => true);
+    mocks.deleteArticle.mockResolvedValue(undefined);
+    const at = open();
+    await heading("Alpha");
+    mocks.listArticles.mockResolvedValue([article("b", "Beta")]);
+    let answer!: (a: ArticleRecord) => void;
+    mocks.getArticle.mockImplementation(() => new Promise((r) => { answer = r; }));
+    choose("刪除");
+    await waitFor(() => expect(at.history.at(-1)).toBe("/read/b"));
+    expect(screen.queryByRole("heading", { level: 1, name: "Alpha", hidden: true })).toBeNull();
+    expect(document.querySelector(".reader-main .loading")).toBeTruthy();
+    await act(async () => answer(article("b", "Beta")));
+    await heading("Beta");
+  });
+
+  it("文件 opened by the tree it had goes on to another article when that one is gone since", async () => {
+    open();
+    await heading("Alpha");
+    cleanup();
+    stubApi();
+    mocks.listArticles.mockResolvedValue([article("b", "Beta")]);
+    mocks.getArticle.mockImplementation(async (id: string) => {
+      if (id === "a") throw new ApiError(404, "not_found", null);
+      return article(id, "Beta");
+    });
+    const at = memoryLocation({ path: "/read", record: true });
+    render(<Router hook={at.hook} searchHook={at.searchHook}><Route path="/read/:articleId?">{(params) => <ReaderPage params={params} />}</Route></Router>);
+    await heading("Beta");
+    expect(at.history.at(-1)).toBe("/read/b");
   });
 });

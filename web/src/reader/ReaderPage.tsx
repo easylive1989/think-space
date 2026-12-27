@@ -46,6 +46,7 @@ import { deviceStorage } from "../ui/device-storage";
 import { useArticleTranscription, type TranscribeStartResult } from "./use-transcription";
 import { TranscriptionBar } from "./TranscriptionBar";
 import { Loading } from "../ui/Loading";
+import { keptOf, useKept } from "../ui/kept";
 import { useMedia } from "../ui/use-media";
 import { SideDivider } from "../shell/SideDivider";
 import { EdgeDivider } from "../shell/EdgeDivider";
@@ -94,10 +95,13 @@ export function ReaderPage({ params }: { params: { articleId?: string } }) {
   return <Reader articleId={params.articleId ? decodeURIComponent(params.articleId) : undefined} />;
 }
 
-function Reader({ articleId }: { articleId?: string }) {
+/** how long the article left stays while the next is read, before the page says it is loading */
+const HOLD_MS = 2000;
+
+function Reader({ articleId: wanted }: { articleId?: string }) {
   const [, navigate] = useLocation();
-  const [folders, setFolders] = useState<FolderRecord[]>([]);
-  const [articles, setArticles] = useState<ArticleListItem[]>([]);
+  const [folders, setFolders] = useKept<FolderRecord[]>("docs.folders", []);
+  const [articles, setArticles] = useKept<ArticleListItem[]>("docs.articles", []);
   const [treeError, setTreeError] = useState(false);
   const [expanded, setExpanded] = useState(loadExpanded);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -105,6 +109,11 @@ function Reader({ articleId }: { articleId?: string }) {
   const [deleting, setDeleting] = useState<{ folder: FolderRecord; folders: number; articles: number } | null>(null);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [editing, setEditing] = useState(() => new URLSearchParams(window.location.search).has("edit"));
+  // the article read stays on the page, untouchable, until the one asked for (`wanted`, the address) is read: the page
+  // is about `articleId` until then. One being edited goes at once, so that it is saved as it goes
+  const [shownId, setShownId] = useState(wanted);
+  const held = !!wanted && shownId !== wanted && !editing && load.state === "ready" && load.article.id === shownId;
+  const articleId = held ? shownId : wanted;
   const [savedAt, setSavedAt] = useState(0);
   const [drawer, setDrawer] = useState<"tree" | "side" | null>(null);
   // the tree is the side column: the ribbon's 文件 hides it on a wide screen, opens it as a drawer on a narrower one
@@ -159,11 +168,15 @@ function Reader({ articleId }: { articleId?: string }) {
 
 
   /** set once the tree's list has come; until then the count is not the tree's to tell */
-  const treeRead = useRef(false);
+  const treeFresh = useRef(false);
+  /** the article /read opened by itself */
+  const openedItself = useRef<string | null>(null);
+  const treeRead = useRef(keptOf("docs.articles") !== undefined);
   const fetchTree = useCallback(() =>
     Promise.all([api.listFolders(), api.listArticles()]).then(([f, a]) => {
       setFolders(f);
       treeRead.current = true;
+      treeFresh.current = true;
       setArticles(a);
       setTreeError(false);
     }, () => setTreeError(true)), []);
@@ -179,29 +192,47 @@ function Reader({ articleId }: { articleId?: string }) {
   // answers about an article that is no longer the open one (a slow load, the save of the one just left) are dropped
   const openId = useRef(articleId);
   openId.current = articleId;
-  const loadArticle = useCallback(() => {
-    if (!articleId) return;
-    setLoad({ state: "loading" });
-    api.getArticle(articleId).then(
-      (article) => { if (openId.current === articleId) setLoad({ state: "ready", article }); },
+  const wantedNow = useRef(wanted);
+  wantedNow.current = wanted;
+  const editingNow = useRef(editing);
+  editingNow.current = editing;
+  /** `stay`: what is read stays until the answer (another article opened from it); not when it is read again */
+  const loadArticle = useCallback((stay = false) => {
+    // (/read: an article left through it, or just deleted, is not held for the next, nor shown again as it was)
+    if (!wanted) { setShownId(undefined); setLoad({ state: "loading" }); return; }
+    setLoad((l) => (stay && l.state === "ready" && !editingNow.current ? l : { state: "loading" }));
+    const show = (next: Load) => {
+      setShownId(wanted);
+      // back on the one held, and editing it already: its answer does not go under what is typed
+      setLoad((l) => (stay && editingNow.current && l.state === "ready" && l.article.id === wanted ? l : next));
+      // together with the article, not after it was drawn once to be read (?edit)
+      if (openId.current !== wanted) setEditing(new URLSearchParams(window.location.search).has("edit"));
+    };
+    const slow = window.setTimeout(() => {
+      if (wantedNow.current === wanted) setLoad((l) => (l.state === "ready" && l.article.id !== wanted ? { state: "loading" } : l));
+    }, HOLD_MS);
+    api.getArticle(wanted).finally(() => window.clearTimeout(slow)).then(
+      (article) => { if (wantedNow.current === wanted) show({ state: "ready", article }); },
       (err) => {
-        if (openId.current !== articleId) return;
+        if (wantedNow.current !== wanted) return;
         // still in the inbox: read there until it is put in 文件
         if (err instanceof ApiError && err.status === 404 && (err.body as { inbox?: boolean } | undefined)?.inbox) {
-          navigate(`/inbox/read/${encodeURIComponent(articleId)}`, { replace: true });
+          navigate(`/inbox/read/${encodeURIComponent(wanted)}`, { replace: true });
           return;
         }
-        setLoad(err instanceof ApiError && err.status === 404 ? { state: "missing", trash: trashNoticeOf(err) } : { state: "error" });
+        show(err instanceof ApiError && err.status === 404 ? { state: "missing", trash: trashNoticeOf(err) } : { state: "error" });
       },
     );
-  }, [articleId]);
+  }, [wanted]);
   useEffect(() => {
-    loadArticle();
+    loadArticle(true);
     setDrawer(null);
     setMoving(false);
+  }, [loadArticle]);
+  useEffect(() => {
     setSideTab("backlinks");
     setEditing(new URLSearchParams(window.location.search).has("edit"));
-  }, [loadArticle]);
+  }, [articleId]);
 
   // none on /read, though the one left is still loaded; nor while another opens (until it starts loading, the one
   // left is still "ready": shown with the address of the next, it would be asked to go to the next one's ?at=)
@@ -213,8 +244,13 @@ function Reader({ articleId }: { articleId?: string }) {
     if (articleId || !treeRead.current) return;
     const sort = articleSort(deviceStorage());
     const id = articleToOpen(lastArticle(deviceStorage()), articles, buildTree(folders, articles, sort.by, sort.reversed));
-    if (id) navigate(articleHref(id), { replace: true });
+    if (id) { openedItself.current = id; navigate(articleHref(id), { replace: true }); }
   }, [articleId, articles, folders, navigate]);
+  // it went by the tree kept from before, and the article is gone since: another, by the tree as it is now
+  useEffect(() => {
+    if (load.state !== "missing" || !articleId || openedItself.current !== articleId || !treeFresh.current) return;
+    if (!articles.some((a) => a.id === articleId)) { openedItself.current = null; navigate("/read", { replace: true }); }
+  }, [load, articleId, articles, navigate]);
   /** on /read until the tree comes and an article opens: empty only when there is none (or the tree failed) */
   const opening = !articleId && !treeError && !(treeRead.current && articles.length === 0);
   // what was typed here and never sent to the server (no 完成): offered above the article; 編輯 goes on with it
@@ -256,7 +292,11 @@ function Reader({ articleId }: { articleId?: string }) {
   };
   const articleControl = useRef<ArticleControl | null>(null);
   // a highlight to go to (?at=, from a highlight card's mention); the address loses it once it was gone to
-  const search = new URLSearchParams(useSearch());
+  const asked = useSearch();
+  // (the address is the next article's already while this one is held: this one's is what it was)
+  const ownSearch = useRef(asked);
+  if (!held) ownSearch.current = asked;
+  const search = new URLSearchParams(ownSearch.current);
   const at = search.get("at");
   // 文章的版本歷史 (?history): the article's past versions instead of the article; back goes to it
   const historyOpen = search.has("history");
@@ -296,7 +336,7 @@ function Reader({ articleId }: { articleId?: string }) {
     try {
       await api.deleteFolder(folder.id, withContents);
       const inside = folderAndBelow(folder.id, folders);
-      const openWent = articles.some((a) => a.id === articleId && a.folderId && inside.has(a.folderId));
+      const openWent = articles.some((a) => a.id === wanted && a.folderId && inside.has(a.folderId));
       // gone from the list at once, so /read does not open one of them again before the tree comes back
       setArticles((as) => as.filter((a) => !a.folderId || !inside.has(a.folderId)));
       reloadTree();
@@ -349,7 +389,7 @@ function Reader({ articleId }: { articleId?: string }) {
         // gone from the list at once, so /read does not open it again before the tree comes back
         setArticles((as) => as.filter((x) => x.id !== a.id));
         reloadTree();
-        if (a.id === articleId) navigate("/read");
+        if (a.id === wanted) navigate("/read");
       } catch (err) { fail(err, t("ui.delete")); }
     },
     async orderFolders(ids) {
@@ -652,7 +692,7 @@ function Reader({ articleId }: { articleId?: string }) {
   useEffect(() => { setAiChanged(null); setReplaced(undefined); }, [articleId]);
   // (an article AI cannot change, or none: 問 AI need not wait for it)
   useAskPlaceNone(articleId && (load.state === "missing" || load.state === "error" || (article && (fixed || __TRIAL__))) ? articleId : null);
-  useAskPlace(article && !fixed && !__TRIAL__ ? {
+  useAskPlace(article && !held && !fixed && !__TRIAL__ ? {
     scope: "article", id: article.id, agent,
     context: () => editorControl.current?.context() ?? {},
     beforeSend: async () => {
@@ -667,7 +707,7 @@ function Reader({ articleId }: { articleId?: string }) {
   // 全站快捷鍵: e edits, [ the tree (as the ribbon's 文件 does), ] 被提到、畫線與大綱, p the panel beside, n a new note
   // (in the folder of the article open)
   useShortcuts("help.docs", [
-    { key: "e", label: "help.docsEdit", when: !!article && !fixed && !editing && !review, run: () => setEditing(true) },
+    { key: "e", label: "help.docsEdit", when: !!article && !held && !fixed && !editing && !review, run: () => setEditing(true) },
     { key: "[", label: "help.docsTree", run: () => { if (!togglePageSide()) toggleTree(); } },
     { key: "]", label: "help.docsSide", when: !!article, run: toggleSide },
     { key: "p", label: "help.docsPanel", when: !!article && !editing && panel.available, run: panel.toggle },
@@ -750,13 +790,13 @@ function Reader({ articleId }: { articleId?: string }) {
       <div className={`reader${drawer ? ` drawer-${drawer}` : ""}${treeHidden ? " side-hidden" : ""}${panel.open ? " with-panel" : ""}${sideFold ? " side-folded" : ""}${article ? "" : " no-side"}`}>
         <div className="reader-tree">
           {treeError ? <p className="error">{t("reader.tocFailed")}</p> : (
-            <FolderTree folders={folders} articles={articles} activeId={articleId} expanded={expanded} onToggle={toggle}
+            <FolderTree folders={folders} articles={articles} activeId={wanted} expanded={expanded} onToggle={toggle}
               renamingId={renamingId} onRenamed={() => setRenamingId(null)} actions={actions} onReload={fetchTree} onHide={hideTree} />
           )}
         </div>
         <SideDivider label={t("reader.resizeToc")} />
         <div className="reader-paper">
-          <main className="reader-main" style={{ "--article-scale": String(textSize / 100) } as CSSProperties}>
+          <main key={articleId ?? ""} className="reader-main" inert={held} aria-busy={held || undefined} style={{ "--article-scale": String(textSize / 100) } as CSSProperties}>
             {opening && <Loading />}
             {!articleId && !opening && (
               <div className="reader-empty">

@@ -1,4 +1,5 @@
 import { Suspense, useState } from "react";
+import type { SpaceKind } from "@think/shared";
 import { useSeen } from "../shell/seen";
 import { useAskPlaceNone } from "../shell/ask-launch";
 import { TrashedNotice } from "../ui/TrashedNotice";
@@ -13,6 +14,9 @@ const FreeBoardPage = lazyWithReload(() => loadFreeBoard().then((m) => ({ defaul
 const MindMapPage = lazyWithReload(() => loadMindMap().then((m) => ({ default: m.MindMapPage })));
 const LoopDiagramPage = lazyWithReload(() => loadLoopDiagram().then((m) => ({ default: m.LoopDiagramPage })));
 
+/** the editor of this kind downloaded (or not: then drawing it asks again, and says what went wrong) */
+const editorReady = (kind: SpaceKind | undefined) => (kind === "mindmap" ? MindMapPage : kind === "loops" ? LoopDiagramPage : FreeBoardPage).preload();
+
 /**
  * `/s/<id>`: a board, in the editor of its kind. Its elements are read first, once, and handed over (board-load.ts).
  * A mind map or a causal loop diagram never loads Excalidraw, and a free board never loads their code.
@@ -20,7 +24,7 @@ const LoopDiagramPage = lazyWithReload(() => loadLoopDiagram().then((m) => ({ de
 export function SpaceRoute({ params }: { params: { spaceId: string } }) {
   const spaceId = decodeURIComponent(params.spaceId);
   const [again, setAgain] = useState(0);
-  const load = useBoardLoad(spaceId, again);
+  const load = useBoardLoad(spaceId, again, editorReady);
   useSeen("space", load.state === "ready" ? load.data.space.id : undefined);
   const { loading: authLoading } = useAuth();
   // a board not there: 問 AI need not wait for its page

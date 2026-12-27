@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { reloadOnChunkError } from "../src/lazy-with-reload";
+import { createElement, Suspense } from "react";
+import { act, cleanup, render } from "@testing-library/react";
+import { lazyWithReload, reloadOnChunkError } from "../src/lazy-with-reload";
 
 class MemoryStorage {
   private items = new Map<string, string>();
@@ -50,3 +52,29 @@ describe("reloadOnChunkError", () => {
   });
 });
 
+describe("lazyWithReload", () => {
+  const Page = () => createElement("p", null, "頁面");
+  const draw = (Lazy: ReturnType<typeof lazyWithReload>) =>
+    render(createElement(Suspense, { fallback: "載入中" }, createElement(Lazy)));
+
+  it("draws a page downloaded ahead at once, with no loader in between", async () => {
+    const load = vi.fn(async () => ({ default: Page }));
+    const Lazy = lazyWithReload(load);
+    await Lazy.preload();
+    await Lazy.preload();
+    expect(draw(Lazy).container.textContent).toBe("頁面");
+    expect(load).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it("loads when it is drawn otherwise, and a failed download ahead changes nothing", async () => {
+    const load = vi.fn<() => Promise<{ default: typeof Page }>>().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ default: Page });
+    const Lazy = lazyWithReload(load);
+    await Lazy.preload();
+    const { container } = draw(Lazy);
+    expect(container.textContent).toBe("載入中");
+    await act(async () => {});
+    expect(container.textContent).toBe("頁面");
+    cleanup();
+  });
+});

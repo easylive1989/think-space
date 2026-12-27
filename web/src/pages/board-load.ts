@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
-import type { TrashedNotice } from "@think/shared";
+import type { SpaceKind, TrashedNotice } from "@think/shared";
 import { trashNoticeOf } from "../ui/TrashedNotice";
 import { boardKindHint, noteBoardKind } from "./board-kinds";
 import type { SpaceElements } from "./space-load";
@@ -19,8 +19,9 @@ export type BoardLoad =
 /**
  * A board's elements, read once and handed to the editor of its kind (`/s/<id>`, the panel beside what is read). When
  * this tab already knows the board's kind (board-kinds.ts) that editor's code loads meanwhile; the kind read is noted.
+ * `prepare`: waited for before the board is said to be ready (its editor's code), so that one loader is shown, not two.
  */
-export function useBoardLoad(spaceId: string, again = 0): BoardLoad {
+export function useBoardLoad(spaceId: string, again = 0, prepare?: (kind: SpaceKind | undefined) => Promise<void>): BoardLoad {
   const [load, setLoad] = useState<BoardLoad>({ id: spaceId, state: "loading" });
   useEffect(() => {
     let live = true;
@@ -30,8 +31,9 @@ export function useBoardLoad(spaceId: string, again = 0): BoardLoad {
     else if (hint === "loops") void loadLoopDiagram().catch(() => {});
     else if (hint === "free") void loadFreeBoard().catch(() => {});
     api.getElements(spaceId).then(
-      (data) => {
+      async (data) => {
         noteBoardKind(spaceId, data.space.kind);
+        if (live && prepare) await prepare(data.space.kind);
         if (live) setLoad({ id: spaceId, state: "ready", data });
       },
       (err) => {

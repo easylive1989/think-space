@@ -19,6 +19,7 @@ import { summaryTarget, targetHref } from "../search/SearchResults";
 import { missingKeys } from "../settings/browser-keys";
 import { Menu } from "../ui/Menu";
 import { timeAgo } from "../ui/TimeAgo";
+import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
 import { bookPlace, type BookPlace } from "./book-place";
 import { citationsOf, citeView, nameView, noteOf, stepCounts, type Citation } from "./citations";
@@ -316,6 +317,17 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   const lastJobId = agent.jobs.at(-1)?.id;
   useEffect(() => { if (lastJobId) setWithin(lastWithin); }, [agent.threadId, lastJobId]);
 
+  // while another conversation is read, the one shown before it stays (docs/adr/0113-pages-keep-what-they-had.md)
+  const shownJobs = useRef<AgentJob[]>([]);
+  if (!agent.opening) shownJobs.current = agent.jobs;
+  const held = agent.opening && shownJobs.current.length > 0 ? shownJobs.current : null;
+  // the next one is read from where it always was, its top, not from where the one before was scrolled to
+  const wasHeld = useRef(false);
+  useLayoutEffect(() => {
+    if (wasHeld.current && !held && list.current) list.current.scrollTop = 0;
+    wasHeld.current = !!held;
+  }, [!!held]);
+
   // the newest words in sight as they come, unless the owner scrolled up to read
   const last = agent.jobs.at(-1);
   useEffect(() => {
@@ -492,7 +504,10 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
             <button type="button" className="icon-only" aria-label={t("ui.close")} title={t("ui.close")} onClick={onClose}><CloseIcon /></button>
           </header>
           <div className="ask-scroll" ref={list}>
-            {agent.jobs.length === 0 && reviewDay ? (
+            {held ? (
+              // another conversation is being read: the one before stays, only to look at, until it is here
+              <ol className="ask-messages" inert aria-hidden="true">{held.map((job) => <Answer key={job.id} job={job} names={!!reviewDay} onLeave={onClose} onOpen={() => {}} onStop={() => {}} onCopy={() => {}} />)}</ol>
+            ) : agent.opening && !reviewDay ? <Loading size="sm" /> : agent.jobs.length === 0 && reviewDay ? (
               // read, then begun by itself: the button is for when that did not come through
               <div className="ask-empty">
                 <h3>{placeName}</h3>

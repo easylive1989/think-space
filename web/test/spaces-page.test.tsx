@@ -307,3 +307,18 @@ describe("SpacesPage groups", () => {
     });
   });
 });
+
+describe("SpacesPage opened again", () => {
+  it("shows the boards it had at once, then what the server has now", async () => {
+    render(<SpacesPage />);
+    await screen.findByRole("link", { name: /快思慢想/ });
+    cleanup();
+    let answer!: (s: SpaceListItem[]) => void;
+    vi.mocked(api.listSpaces).mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    render(<SpacesPage />);
+    expect(screen.getByRole("link", { name: /快思慢想/ })).toBeTruthy();
+    await act(async () => answer([space("s3", "新的")]));
+    expect(screen.getByRole("link", { name: /新的/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /快思慢想/ })).toBeNull();
+  });
+});

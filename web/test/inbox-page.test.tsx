@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Route, Router, Switch } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 
@@ -16,6 +16,8 @@ vi.mock("../src/api/client", async (orig) => {
 vi.mock("../src/auth/auth", () => ({ useAuth: () => ({ owner: true, loading: false, logout: async () => {} }) }));
 
 import { InboxPage } from "../src/reader/InboxPage";
+import { articleLeft } from "../src/reader/inbox-left";
+import { ApiError } from "../src/api/client";
 
 const feed = (id: string, title: string, unread: number, groupId?: string) =>
   ({ id, url: `https://${id}.example/rss`, title, createdAt: 1, updatedAt: 1, unread, ...(groupId ? { groupId } : {}) });
@@ -356,5 +358,55 @@ describe("InboxPage", () => {
       expect(mocks.updateFeed).toHaveBeenCalledWith("f3", { groupId: "g2" });
       await waitFor(() => expect(within(part("中文")).getByRole("link", { name: /^五點/ })).toBeTruthy());
     });
+  });
+
+  it("the side column stays as an article is read from the list, and one skipped there is gone from it", async () => {
+    mocks.listFeeds.mockResolvedValue([feed("f1", "部落格", 2)]);
+    mocks.inbox.mockResolvedValue([{ ...entry("i1", "第一篇"), article: { id: "a1", title: "第一篇", inboxSince: 1 } }, entry("i2", "第二篇")]);
+    const at = memoryLocation({ path: "/inbox", record: true });
+    render(<Router hook={at.hook} searchHook={at.searchHook}><Switch>
+      <Route path="/inbox/read/:id">{(params) => <InboxPage reading={<p>讀 {params.id}</p>} />}</Route>
+      <Route path="/inbox/:feedId?">{(params) => <InboxPage params={params} />}</Route>
+    </Switch></Router>);
+    const side = (await screen.findByText("部落格", { selector: ".inbox-side-name" })).closest("nav")!;
+    await screen.findByText("第二篇");
+    act(() => at.navigate("/inbox/read/a1"));
+    expect(screen.getByText("讀 a1")).toBeTruthy();
+    expect(screen.queryByText("第二篇")).toBeNull();
+    expect(side.isConnected).toBe(true);
+    // read again on the way back: meanwhile the list has all but the one skipped
+    mocks.inbox.mockClear().mockImplementation(() => new Promise(() => {}));
+    act(() => { articleLeft("a1"); at.navigate("/inbox"); });
+    expect(side.isConnected).toBe(true);
+    expect([...document.querySelectorAll(".inbox-title")].map((e) => e.textContent)).toEqual(["第二篇"]);
+    await waitFor(() => expect(mocks.inbox).toHaveBeenCalled());
+  });
+
+  it("opened again from another area, the list it had is there at once, without what was put in 文件 meanwhile", async () => {
+    mocks.listFeeds.mockResolvedValue([feed("f1", "部落格", 2)]);
+    mocks.inbox.mockResolvedValue([{ ...entry("i1", "第一篇"), article: { id: "a1", title: "第一篇", inboxSince: 1 } }, entry("i2", "第二篇")]);
+    open("/inbox");
+    await screen.findByText("第二篇");
+    act(() => { articleLeft("a1"); });
+    cleanup();
+    mocks.listFeeds.mockImplementation(() => new Promise(() => {}));
+    open("/inbox");
+    expect([...document.querySelectorAll(".inbox-title")].map((e) => e.textContent)).toEqual(["第二篇"]);
+  });
+
+  it("keeps and shows nothing once the server says there is no session", async () => {
+    mocks.listFeeds.mockResolvedValue([feed("f1", "部落格", 1)]);
+    mocks.inboxSources.mockResolvedValue([{ source: "早報", unread: 1 }]);
+    mocks.inbox.mockResolvedValue([entry("i1", "第一篇")]);
+    open("/inbox");
+    await screen.findByText("第一篇");
+    await screen.findByText("早報");
+    cleanup();
+    const over = new ApiError(401, "unauthorized", null);
+    for (const m of [mocks.listFeeds, mocks.inbox, mocks.inboxSources, mocks.listFeedGroups]) m.mockRejectedValue(over);
+    open("/inbox");
+    await waitFor(() => expect(screen.queryByText("早報")).toBeNull());
+    expect(screen.queryByText("第一篇")).toBeNull();
+    expect(screen.queryByText("部落格")).toBeNull();
   });
 });
