@@ -26,6 +26,7 @@ export async function run(h: Harness) {
   const more = page.getByRole("button", { name: "更多動作" });
   await more.click();
   await visible(page.getByRole("menu"));
+  await page.waitForFunction(() => (window as any).__seen.came.includes("menu-in"));
   await page.keyboard.press("Escape");
   equal([await page.getByRole("menu").count(), await focused()], [0, "更多動作"], "the menu is closed as Escape is pressed");
   await noneLeft();
@@ -118,10 +119,14 @@ const watch = (page: Page) => page.addInitScript({ content: `
   const fresh = () => ({ came: [], went: [] });
   window.__seen = fresh();
   window.__take = () => { const s = window.__seen; window.__seen = fresh(); return s; };
+  // (one so short that no frame of a slow machine saw it is heard of all the same)
+  document.addEventListener("animationstart", (e) => { if (/^(menu-in|overlay-in|sheet-in|side-out|ask-rise)/.test(e.animationName) && !window.__seen.came.includes(e.animationName)) window.__seen.came.push(e.animationName); }, true);
+  new MutationObserver((all) => {
+    for (const m of all) for (const el of m.addedNodes) if (el.dataset && "leaving" in el.dataset && !window.__seen.went.includes(el.classList[0])) window.__seen.went.push(el.classList[0]);
+  }).observe(document, { childList: true, subtree: true });
   const look = () => {
     const s = window.__seen;
     for (const a of document.getAnimations?.() ?? []) if (/^(menu-in|overlay-in|sheet-in|side-out|ask-rise)/.test(a.animationName ?? "") && !s.came.includes(a.animationName)) s.came.push(a.animationName);
-    for (const el of document.querySelectorAll("[data-leaving]")) if (!s.went.includes(el.classList[0])) s.went.push(el.classList[0]);
     requestAnimationFrame(look);
   };
   requestAnimationFrame(look);` });
