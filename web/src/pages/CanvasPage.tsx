@@ -67,6 +67,8 @@ import type { SpaceElements } from "./space-load";
 import type { BoardPanel, PanelBoardControl } from "../space-panel/board-panel";
 import { drainInBackground } from "../save/drain";
 import { excalidrawLang } from "../i18n/locale";
+import { keepNow, keptOf } from "../ui/kept";
+import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
 import { spaceKindName } from "../i18n/names";
 
@@ -178,6 +180,9 @@ function selectedAlign(elements: readonly ExcalidrawElement[]) {
 function withStickyColor(el: ExcalidrawElement, color: string): ExcalidrawElement {
   return newElementWith(el, { backgroundColor: color });
 }
+
+/** where a board was left, as Excalidraw says it */
+type LeftAt = Pick<ReturnType<ExcalidrawImperativeAPI["getAppState"]>, "scrollX" | "scrollY" | "zoom">;
 
 function Canvas({ space, initial, serverVersions, revision, cardRevision, sharedCards, quoteCards, panel }: {
   space: SpaceRecord; initial: ExcalidrawElement[]; serverVersions: Record<string, number>; revision: number;
@@ -394,7 +399,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
     if (panel) panel.go(target);
     else followTarget(target, navigate);
   };
-  const goBack = async () => { if (await mayLeaveCanvas()) navigate("/spaces"); };
+  const goBack = async () => { if (await mayLeaveCanvas()) navigate(backTo("/spaces"), { state: BACK }); };
 
   const onCommit = useCallback((id: string, text: string, title?: string) => {
     const excalidraw = apiRef.current;
@@ -424,6 +429,14 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
 
   /** the element a panel shows first: undefined on a page of its own, null for the whole space */
   const panelFocus = useRef(panel ? panel.focus ?? null : undefined);
+  /** the view it was left with, opened again while the site is open: back there, unless a place in it is asked for */
+  const viewKey = `view:${space.id}`;
+  const [opensAt] = useState(() => (panel || new URLSearchParams(window.location.search).has("focus") ? undefined : keptOf<LeftAt>(viewKey)));
+  const isPanel = !!panel;
+  useLayoutEffect(() => () => {
+    const s = apiRef.current?.getAppState();
+    if (!isPanel && s && !s.isLoading) keepNow(viewKey, { scrollX: s.scrollX, scrollY: s.scrollY, zoom: s.zoom } satisfies LeftAt);
+  }, [viewKey, isPanel]);
   const onExcalidrawApi = useCallback((a: ExcalidrawImperativeAPI) => {
     apiRef.current = a;
     setExcalidrawApi(a);
@@ -432,11 +445,11 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
     if (focus) {
       requestAnimationFrame(() => focusElement(focus));
       if (panelFocus.current === undefined) history.replaceState(history.state, "", window.location.pathname);
-    } else {
+    } else if (!opensAt) {
       // a space opens showing all of it (never enlarged past 100%); readers zoom in from there
       requestAnimationFrame(() => requestAnimationFrame(showAll));
     }
-  }, [focusElement, showAll]);
+  }, [focusElement, showAll, opensAt]);
 
   /** opens a mentioned or related element, here or in its own space; a shared card's copy here when it has one */
   const open = async (summary: ElementSummary | undefined, id: string) => {
@@ -1002,8 +1015,8 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
   // lines and text start in the board's own look (NEW_SHAPE_APP_STATE), which Excalidraw's panel can still change.
   const initialData = useMemo(() => ({
     elements: initial, files: Object.fromEntries(filesForScene(initial).map((f) => [f.id, f])),
-    appState: { viewBackgroundColor: "#ffffff", objectsSnapModeEnabled: true, ...NEW_SHAPE_APP_STATE }, scrollToContent: true,
-  }), [initial]);
+    appState: { viewBackgroundColor: "#ffffff", objectsSnapModeEnabled: true, ...NEW_SHAPE_APP_STATE, ...opensAt }, scrollToContent: !opensAt,
+  }), [initial, opensAt]);
 
   /** Excalidraw awaits this before inserting an image: the upload must succeed first (P7) */
   const uploadImage = useCallback(async (file: File) => {

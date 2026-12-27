@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from "react";
-import { Redirect, Route, Switch, useLocation } from "wouter";
+import { Redirect, Route, Router, Switch, useLocation } from "wouter";
 import { AuthProvider, useAuth } from "./auth/auth";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -21,6 +21,7 @@ import { EmbedBoard } from "./embed/EmbedBoard";
 import { EMBED_PREFIX } from "./embed/embed-messages";
 import { AskLauncher } from "./shell/AskLauncher";
 import { preloadWhenIdle } from "./shell/preload";
+import { Places, useSiteLocation } from "./shell/places";
 import { InboxArticleLoading } from "./reader/InboxArticleLoading";
 import { Shortcuts } from "./shell/ShortcutListener";
 import { openAsk } from "./shell/ask-launch";
@@ -50,9 +51,11 @@ const loadingPage = <Loading />;
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Shell />
-    </AuthProvider>
+    <Router hook={useSiteLocation}>
+      <AuthProvider>
+        <Shell />
+      </AuthProvider>
+    </Router>
   );
 }
 
@@ -77,6 +80,7 @@ function Shell() {
       {ribbon && <AppRibbon />}
       {__TRIAL__ && <TrialUpdate />}
       <Pages />
+      <Places />
       {tabs && <AppTabBar />}
       {owner && <SiteSearch />}
       {/* 問 AI: a floating button on every page of the owner's, and its dialog (the trial's says it is the site's) */}

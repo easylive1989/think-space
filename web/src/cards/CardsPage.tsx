@@ -140,7 +140,19 @@ function Wall() {
     inFlight.current = true;
     setFailed(false);
     setWall((w) => (w?.key === wallKey ? w : keptOf<WallShown>(wallKey) ?? w));
-    api.listCards({ kind: filter.kind, space: filter.space, q: searched || undefined, limit: PAGE }).then(
+    // opened again, the wall is as long as it was: where it was scrolled to is there
+    const long = keptOf<WallShown>(wallKey)?.cards.length ?? 0;
+    const read = async () => {
+      const page = (before?: string) => api.listCards({ kind: filter.kind, space: filter.space, q: searched || undefined, limit: PAGE, ...(before ? { before } : {}) });
+      const all = await page();
+      while (all.next && all.cards.length < long && n === asked.current) {
+        const p = await page(all.next);
+        all.cards = [...all.cards, ...p.cards];
+        all.next = p.next;
+      }
+      return all;
+    };
+    read().then(
       (p) => {
         if (n !== asked.current) return;
         inFlight.current = false;

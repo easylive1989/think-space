@@ -22,6 +22,7 @@ import { useBoardSync } from "../diagram/use-board-sync";
 import { reviewItems } from "../diagram/board-review";
 import { useDiagramAgent } from "../diagram/use-diagram-agent";
 import { useCover, usePanelHead } from "../diagram/use-overlay";
+import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
 import { EditSpaceDialog, type SpacePatch } from "../pages/EditSpaceDialog";
 import type { SpaceElements } from "../pages/space-load";
@@ -239,7 +240,7 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
 
   const copyLink = () => copyBoardLink(space.id, showNotice);
   const saveSpace = (patch: SpacePatch) => saveSpaceChange(watch, info, () => api.updateSpace(space.id, patch));
-  const goBack = async () => { if (await mayLeave()) navigate("/spaces"); };
+  const goBack = async () => { if (await mayLeave()) navigate(backTo("/spaces"), { state: BACK }); };
 
   // ---- changing the diagram
   const focusView = () => view.current?.focus();
@@ -525,7 +526,7 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
         editing={editing?.id ?? null} editor={editor} connecting={connecting}
         onConnectTarget={(id) => setConnecting((c) => (c ? { ...c, target: id } : c))}
         onConnect={linkVars} onConnectCancel={() => setConnecting(null)} onKeyDown={reviewing ? noop : onKeyDown} onEdit={(id) => startEdit(id, "end")}
-        onAddNext={addNextAndEdit} onMention={onMention} onZoom={setZoom} initialFocus={initialFocus} cover={cover} />
+        onAddNext={addNextAndEdit} onMention={onMention} onZoom={setZoom} initialFocus={initialFocus} remember={!panel} cover={cover} />
       {diagram.nodes.length === 0 && (
         <div className="empty-state loop-empty">
           <p>{t("loop.empty")}</p>
