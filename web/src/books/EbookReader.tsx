@@ -31,6 +31,8 @@ import { Loading } from "../ui/Loading";
 import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
 import { useTitle } from "../ui/title";
+import { aheadOf, takeAheadOf } from "../shell/ahead";
+import { bookPageHref } from "./shelf";
 
 // pdf.js comes with it, and only to read a PDF; foliate-js only to read an EPUB
 const PdfReader = lazyWithReload(() => import("./PdfReader"));
@@ -112,7 +114,10 @@ const BackLink = () => (
 function EbookReader({ bookId }: { bookId: string }) {
   const [, navigate] = useLocation();
   const phone = useMedia(BOOK_PHONE);
-  const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [load, setLoad] = useState<Load>(() => {
+    const book = aheadOf<EbookRecord>(bookPageHref(bookId));
+    return book ? { state: "ready", book } : { state: "loading" };
+  });
   const [backlinks, setBacklinks] = useState<EbookBacklinks>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -151,7 +156,7 @@ function EbookReader({ bookId }: { bookId: string }) {
 
   useEffect(() => {
     let alive = true;
-    api.getEbook(bookId).then(
+    (takeAheadOf<EbookRecord>(bookPageHref(bookId)) ?? api.getEbook(bookId)).then(
       (book) => { if (alive) setLoad({ state: "ready", book }); },
       (err) => { if (alive) setLoad(err instanceof ApiError && err.status === 404 ? { state: "missing" } : { state: "error" }); },
     );
@@ -392,7 +397,7 @@ function EbookReader({ bookId }: { bookId: string }) {
                   aria-expanded={tocOpen} onClick={toggleToc}><TreeIcon /></button>
                 <BackLink />
                 <div className="book-bar-name">
-                  <h1 className="book-bar-title" title={book.title}>{book.title}</h1>
+                  <h1 className="book-bar-title" data-grown="" title={book.title}>{book.title}</h1>
                   {mentions !== null && (
                     <button type="button" className="book-mentioned link" onClick={() => openSide("backlinks")}>
                       {mentions > 0 ? t("reader.mentionedByN", { n: mentions }) : t("reader.notMentioned")}

@@ -8,7 +8,9 @@ import { SiteHeader } from "../pages/SiteHeader";
 import { coverFor, coverUrl } from "../pages/book-cover";
 import { Menu } from "../ui/Menu";
 import { MoreIcon } from "../reader/icons";
-import { bookPageHref, formatName, readLabel } from "./shelf";
+import { aheadOf, takeAheadOf } from "../shell/ahead";
+import { keptOf } from "../ui/kept";
+import { bookHref, bookPageHref, formatName, readLabel } from "./shelf";
 import { sendEbook } from "./upload";
 import { NotesPicker, type Notes } from "./NotesPicker";
 import { CategorySelect } from "./CategorySelect";
@@ -66,12 +68,12 @@ const PAUSE_MS = 600;
 
 function Book({ id }: { id: string }) {
   const [, navigate] = useLocation();
-  const [book, setBookState] = useState<BookRecord | null | undefined>(undefined);
-  const [draft, setDraftState] = useState<Draft | null>(null);
+  const [book, setBookState] = useState<BookRecord | null | undefined>(() => aheadOf<BookRecord>(bookHref(id)));
+  const [draft, setDraftState] = useState<Draft | null>(() => (book ? draftOf(book) : null));
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   /** the shelf's e-books, its own file among them */
-  const [ebooks, setEbooks] = useState<EbookRecord[]>([]);
+  const [ebooks, setEbooks] = useState<EbookRecord[]>(() => keptOf("books") ?? []);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState<string | null>(null);
   const [status, setStatus] = useState<Partial<Record<Place, Status>>>({});
@@ -81,8 +83,8 @@ function Book({ id }: { id: string }) {
   const filePicker = useRef<HTMLInputElement>(null);
 
   // what the saves read, as they run one after another, each from the version the one before it left
-  const bookRef = useRef<BookRecord | null | undefined>(undefined);
-  const draftRef = useRef<Draft | null>(null);
+  const bookRef = useRef(book);
+  const draftRef = useRef(draft);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
@@ -101,7 +103,9 @@ function Book({ id }: { id: string }) {
 
   useEffect(() => {
     let alive = true;
-    api.getBook(id).then((b) => { if (alive) show(b); }, () => { if (alive) setBook(null); });
+    const came = !!bookRef.current;
+    // (drawn already: typing may have begun)
+    (takeAheadOf<BookRecord>(bookHref(id)) ?? api.getBook(id)).then((b) => { if (alive && !came) show(b); }, () => { if (alive) setBook(null); });
     api.listEbooks().then((list) => { if (alive) setEbooks(list); }, () => {});
     api.listBookCategories().then((list) => { if (alive) setCategories(list.map((c) => c.name)); }, () => {});
     api.listArticles().then((list) => { if (alive) setArticles([...list].sort((a, b) => b.updatedAt - a.updatedAt)); }, () => {});
@@ -263,7 +267,7 @@ function Book({ id }: { id: string }) {
           <aside className="listed-book-side">
             <div className="listed-book-cover">
               <div className="listed-book-cover-art">
-                <div className={`book-cover${cover ? " has-image" : ""}`} style={cover ? undefined : coverFor(book.id)}>
+                <div data-grown="" className={`book-cover${cover ? " has-image" : ""}`} style={cover ? undefined : coverFor(book.id)}>
                   {cover
                     ? <img className="cover-image" src={coverUrl(cover)} alt={t("books.coverOf", { title: book.title })} decoding="async" />
                     : <span className="book-title">{book.title}</span>}

@@ -51,7 +51,7 @@ export function CanvasTitle({ spaceName, groupName, onEdit, onCopyLink, onShowAl
   if (!onEdit) {
     return (
       <>
-        {!compact && <strong className="space-name" title={spaceName}>{spaceName}</strong>}
+        {!compact && <strong className="space-name" data-grown="" title={spaceName}>{spaceName}</strong>}
         {onShowAll && <button onClick={onShowAll}>{t("canvas.showAll")}</button>}
       </>
     );
@@ -92,7 +92,7 @@ export function CanvasTitle({ spaceName, groupName, onEdit, onCopyLink, onShowAl
             onClick={() => setOpen((o) => !o)}>
             {/* the › goes with the group when there is no room for it */}
             {groupName && <span className="space-group">{groupName}<span className="crumb" aria-hidden="true">›</span></span>}
-            <span className="space-label"><strong className="space-name">{spaceName}</strong><ChevronIcon /></span>
+            <span className="space-label"><strong className="space-name" data-grown="">{spaceName}</strong><ChevronIcon /></span>
           </button>
         )}
         {open && (

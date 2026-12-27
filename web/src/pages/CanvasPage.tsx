@@ -432,6 +432,8 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
   /** the view it was left with, opened again while the site is open: back there, unless a place in it is asked for */
   const viewKey = `view:${space.id}`;
   const [opensAt] = useState(() => (panel || new URLSearchParams(window.location.search).has("focus") ? undefined : keptOf<LeftAt>(viewKey)));
+  // not seen until it shows all of the board: it is drawn at 100% first
+  const [fitted, setFitted] = useState(!!opensAt);
   const isPanel = !!panel;
   useLayoutEffect(() => () => {
     const s = apiRef.current?.getAppState();
@@ -443,11 +445,12 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
     // arriving from a mention in another space: /s/<space>?focus=<element> (in a panel, the panel says)
     const focus = panelFocus.current ?? (panelFocus.current === undefined ? new URLSearchParams(window.location.search).get("focus") : null);
     if (focus) {
+      setFitted(true);
       requestAnimationFrame(() => focusElement(focus));
       if (panelFocus.current === undefined) history.replaceState(history.state, "", window.location.pathname);
     } else if (!opensAt) {
       // a space opens showing all of it (never enlarged past 100%); readers zoom in from there
-      requestAnimationFrame(() => requestAnimationFrame(showAll));
+      requestAnimationFrame(() => requestAnimationFrame(() => { showAll(); setFitted(true); }));
     }
   }, [focusElement, showAll, opensAt]);
 
@@ -1064,7 +1067,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
   };
 
   return (
-    <div ref={wrapRef} className={`canvas-page${panel ? " in-panel" : ""}${owner ? "" : " visitor"}${readOnly ? " readonly" : ""}${reviewing ? " reviewing" : ""}`} onDoubleClickCapture={onDoubleClickCapture}>
+    <div ref={wrapRef} className={`canvas-page${fitted ? "" : " fitting"}${panel ? " in-panel" : ""}${owner ? "" : " visitor"}${readOnly ? " readonly" : ""}${reviewing ? " reviewing" : ""}`} onDoubleClickCapture={onDoubleClickCapture}>
       <Excalidraw
         excalidrawAPI={onExcalidrawApi}
         initialData={initialData}

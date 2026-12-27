@@ -20,12 +20,12 @@ function BoardCardViewInner({ spaceId, onOpen, resolver = mentionResolver }: {
     const cover = coverFor(summary.spaceId);
     const KindIcon = summary.boardKind ? KIND_ICONS[summary.boardKind] : BoardIcon;
     return (
-      <div className="board-card">
+      <div className="board-card" data-grows={`/s/${encodeURIComponent(summary.spaceId)}`}>
         <div className={`board-cover${summary.coverFileId ? " has-image" : ""}`} style={summary.coverFileId ? undefined : cover}>
           {summary.coverFileId && <img src={coverUrl(summary.coverFileId)} alt="" loading="lazy" decoding="async" />}
         </div>
         <div className="board-bar">
-          <button type="button" className="board-open" title={t("canvas.openBoard", { label: summary.label })} aria-label={t("canvas.openBoard", { label: summary.label })}
+          <button type="button" className="board-open" data-grows-part="" title={t("canvas.openBoard", { label: summary.label })} aria-label={t("canvas.openBoard", { label: summary.label })}
             onClick={(e) => { e.stopPropagation(); onOpen(spaceId); }}>{summary.label}</button>
           {summary.boardKind
             ? <span className="board-kind"><KindIcon />{spaceKindName(summary.boardKind)}</span>

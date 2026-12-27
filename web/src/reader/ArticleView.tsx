@@ -387,7 +387,7 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
 
   return (
     <article className="article-read">
-      <h1 className="article-title" tabIndex={-1}>{text.title}</h1>
+      <h1 className="article-title" data-grown="" tabIndex={-1}>{text.title}</h1>
       <p className="article-meta muted">
         {article.sourceUrl
           ? <span>{article.audioUrl ? "Podcast" : t("reader.webArticle")} · <a href={article.sourceUrl} target="_blank" rel="noreferrer noopener" title={t("reader.openOriginal")}>

@@ -57,7 +57,7 @@ export function EntryBody({ item, extra, error, onRead, icons }: {
     <div className="inbox-entry">
       <div className="inbox-title-row">
         {onRead ? (
-          <a id={`inbox-title-${item.id}`} className="inbox-title" href={item.article ? `/inbox/read/${encodeURIComponent(item.article.id)}` : item.url || "#"}
+          <a id={`inbox-title-${item.id}`} className="inbox-title" data-grows-part="" href={item.article ? `/inbox/read/${encodeURIComponent(item.article.id)}` : item.url || "#"}
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
               e.preventDefault();

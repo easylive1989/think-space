@@ -4083,9 +4083,9 @@ html[data-motion] .ask-fab { view-transition-name: ask; }
 ::view-transition-new(root) { animation: page-in 140ms ease-out both; }
 /* on the paper the words of the two are not seen through each other: the old go first, to the bare paper under its gray edge */
 @media (min-width: 800px) and (min-height: 480px) {
-  html[data-motion]:has(.with-ribbon)::view-transition { background: linear-gradient(var(--bg-shell) var(--page-edge), var(--bg) var(--page-edge)); }
-  html[data-motion]:has(.with-ribbon)::view-transition-old(root) { animation: page-in var(--motion-exit) var(--ease-out) both reverse; }
-  html[data-motion]:has(.with-ribbon)::view-transition-new(root) { animation: page-in 180ms 50ms ease-out both; }
+  html[data-motion]:not([data-grow]):has(.with-ribbon)::view-transition { background: linear-gradient(var(--bg-shell) var(--page-edge), var(--bg) var(--page-edge)); }
+  html[data-motion]:not([data-grow]):has(.with-ribbon)::view-transition-old(root) { animation: page-in var(--motion-exit) var(--ease-out) both reverse; }
+  html[data-motion]:not([data-grow]):has(.with-ribbon)::view-transition-new(root) { animation: page-in 180ms 50ms ease-out both; }
 }
 ::view-transition-new(side) { animation: page-in 180ms ease-out both; }
 /* what only the new page has is drawn over what both have: the shell stays on top of it */
@@ -4101,6 +4101,24 @@ html[data-motion] .ask-fab { view-transition-name: ask; }
 ::view-transition-new(tabs):only-child { animation: foot-out var(--motion-move) var(--ease-move) both reverse; }
 ::view-transition-old(ask):only-child { animation: page-in var(--motion-exit) var(--ease-out) both reverse; }
 ::view-transition-new(ask):only-child { animation: page-in 180ms ease-out both; }
+/* a card of a list becomes its page, seen through an opening that goes from the card to the whole window, and the page
+   goes back into it (shell/grow.ts); what the card and the page both have (a title, a cover) goes along */
+html[data-grow]::view-transition { background: var(--bg-shell); }
+html[data-grow]::view-transition-image-pair(root) { isolation: isolate; }
+html[data-grow="into"]::view-transition-old(root), html[data-grow="back"]::view-transition-new(root) { animation: none; }
+html[data-grow="into"]::view-transition-new(root) { animation: grow-open var(--motion-enter) var(--ease-move) both; }
+html[data-grow="back"]::view-transition-old(root) { z-index: 1; animation: grow-open 240ms var(--ease-move) both reverse; }
+html[data-grow]::view-transition-group(grown-part) { z-index: 1; animation-duration: var(--motion-enter); }
+html[data-grow="back"]::view-transition-group(grown-part) { animation-duration: 240ms; }
+::view-transition-old(grown-part), ::view-transition-new(grown-part) { width: auto; height: 100%; }
+::view-transition-old(grown-part) { animation: page-in var(--motion-exit) var(--ease-out) both reverse; }
+::view-transition-new(grown-part) { animation: page-in 180ms ease-out both; }
+@keyframes grow-open {
+  from { opacity: 0; clip-path: inset(var(--grow-from) round var(--radius-md)); }
+  30% { opacity: 1; }
+  to { clip-path: inset(0 round 0); }
+}
+.canvas-page.fitting .excalidraw :is(canvas, .excalidraw__embeddable-container) { opacity: 0; }
 @keyframes page-in { from { opacity: 0; } }
 @keyframes side-out { to { transform: translateX(-100%); } }
 @keyframes foot-out { to { transform: translateY(calc(100% + 24px)); } }
@@ -4108,6 +4126,6 @@ html[data-motion] .ask-fab { view-transition-name: ask; }
 @keyframes from-left { from { opacity: 0; transform: translateX(-24px); } }
 /* a phone goes one deeper to the right, and back to the left */
 @media (max-width: 799.98px), (max-height: 479.98px) {
-  html[data-motion="into"]::view-transition-new(root) { animation: from-right 240ms var(--ease-move) both; }
-  html[data-motion="back"]::view-transition-new(root) { animation: from-left 240ms var(--ease-move) both; }
+  html[data-motion="into"]:not([data-grow])::view-transition-new(root) { animation: from-right 240ms var(--ease-move) both; }
+  html[data-motion="back"]:not([data-grow])::view-transition-new(root) { animation: from-left 240ms var(--ease-move) both; }
 }
