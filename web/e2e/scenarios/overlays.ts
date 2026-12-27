@@ -19,6 +19,8 @@ export async function run(h: Harness) {
   await watch(page);
   const took = () => page.evaluate(() => (window as any).__take()) as Promise<{ came: string[]; went: string[] }>;
   const noneLeft = () => eventually(() => page.locator("[data-leaving]").count(), 0, "nothing of it stays in the page", 2000);
+  /** the picture of what went is drawn a frame after it is gone */
+  const pictured = (of: string) => page.waitForFunction((c) => (window as any).__seen.went.includes(c), of, { timeout: 5000 });
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
 
   // 1. a menu: out of its button, and a picture of it fades; the focus is on the button at once
@@ -29,6 +31,7 @@ export async function run(h: Harness) {
   await page.waitForFunction(() => (window as any).__seen.came.includes("menu-in"));
   await page.keyboard.press("Escape");
   equal([await page.getByRole("menu").count(), await focused()], [0, "更多動作"], "the menu is closed as Escape is pressed");
+  await pictured("menu-list");
   await noneLeft();
   let got = await took();
   equal([got.came.includes("menu-in"), got.went], [true, ["menu-list"]], "the menu comes and goes");
@@ -43,6 +46,7 @@ export async function run(h: Harness) {
   await page.keyboard.press("Escape");
   await gone(asked);
   equal(await focused(), "更多動作", "back where it was asked from");
+  await pictured("modal");
   await noneLeft();
   got = await took();
   equal([got.came.includes("overlay-in"), got.went.includes("modal")], [true, true], "the question comes and goes");
@@ -80,6 +84,7 @@ export async function run(h: Harness) {
   await visible(page.locator(".toast.inbox-skipped"));
   await page.locator(".toast.inbox-skipped").getByRole("button", { name: "復原" }).click();
   await gone(page.locator(".toast.inbox-skipped:not([data-leaving])"));
+  await pictured("toast");
   await noneLeft();
   got = await took();
   equal([got.came.includes("overlay-in"), got.went], [true, ["toast"]], "the notice comes and goes");
