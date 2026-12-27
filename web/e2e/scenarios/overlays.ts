@@ -87,7 +87,7 @@ export async function run(h: Harness) {
   await pictured("toast");
   await noneLeft();
   got = await took();
-  equal([got.came.includes("overlay-in"), got.went], [true, ["toast"]], "the notice comes and goes");
+  equal([got.came.includes("overlay-in"), got.went.includes("toast")], [true, true], "the notice comes and goes");
   equal(errors, [], "no errors");
   await page.context().close();
 

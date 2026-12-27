@@ -21,6 +21,7 @@ import { useModalFocus } from "../ui/modal-focus";
 import { useKept } from "../ui/kept";
 import { confirmFirst } from "../ui/confirm";
 import { leaving } from "../ui/leaving";
+import { MakeRoom } from "../ui/MakeRoom";
 
 const ACCEPT = ".pdf,.epub,application/pdf,application/epub+zip";
 
@@ -194,6 +195,8 @@ function Shelf() {
                     onYear={(year) => navigate(shelfHref(only, keepQuery, { year: year === now.year ? null : year }))}
                     onPick={(pick) => navigate(shelfHref(pick ? null : only, keepQuery, pick ? { finished: pick } : { year: cardYear === now.year ? null : cardYear }))} />
                 )}
+                <MakeRoom items=".book-row" still={typed.trim() !== ""}
+                  of={finished ? picked.map((i) => i.book.id).join() : visible.map((sec) => `${sec.category}:${sec.items.map((i) => i.book.id).join()}`).join(";")} />
                 {finished ? (
                   <section className="book-section finished-books" aria-label={finishedLabel(finished)}>
                     <div className="notice finished-note" role="status">
@@ -228,7 +231,7 @@ function EbookTile({ book, onRename, onCategory, onDelete }: {
 }) {
   const cover = book.coverFileId;
   return (
-    <li className="space-row book-row">
+    <li className="space-row book-row" data-id={book.id}>
       <div className="cover-wrap">
         <Link href={bookPageHref(book.id)} data-grows={bookPageHref(book.id)} className={`book-cover${cover ? " has-image" : ""}`} style={cover ? undefined : coverFor(book.id)}>
           {cover && <img className="cover-image" src={coverUrl(cover)} alt="" loading="lazy" decoding="async" />}
@@ -251,7 +254,7 @@ function EbookTile({ book, onRename, onCategory, onDelete }: {
 function BookTile({ book }: { book: BookRecord }) {
   const cover = book.coverFileId;
   return (
-    <li className="space-row book-row listed-row">
+    <li className="space-row book-row listed-row" data-id={book.id}>
       <div className="cover-wrap">
         <Link href={bookHref(book.id)} data-grows={bookHref(book.id)} data-grows-part="" className={`book-cover${cover ? " has-image" : ""}`} style={cover ? undefined : coverFor(book.id)}>
           {cover && <img className="cover-image" src={coverUrl(cover)} alt="" loading="lazy" decoding="async" />}
@@ -272,7 +275,7 @@ function LinkedBookTile({ book, file }: { book: BookRecord; file: EbookRecord })
   const [, navigate] = useLocation();
   const cover = book.coverFileId ?? file.coverFileId;
   return (
-    <li className="space-row book-row">
+    <li className="space-row book-row" data-id={book.id}>
       <div className="cover-wrap">
         <Link href={bookPageHref(file.id)} data-grows={bookPageHref(file.id)} className={`book-cover${cover ? " has-image" : ""}`} style={cover ? undefined : coverFor(book.id)}>
           {cover && <img className="cover-image" src={coverUrl(cover)} alt="" loading="lazy" decoding="async" />}

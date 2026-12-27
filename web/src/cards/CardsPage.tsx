@@ -20,6 +20,7 @@ import {
   boardsOf, ConfirmDelete, HighlightEditDialog, StickyEditDialog, PlaceDialog,
 } from "./WallEditDialogs";
 import { t } from "../i18n";
+import { MakeRoom } from "../ui/MakeRoom";
 
 const PAGE = 60;
 /** how long typing rests before the wall asks for what it is for */
@@ -265,6 +266,7 @@ function Wall() {
           : cards === null ? <Loading />
             : (
               <>
+                <MakeRoom items=".wall-card" of={cards.map((c) => c.id).join()} still={searched !== ""} />
                 {cards.length === 0 && !next && !focused
                   ? <p className="muted cards-empty">{searching ? t("cards.noMatch", { q: searched }) : filtered ? t("cards.noMatchAny") : t("cards.empty")}</p>
                   : (
