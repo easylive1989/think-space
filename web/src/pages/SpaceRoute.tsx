@@ -1,21 +1,12 @@
 import { Suspense, useState } from "react";
-import type { SpaceKind } from "@think/shared";
 import { useSeen } from "../shell/seen";
 import { useAskPlaceNone } from "../shell/ask-launch";
 import { TrashedNotice } from "../ui/TrashedNotice";
 import { useAuth } from "../auth/auth";
-import { lazyWithReload } from "../lazy-with-reload";
 import { Loading } from "../ui/Loading";
 import { NotFoundPage } from "./NotFoundPage";
-import { loadFreeBoard, loadLoopDiagram, loadMindMap, useBoardLoad } from "./board-load";
+import { editorReady, FreeBoardPage, LoopDiagramPage, MindMapPage, useBoardLoad } from "./board-load";
 import { t } from "../i18n";
-
-const FreeBoardPage = lazyWithReload(() => loadFreeBoard().then((m) => ({ default: m.FreeBoardPage })));
-const MindMapPage = lazyWithReload(() => loadMindMap().then((m) => ({ default: m.MindMapPage })));
-const LoopDiagramPage = lazyWithReload(() => loadLoopDiagram().then((m) => ({ default: m.LoopDiagramPage })));
-
-/** the editor of this kind downloaded (or not: then drawing it asks again, and says what went wrong) */
-const editorReady = (kind: SpaceKind | undefined) => (kind === "mindmap" ? MindMapPage : kind === "loops" ? LoopDiagramPage : FreeBoardPage).preload();
 
 /**
  * `/s/<id>`: a board, in the editor of its kind. Its elements are read first, once, and handed over (board-load.ts).

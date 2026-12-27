@@ -596,7 +596,8 @@ export function InboxView(props: {
     // the trial has no AI; an HTML article is only read
     const translatable = !__TRIAL__ && item.article?.format !== "html";
     return (
-      <li key={item.id} className="inbox-item" data-id={item.id}>
+      <li key={item.id} className="inbox-item" data-id={item.id}
+        data-grows={item.article && `/inbox/read/${encodeURIComponent(item.article.id)}`}>
         <EntryBody item={item} icons={statusIcons(item, left, running)} onRead={() => void read(item, true)} {...(error?.id === item.id ? { error: error.text } : {})} />
         <div className="inbox-actions">
           <button type="button" className="primary" data-key="o" disabled={busy.has(item.id)} aria-describedby={`inbox-title-${item.id}`}

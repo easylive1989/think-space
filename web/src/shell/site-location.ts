@@ -44,18 +44,23 @@ export function go(to: string, opts: { replace?: boolean; state?: unknown } = {}
   const enter = () => {
     // (another was asked for in the frame between)
     if (mine !== asked) return;
+    popping = false;
     leavePlace();
     push(to, { state: enterEntry(state, false) });
     arriveOn(state?.back === true ? "back" : "link", from);
     show();
   };
   const coming = motion !== "none" && moves() ? prepare(next.pathname) : undefined;
-  if (!coming) return change(motion, enter);
+  const move = () => change(motion, enter, { from, to: next.pathname });
+  if (!coming) return move();
+  void soon(coming).then(() => { if (mine === asked) move(); });
+}
+
+/** done, or waited for long enough */
+function soon(coming: Promise<unknown>): Promise<unknown> {
   let timer = 0;
-  void Promise.race([coming.catch(() => {}), new Promise((r) => { timer = window.setTimeout(r, READY_MS); })]).then(() => {
-    window.clearTimeout(timer);
-    if (mine === asked) change(motion, enter);
-  });
+  return Promise.race([coming.catch(() => {}), new Promise((r) => { timer = window.setTimeout(r, READY_MS); })])
+    .finally(() => window.clearTimeout(timer));
 }
 
 export const useSitePath = () => useSyncExternalStore(subscribe, () => shown.path);
@@ -68,15 +73,21 @@ export function followHistory(): () => void {
   const stopPlaces = keepPlaces();
   const stopSkipping = skipWhenTouched();
   const onPop = (e: PopStateEvent) => {
-    asked++;
+    const mine = ++asked;
     leavePlace();
     nameOfEntry();
     arriveOn("popped");
     popping = true;
+    const from = shown.path;
+    const to = location.pathname;
     const enter = () => { popping = false; show(); };
     // (a phone's swipe back has moved the page already)
-    if ((e as { hasUAVisualTransition?: boolean }).hasUAVisualTransition) enter();
-    else change(motionOf(shown.path, location.pathname, isNarrow()), enter);
+    if ((e as { hasUAVisualTransition?: boolean }).hasUAVisualTransition) return enter();
+    const motion = motionOf(from, to, isNarrow());
+    const move = () => change(motion, enter, { from, to });
+    const coming = motion !== "none" && moves() ? prepare(to) : undefined;
+    if (!coming) return move();
+    void soon(coming).then(() => { if (mine === asked) move(); });
   };
   // a page taking what it was asked for out of its address (?focus), in place
   const onReplaced = () => { if (!popping) show(); };

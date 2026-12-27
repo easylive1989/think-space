@@ -38,14 +38,14 @@ function SpaceRow({ space, onEdit, onDragStart, onDragEnd }: {
     })} onDragEnd={onDragEnd}>
       <div className="board-tile">
         {/* the link's name is the space's: the thumbnail is a picture only */}
-        <Link href={`/s/${encodeURIComponent(space.id)}`} className="board-link"
+        <Link href={`/s/${encodeURIComponent(space.id)}`} className="board-link" data-grows={`/s/${encodeURIComponent(space.id)}`}
           onPointerEnter={() => preloadBoard(space.kind)} onPointerDown={() => preloadBoard(space.kind)}>
           <span className="board-thumb" aria-hidden="true">
             {space.coverFileId
               ? <img className="cover-image" src={coverUrl(space.coverFileId)} alt="" loading="lazy" decoding="async" />
               : <BoardArt id={space.id} kind={space.kind} />}
           </span>
-          <span className="board-name">{space.name}</span>
+          <span className="board-name" data-grows-part="">{space.name}</span>
         </Link>
         <div className="board-meta">
           {space.kind && <span className="board-type">{spaceKindName(space.kind)}</span>}

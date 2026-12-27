@@ -228,7 +228,7 @@ function EbookTile({ book, onRename, onCategory, onDelete }: {
   return (
     <li className="space-row book-row">
       <div className="cover-wrap">
-        <Link href={bookPageHref(book.id)} className={`book-cover${cover ? " has-image" : ""}`} style={cover ? undefined : coverFor(book.id)}>
+        <Link href={bookPageHref(book.id)} data-grows={bookPageHref(book.id)} className={`book-cover${cover ? " has-image" : ""}`} style={cover ? undefined : coverFor(book.id)}>
           {cover && <img className="cover-image" src={coverUrl(cover)} alt="" loading="lazy" decoding="async" />}
           {/* with an image the title stays the link's name, for screen readers */}
           <span className={cover ? "visually-hidden" : "book-title"}>{book.title}</span>
@@ -251,7 +251,7 @@ function BookTile({ book }: { book: BookRecord }) {
   return (
     <li className="space-row book-row listed-row">
       <div className="cover-wrap">
-        <Link href={bookHref(book.id)} className={`book-cover${cover ? " has-image" : ""}`} style={cover ? undefined : coverFor(book.id)}>
+        <Link href={bookHref(book.id)} data-grows={bookHref(book.id)} data-grows-part="" className={`book-cover${cover ? " has-image" : ""}`} style={cover ? undefined : coverFor(book.id)}>
           {cover && <img className="cover-image" src={coverUrl(cover)} alt="" loading="lazy" decoding="async" />}
           <span className={cover ? "visually-hidden" : "book-title"}>{book.title}</span>
         </Link>
@@ -272,7 +272,7 @@ function LinkedBookTile({ book, file }: { book: BookRecord; file: EbookRecord })
   return (
     <li className="space-row book-row">
       <div className="cover-wrap">
-        <Link href={bookPageHref(file.id)} className={`book-cover${cover ? " has-image" : ""}`} style={cover ? undefined : coverFor(book.id)}>
+        <Link href={bookPageHref(file.id)} data-grows={bookPageHref(file.id)} className={`book-cover${cover ? " has-image" : ""}`} style={cover ? undefined : coverFor(book.id)}>
           {cover && <img className="cover-image" src={coverUrl(cover)} alt="" loading="lazy" decoding="async" />}
           <span className={cover ? "visually-hidden" : "book-title"}>{book.title}</span>
         </Link>

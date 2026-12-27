@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import { cardOf, growing, type Growing } from "./grow";
 
 /**
  * How one page turns into the next (docs/adr/0115-page-transitions.md), with the browser's own view transitions: the old
@@ -47,19 +48,28 @@ export const isNarrow = () => matches("(max-width: 799.98px), (max-height: 479.9
 export const moves = () => !!(document as WithTransitions).startViewTransition && document.visibilityState !== "hidden" && !matches("(prefers-reduced-motion: reduce)");
 
 let running: Transition | null = null;
+let grows: Growing | null = null;
 
 /** draws `update` (all of it at once) as this motion; where nothing moves, simply draws it */
-export function change(motion: Motion, update: () => void): void {
+export function change(motion: Motion, update: () => void, between?: { from: string; to: string }): void {
   if (motion === "none" || !moves()) { update(); return; }
+  // what the one before named is let go of first
+  grows?.over();
+  // a board's card on another board grows too
+  if (motion === "area" && between?.to.startsWith("/s/") && cardOf(between.to)) motion = "into";
+  const growth = grows = between && motion !== "area" ? growing(between.from, between.to, motion === "back") : null;
+  growth?.before();
   const root = document.documentElement;
   root.dataset.motion = motion;
-  const mine = (document as WithTransitions).startViewTransition!(() => flushSync(update));
+  const mine = (document as WithTransitions).startViewTransition!(() => { flushSync(update); if (grows === growth) growth?.after(); });
   running = mine;
   // (skipped, or another began: what it was to show is shown all the same)
   mine.ready.catch(() => {});
   void mine.finished.catch(() => {}).then(() => {
     if (running !== mine) return;
     running = null;
+    grows = null;
+    growth?.over();
     delete root.dataset.motion;
   });
 }
