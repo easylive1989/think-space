@@ -1,4 +1,4 @@
-import { useEffect, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { Logo } from "../pages/Logo";
 import { areaOf, type Area } from "./areas";
@@ -9,6 +9,7 @@ import { togglePageSide, useSideShown } from "./side";
 import { refreshUnread, useUnread } from "./unread";
 import { PROPOSALS_EVERY_MS, refreshProposals, useProposals } from "./proposals";
 import { SyncLight } from "./SyncLight";
+import { useSlidingMark } from "../ui/sliding-mark";
 import { t } from "../i18n";
 
 /** after the page has been drawn and the browser is idle, so the count never holds up a canvas opening */
@@ -44,6 +45,9 @@ export function AppRibbon() {
     return () => { document.removeEventListener("visibilitychange", onShow); window.clearInterval(timer); };
   }, []);
 
+  const box = useRef<HTMLElement>(null);
+  useSlidingMark(box, '.ribbon-item[aria-current="page"]');
+
   const go = async (href: string) => { if (await mayLeave()) navigate(href); };
   /**
    * A plain click goes through the page's guard; a click for a new tab or window is the browser's. On the area
@@ -68,10 +72,10 @@ export function AppRibbon() {
   );
 
   return (
-    <nav className="app-ribbon" aria-label={t("nav.ribbon")}>
+    <nav ref={box} className="app-ribbon" aria-label={t("nav.ribbon")}>
       {/* the home page is the inbox; the areas are the items below */}
-      <a href="/" className="ribbon-logo" aria-label={t("nav.homeLabel")} title={t("nav.home")}
-        onClick={follow("/")}><Logo size={32} /></a>
+      <a href="/inbox" className="ribbon-logo" aria-label={t("nav.homeLabel")} title={t("nav.home")}
+        onClick={follow("/inbox")}><Logo size={32} /></a>
       {__TRIAL__ && <span className="ribbon-trial" title={t("nav.trialHint")}>{t("nav.trial")}</span>}
       {/* in the order of a phone's tab bar (AppTabBar) */}
       {place("inbox", "/inbox", t("nav.inbox"), <InboxIcon />, unread)}

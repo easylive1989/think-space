@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api/client";
+import { change } from "../shell/transition";
 import { forgetKept } from "../ui/kept";
 import { hideSplash } from "../ui/splash";
 
@@ -60,12 +61,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async logout() {
       await forgetAiKeys();
       await api.logout();
-      setOwner(false);
+      change("area", () => setOwner(false));
     },
     async logoutAll() {
       await forgetAiKeys();
       await api.logoutAll();
-      setOwner(false);
+      change("area", () => setOwner(false));
     },
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

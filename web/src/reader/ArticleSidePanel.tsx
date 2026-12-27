@@ -7,6 +7,7 @@ import { FoldIcon } from "./icons";
 import { outlineOf, type Heading } from "./outline";
 import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
+import { Segmented } from "../ui/Segmented";
 
 export type SideTab = "backlinks" | "links" | "highlights" | "outline";
 /** what links to it and what it links to: null until read, "error" when they cannot be */
@@ -82,12 +83,12 @@ export function ArticleSidePanel(props: {
   return (
     <aside className="reader-side" aria-label={t("reader.sideLabel")}>
       <div className="side-head">
-        <div className="side-tabs segmented" role="tablist">
+        <Segmented className="side-tabs" role="tablist">
           {tabs.map((each) => (
             <button key={each.id} type="button" role="tab" aria-selected={tab === each.id}
               className={tab === each.id ? "active" : undefined} onClick={() => props.onTab(each.id)}>{each.label}</button>
           ))}
-        </div>
+        </Segmented>
         {props.onClose && (
           <button type="button" className="side-fold" aria-label={t("reader.foldSide")} title={t("reader.foldSide")} onClick={props.onClose}>
             <FoldIcon />

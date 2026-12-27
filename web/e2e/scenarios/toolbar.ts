@@ -10,7 +10,7 @@ const right = (b: Box) => b.x + b.width;
 
 /** `screen`: the monitor's width, when wider than the window (Excalidraw's buttons are larger past 1920px) */
 async function open(h: Harness, spaceId: string, width: number, loggedIn: boolean, screen = width) {
-  const context = await h.browser.newContext({ viewport: { width, height: 900 }, screen: { width: screen, height: 1440 }, locale: "zh-TW" });
+  const context = await h.browser.newContext({ viewport: { width, height: 900 }, screen: { width: screen, height: 1440 }, locale: "zh-TW", reducedMotion: "reduce" });
   if (loggedIn) await context.request.post(`${h.baseUrl}/api/auth/login`, { data: { password: h.password } });
   const page = await context.newPage();
   await page.goto(`${h.baseUrl}/s/${spaceId}`);

@@ -21,7 +21,9 @@ import { EmbedBoard } from "./embed/EmbedBoard";
 import { EMBED_PREFIX } from "./embed/embed-messages";
 import { AskLauncher } from "./shell/AskLauncher";
 import { preloadWhenIdle } from "./shell/preload";
-import { Places, useSiteLocation } from "./shell/places";
+import { Places } from "./shell/places";
+import { setPrepare, useSiteLocation } from "./shell/site-location";
+import { preparePage } from "./shell/prepare";
 import { InboxArticleLoading } from "./reader/InboxArticleLoading";
 import { Shortcuts } from "./shell/ShortcutListener";
 import { openAsk } from "./shell/ask-launch";
@@ -47,6 +49,12 @@ const PrivacyPage = lazyWithReload(() => import("./pages/PrivacyPage").then((m) 
 // the licenses of what the site is built from: a long list, downloaded on its page alone
 const LicensesPage = lazyWithReload(() => import("./pages/LicensesPage").then((m) => ({ default: m.LicensesPage })));
 const ProposalsPage = lazyWithReload(() => import("./pages/ProposalsPage").then((m) => ({ default: m.ProposalsPage })));
+/** the page at an address, whose code comes on its own */
+const pageAt = (path: string) => (path.startsWith("/inbox/read/") ? InboxArticle : path === "/inbox" || path.startsWith("/inbox/") ? InboxPage
+  : path === "/read" || path.startsWith("/read/") ? ReaderPage : path === "/cards" ? CardsPage : path === "/books" ? BooksPage
+  : path.startsWith("/books/listed/") ? BookPage : path.startsWith("/books/") ? EbookReaderPage : path.startsWith("/settings") ? SettingsPage
+  : path === "/proposals" ? ProposalsPage : path === "/privacy" ? PrivacyPage : path === "/licenses" ? LicensesPage : null);
+setPrepare((path) => preparePage(path, pageAt(path)));
 const loadingPage = <Loading />;
 
 export default function App() {

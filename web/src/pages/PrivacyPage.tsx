@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { Brand } from "./SiteHeader";
 import { t } from "../i18n";
 
@@ -79,7 +80,7 @@ export function PrivacyPage() {
 
       <h2>{t("privacy.changesHead")}</h2>
       <p>{t("privacy.changes")}</p>
-      <p className="muted">{t("privacy.licensesBefore")}<a href="/licenses">{t("pages.licensesTitle")}</a>{t("ui.period")}</p>
+      <p className="muted">{t("privacy.licensesBefore")}<Link href="/licenses">{t("pages.licensesTitle")}</Link>{t("ui.period")}</p>
     </main>
   );
 }

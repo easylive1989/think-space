@@ -6,6 +6,7 @@ import { HighlightForm, inputOf, type HighlightDraft } from "./HighlightForm";
 import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
 import { useModalFocus } from "../ui/modal-focus";
+import { Segmented } from "../ui/Segmented";
 
 type Tab = "find" | "new";
 
@@ -83,10 +84,10 @@ export function HighlightDialog({ spaceId, onClose, onPlace }: {
       <div ref={modalRef} className="modal hl-dialog" role="dialog" aria-modal="true" aria-labelledby="hl-dialog-title" onKeyDown={onKeyDown}>
         <h2 id="hl-dialog-title">{t("highlight.title")}</h2>
         <>
-            <div className="hl-tabs segmented" role="tablist" aria-label={t("highlight.title")}>
+            <Segmented className="hl-tabs" role="tablist" aria-label={t("highlight.title")}>
               <button role="tab" aria-selected={tab === "find"} onClick={() => setTab("find")}>{t("highlight.find")}</button>
               <button role="tab" aria-selected={tab === "new"} onClick={() => setTab("new")}>{t("highlight.new")}</button>
-            </div>
+            </Segmented>
             {tab === "new" ? (
               <HighlightForm submitLabel={t("highlight.createPlace")} onSubmit={create} onCancel={onClose} />
             ) : (

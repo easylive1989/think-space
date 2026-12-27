@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { Router } from "wouter";
-import { BACK, backTo, go, keepPlaces, Places, useSiteLocation } from "../src/shell/places";
+import { BACK, backTo, Places } from "../src/shell/places";
+import { followHistory, go, useSiteLocation } from "../src/shell/site-location";
 import { forgetKept } from "../src/ui/kept";
 
 /** the page as something that scrolls: as tall as it says */
@@ -11,7 +12,7 @@ const frame = () => act(() => { const now = frames; frames = []; for (const f of
 let stop = () => {};
 
 const open = () => {
-  stop = keepPlaces();
+  stop = followHistory();
   render(<Router hook={useSiteLocation}><Places /></Router>);
 };
 const back = () => act(async () => {

@@ -10,6 +10,7 @@ import { openedFrom } from "./inbox-back";
 import { inboxArticleHref, inboxHref, InboxView, inboxShowOf, sourceHref } from "./InboxView";
 import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
+import { useTitle } from "../ui/title";
 import { TrialBanner } from "../trial/TrialPages";
 
 /** the inbox, an area of its own (/inbox, one subscription at /inbox/<id>, what was sent in at /inbox/saved[/<name>], what was skipped or kept at ?show=); the owner's alone, like the reading area */
@@ -30,10 +31,7 @@ export function InboxPage({ params, source, reading }: { params?: { feedId?: str
 function Inbox({ feedId, source, reading }: { feedId?: string; source?: string | null; reading?: ReactNode }) {
   const [, navigate] = useLocation();
   const show = inboxShowOf(useSearch());
-  useEffect(() => {
-    document.title = t("reader.inboxPageTitle");
-    return () => { document.title = "Think Space"; };
-  }, []);
+  useTitle(reading ? null : t("reader.inboxPageTitle"));
 
   // the subscriptions are the side column beside the ribbon
   const side = usePageSide();

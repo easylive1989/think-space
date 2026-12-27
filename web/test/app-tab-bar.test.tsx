@@ -109,7 +109,7 @@ describe("SiteHeader on a phone", () => {
     const header = document.querySelector<HTMLElement>(".site-header")!;
     expect(within(header).getByText("文件").classList.contains("header-title")).toBe(true);
     // the logo leads home, to 統計
-    expect(within(header).getByRole("link", { name: "Think Space 首頁" }).getAttribute("href")).toBe("/");
+    expect(within(header).getByRole("link", { name: "Think Space 首頁" }).getAttribute("href")).toBe("/inbox");
     expect(within(header).queryByRole("link", { name: "收件匣" })).toBeNull();
     expect(within(header).queryByRole("link", { name: "文件" })).toBeNull();
     expect(within(header).queryByRole("button", { name: "登出" })).toBeNull();

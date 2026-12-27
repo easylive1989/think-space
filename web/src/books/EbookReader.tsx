@@ -30,6 +30,7 @@ import { deviceStorage } from "../ui/device-storage";
 import { Loading } from "../ui/Loading";
 import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
+import { useTitle } from "../ui/title";
 
 // pdf.js comes with it, and only to read a PDF; foliate-js only to read an EPUB
 const PdfReader = lazyWithReload(() => import("./PdfReader"));
@@ -173,10 +174,7 @@ function EbookReader({ bookId }: { bookId: string }) {
     ? highlights.items.map((i) => i.highlight).filter((h) => h.doc?.id === book.id && h.locator?.kind === book.format)
     : []), [highlights.items, book?.id, book?.format]);
   const tappedItem = tapped && Array.isArray(highlights.items) ? highlights.items.find((i) => i.highlight.id === tapped.id) : undefined;
-  useEffect(() => {
-    document.title = book ? `${book.title} · Think Space` : t("books.booksPageTitle");
-    return () => { document.title = "Think Space"; };
-  }, [book?.title]);
+  useTitle(book ? `${book.title} · Think Space` : t("books.booksPageTitle"));
 
   // where the book is read: a few seconds after a move, and at once as the page goes away (or is hidden, on a phone)
   const saver = useMemo(() => createProgressSaver((progress, keepalive) => api.recordProgress(bookId, progress, { keepalive })), [bookId]);

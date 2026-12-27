@@ -10,6 +10,7 @@ import { DocsIcon, DotsIcon, SpacesIcon, VideoIcon } from "../shell/icons";
 import { spaceKindName } from "../i18n/names";
 import { sizeText } from "./backup-usage";
 import { t } from "../i18n";
+import { Segmented } from "../ui/Segmented";
 
 type Show = "all" | "article" | "space" | "file";
 type Asking = { kind: "one"; item: TrashItem } | { kind: "all" };
@@ -97,14 +98,14 @@ export function TrashSection() {
         ) : (
           <>
             <div className="trash-bar">
-              <div className="segmented" role="tablist" aria-label={t("trash.filter")}>
+              <Segmented role="tablist" aria-label={t("trash.filter")}>
                 {(["all", "article", "space", "file"] as const).map((s) => (
                   <button key={s} type="button" role="tab" aria-selected={show === s} onClick={() => setShow(s)}>
                     {s === "all" ? t("trash.filterAll") : s === "article" ? t("trash.filterArticles")
                       : s === "space" ? t("trash.filterBoards") : t("trash.filterFiles")}
                   </button>
                 ))}
-              </div>
+              </Segmented>
               <button type="button" className="sm danger" disabled={busy} onClick={() => setAsking({ kind: "all" })}>{t("trash.empty")}</button>
             </div>
             {shown.length === 0

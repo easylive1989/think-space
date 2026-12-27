@@ -5,6 +5,7 @@ import { api, ApiError } from "../api/client";
 import { summaryPlace } from "../search/SearchResults";
 import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
+import { Segmented } from "../ui/Segmented";
 
 export type InfoTab = "card" | "space";
 
@@ -178,13 +179,13 @@ export function InfoPanel(props: {
         <strong>{t("canvas.info")}</strong>
         <button className="link" onClick={close}>{t("ui.close")}</button>
       </header>
-      <div className="side-tabs segmented" role="tablist" aria-label={t("canvas.info")} onKeyDown={tabKeys}>
+      <Segmented className="side-tabs" role="tablist" aria-label={t("canvas.info")} onKeyDown={tabKeys}>
         {TABS.map((tab) => (
           <button key={tab.id} id={`${id}-${tab.id}`} type="button" role="tab" aria-selected={props.tab === tab.id} aria-controls={`${id}-panel`}
             tabIndex={props.tab === tab.id ? 0 : -1} className={props.tab === tab.id ? "active" : undefined}
             onClick={() => props.onTab(tab.id)}>{tab.label}</button>
         ))}
-      </div>
+      </Segmented>
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${props.tab}`}>
         {props.tab === "space" ? <SpaceInfo spaceId={props.spaceId} refreshKey={props.refreshKey} onOpen={props.onOpen} />
           : props.elementId === null ? <p className="muted">{items.pick}</p>

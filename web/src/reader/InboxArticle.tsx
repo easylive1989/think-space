@@ -14,6 +14,7 @@ import { takeAhead } from "./read-ahead";
 import { InboxArticleLoading } from "./InboxArticleLoading";
 import { deviceStorage } from "../ui/device-storage";
 import { Loading } from "../ui/Loading";
+import { useTitle } from "../ui/title";
 import { readArticleSize } from "./article-look";
 import { ArticleBrief } from "./ArticleBrief";
 import { ArticleView } from "./ArticleView";
@@ -106,10 +107,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
   const article = load.state === "ready" ? load.article : undefined;
   useSeen("article", article?.id, !article || readByScrolling(article));
   const [textSize] = useState(() => readArticleSize(deviceStorage()));
-  useEffect(() => {
-    document.title = article ? t("reader.inboxTitle", { title: article.title }) : t("reader.inboxPageTitle");
-    return () => { document.title = "Think Space"; };
-  }, [article?.title]);
+  useTitle(article ? t("reader.inboxTitle", { title: article.title }) : t("reader.inboxPageTitle"));
 
   // a podcast episode's transcript, made from its audio when asked
   const transcription = useArticleTranscription(article?.audioUrl && !__TRIAL__ ? article.id : undefined, () => fetchArticle(true));

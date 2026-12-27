@@ -45,6 +45,8 @@ export function reloadOnChunkError<T>(
 export type PreloadableComponent<T extends ComponentType<any>> = LazyExoticComponent<T> & {
   /** downloads it ahead (it never fails: what did not come is asked for again when it is drawn) */
   preload(): Promise<void>;
+  /** whether it is here already */
+  loaded(): boolean;
 };
 
 /** a lazy component; one downloaded ahead is drawn at once, without its Suspense's fallback in between */
@@ -60,5 +62,6 @@ export function lazyWithReload<T extends ComponentType<any>>(load: () => Promise
   });
   return Object.assign(Lazy, {
     preload: () => (coming ??= load().then((mod) => { ready = mod; }, () => { coming = undefined; })),
+    loaded: () => ready !== undefined,
   });
 }

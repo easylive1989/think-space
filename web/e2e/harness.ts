@@ -33,8 +33,9 @@ export interface Harness {
   filesDir: string;
   /** the stand-in for Google 登入 (absent when the harness has none): set `as` to who signs in next */
   google: Awaited<ReturnType<typeof startFakeGoogle>> | null;
-  /** `scrollBars`: in a browser that draws scroll bars (headless Chrome hides them all, ::-webkit-scrollbar ones too) */
-  newPage(opts?: { loggedIn?: boolean; device?: "desktop" | "phone"; locale?: string; scrollBars?: boolean }): Promise<Page>;
+  /** `motion`: with the site's transitions; otherwise the browser asks for less motion, and a page gone to is there at once.
+   * `scrollBars`: in a browser that draws scroll bars (headless Chrome hides them all, ::-webkit-scrollbar ones too) */
+  newPage(opts?: { loggedIn?: boolean; device?: "desktop" | "phone"; locale?: string; scrollBars?: boolean; motion?: boolean }): Promise<Page>;
   /** as the owner, straight to the server (with the owner's session cookie) */
   api(path: string, init?: RequestInit): Promise<Response>;
   /** the server's THINK_API_TOKEN (what the CLI and scripts sign in with) */
@@ -178,14 +179,15 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
 
   return {
     baseUrl, apiUrl, password, browser, claude, openai, cloudflare, groq, google, dataDir: dir, filesDir,
-    async newPage({ loggedIn = false, device = "desktop", locale = "zh-TW", scrollBars = false }: { loggedIn?: boolean; device?: "desktop" | "phone"; locale?: string; scrollBars?: boolean } = {}) {
+    async newPage({ loggedIn = false, device = "desktop", locale = "zh-TW", scrollBars = false, motion = false }: { loggedIn?: boolean; device?: "desktop" | "phone"; locale?: string; scrollBars?: boolean; motion?: boolean } = {}) {
       const from = scrollBars
         ? (barsBrowser ??= await chromium.launch({ executablePath: findChrome(), headless: true, args: chromiumArgs(), ignoreDefaultArgs: ["--hide-scrollbars"] }))
         : browser;
       // the browser's language picks the site's (i18n/locale.ts): traditional Chinese unless a scenario asks for another
+      const reducedMotion = motion ? "no-preference" as const : "reduce" as const;
       const context = await from.newContext(device === "phone"
-        ? { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale }
-        : { viewport: { width: 1440, height: 900 }, locale });
+        ? { reducedMotion, viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale }
+        : { reducedMotion, viewport: { width: 1440, height: 900 }, locale });
       if (loggedIn) await context.request.post(`${baseUrl}/api/auth/login`, { data: { password } });
       return context.newPage();
     },

@@ -21,6 +21,7 @@ import { VisitorLanding } from "./VisitorLanding";
 import { Loading } from "../ui/Loading";
 import { keptOf, useKept } from "../ui/kept";
 import { preloadBoard } from "../shell/preload";
+import { useSlidingMark } from "../ui/sliding-mark";
 import { t } from "../i18n";
 import { spaceKindName } from "../i18n/names";
 
@@ -111,6 +112,7 @@ function ShelfIndex({ sections, current, onJump, onNewGroup }: {
       ul.scrollTo({ left: left - 16, behavior: "smooth" });
     }
   }, [current]);
+  useSlidingMark(list, '[aria-current="true"]');
   return (
     <nav className="shelf-index area-side" aria-label={t("pages.groupTree")}>
       <ul ref={list}>

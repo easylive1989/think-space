@@ -150,6 +150,14 @@
   --dialog-lg: 560px;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234e606f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --motion-fast: 0.12s ease-out;
+  /* how pages and what is over them come and go (docs/adr/0115-page-transitions.md) */
+  --motion-exit: 90ms;
+  --motion-overlay-out: 110ms;
+  --motion-overlay: 160ms;
+  --motion-move: 220ms;
+  --motion-enter: 300ms;
+  --ease-move: cubic-bezier(.2, 0, 0, 1);
+  --ease-out: cubic-bezier(.4, 0, 1, 1);
   /* system fonts only: a web font for Chinese would slow the first paint */
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   --font-serif: "Noto Serif TC", "Source Han Serif TC", "Songti TC", "PMingLiU", serif;
@@ -329,11 +337,13 @@ input[type="file"]:hover:not(:disabled)::file-selector-button { background: var(
 :where(input, select).lg { padding-top: 9px; padding-bottom: 9px; font-size: var(--text-base); }
 
 /* one of a few (播放速度, effort, a side column's tabs): a neutral track, the chosen one a white lens raised on it */
-.segmented { display: inline-flex; flex: none; padding: 2px; gap: 2px; background: var(--bg-hover); border-radius: calc(var(--radius-sm) + 2px); }
+.segmented { display: inline-flex; flex: none; isolation: isolate; padding: 2px; gap: 2px; background: var(--bg-hover); border-radius: calc(var(--radius-sm) + 2px); }
 .segmented button { padding: 4px 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); font-size: var(--text-sm); }
 .segmented button:hover:not(:disabled), .segmented button:active:not(:disabled) { background: none; color: var(--fg); }
-.segmented button:is([aria-pressed="true"], [aria-selected="true"]), .segmented button:is([aria-pressed="true"], [aria-selected="true"]):hover {
-  background: var(--surface); color: var(--fg); font-weight: 500; box-shadow: var(--shadow-lens);
+.segmented button:is([aria-pressed="true"], [aria-selected="true"]) { position: relative; color: var(--fg); font-weight: 500; }
+/* the lens, under the words: it slides from the one chosen before (ui/Segmented) */
+.segmented button:is([aria-pressed="true"], [aria-selected="true"])::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--surface); box-shadow: var(--shadow-lens); pointer-events: none;
 }
 /* a filter that is on or off (卡片牆's 種類) */
 button.chip { padding: 3px 12px; border-radius: var(--radius-full); font-size: var(--text-sm); }
@@ -366,7 +376,8 @@ button.chip:is([aria-checked="true"], [aria-pressed="true"]):hover:not(:disabled
 .tabs > :is(a, button) { padding: 8px 12px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
   color: var(--muted); font-size: var(--text-md); text-decoration: none; white-space: nowrap; }
 .tabs > :is(a, button):hover:not(:disabled) { background: none; color: var(--fg); }
-.tabs > :is([aria-current="page"], [aria-selected="true"]) { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+.tabs > :is([aria-current="page"], [aria-selected="true"]) { position: relative; color: var(--fg); font-weight: 600; }
+.tabs > :is([aria-current="page"], [aria-selected="true"])::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--accent); }
 /* a count after a name: gray, small, no box */
 .count { margin-left: 4px; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
 a { color: var(--accent); }
@@ -2561,7 +2572,7 @@ button.link.hl-side-quote:hover:not(:disabled) { color: var(--fg); }
   text-decoration: none; white-space: nowrap;
 }
 .inbox-views a:hover { color: var(--fg); }
-.inbox-views a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+.inbox-views a[aria-current="page"] { color: var(--fg); font-weight: 600; }
 /* 全部／有全文 sit under the tabs with the same gap as the tabs under the heading; the list (or 全部's list, right under the tabs) 16px below */
 .inbox-views + :not(.inbox-filter) { margin-top: 16px; }
 .inbox-head + .inbox-filter { margin-top: 12px; }
@@ -4038,3 +4049,65 @@ body:has(.menu-list, .tool-pop, .toast:not(.ai-toast), .hl-toast) :is(.ask-fab, 
 .modal.site-only p { margin: 8px 0 0; }
 .modal.site-only .modal-actions { margin-top: 20px; }
 .menu-list .badge { margin-left: 8px; }
+
+/* ---------- the mark of what is chosen, sliding from one to the next (ui/sliding-mark.ts) ---------- */
+@media (min-width: 800px) and (min-height: 480px) {
+  .reader-tree { isolation: isolate; }
+  .with-ribbon :is(.ribbon-item[aria-current="page"], .inbox-side a[aria-current="page"], .tree-row.active, .settings-nav-item[aria-current="page"], .shelf-index button[aria-current="true"]),
+  .with-ribbon :is(.ribbon-item[aria-current="page"], .inbox-side a[aria-current="page"], .tree-row.active, .settings-nav-item[aria-current="page"], .shelf-index button[aria-current="true"]):hover { position: relative; background: none; }
+  .with-ribbon :is(.ribbon-item[aria-current="page"], .inbox-side a[aria-current="page"], .tree-row.active, .settings-nav-item[aria-current="page"], .shelf-index button[aria-current="true"])::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--bg-selected-neutral); pointer-events: none;
+  }
+}
+@media (max-width: 799.98px), (max-height: 479.98px) {
+  .app-tabs:not(.small) .tab-item[aria-current="page"], .app-tabs:not(.small) .tab-item[aria-current="page"]:hover { background: none; }
+  .app-tabs:not(.small) .tab-item[aria-current="page"]::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--bg-selected-neutral); pointer-events: none;
+  }
+}
+
+/* ---------- from page to page (shell/transition.ts sets data-motion on <html> while it lasts) ---------- */
+/* the shell's parts keep their place (each its own picture); the rest of the page is the root's */
+html[data-motion] .app-ribbon { view-transition-name: ribbon; }
+html[data-motion] .app-tabs { view-transition-name: tabs; }
+html[data-motion] .ask-fab { view-transition-name: ask; }
+@media (min-width: 800px) and (min-height: 480px) {
+  html[data-motion] .with-ribbon :is(.area-side, .reader-tree) { view-transition-name: side; }
+}
+/* a press goes to the page under the pictures */
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: var(--motion-move); animation-timing-function: var(--ease-move); }
+/* the new page comes over the old one, which stays under it: nothing between them is ever blank */
+::view-transition-image-pair(*) { isolation: auto; }
+::view-transition-old(*), ::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: page-in 140ms ease-out both; }
+/* on the paper the words of the two are not seen through each other: the old go first, to the bare paper under its gray edge */
+@media (min-width: 800px) and (min-height: 480px) {
+  html[data-motion]:has(.with-ribbon)::view-transition { background: linear-gradient(var(--bg-shell) var(--page-edge), var(--bg) var(--page-edge)); }
+  html[data-motion]:has(.with-ribbon)::view-transition-old(root) { animation: page-in var(--motion-exit) var(--ease-out) both reverse; }
+  html[data-motion]:has(.with-ribbon)::view-transition-new(root) { animation: page-in 180ms 50ms ease-out both; }
+}
+::view-transition-new(side) { animation: page-in 180ms ease-out both; }
+/* what only the new page has is drawn over what both have: the shell stays on top of it */
+::view-transition-group(ribbon), ::view-transition-group(tabs) { z-index: 2; }
+::view-transition-group(ask) { z-index: 1; }
+/* the ribbon and the tab bar are themselves throughout: only the mark on them moves */
+::view-transition-old(ribbon):not(:only-child), ::view-transition-old(tabs):not(:only-child), ::view-transition-old(ask):not(:only-child) { display: none; }
+/* a side column the other page has not: it slides out from under the ribbon, or back under it */
+::view-transition-old(side):only-child { animation: side-out var(--motion-move) var(--ease-move) both; }
+::view-transition-new(side):only-child { animation: side-out var(--motion-move) var(--ease-move) both reverse; }
+/* a phone's tab bar on a page without one */
+::view-transition-old(tabs):only-child { animation: foot-out var(--motion-move) var(--ease-move) both; }
+::view-transition-new(tabs):only-child { animation: foot-out var(--motion-move) var(--ease-move) both reverse; }
+::view-transition-old(ask):only-child { animation: page-in var(--motion-exit) var(--ease-out) both reverse; }
+::view-transition-new(ask):only-child { animation: page-in 180ms ease-out both; }
+@keyframes page-in { from { opacity: 0; } }
+@keyframes side-out { to { transform: translateX(-100%); } }
+@keyframes foot-out { to { transform: translateY(calc(100% + 24px)); } }
+@keyframes from-right { from { opacity: 0; transform: translateX(24px); } }
+@keyframes from-left { from { opacity: 0; transform: translateX(-24px); } }
+/* a phone goes one deeper to the right, and back to the left */
+@media (max-width: 799.98px), (max-height: 479.98px) {
+  html[data-motion="into"]::view-transition-new(root) { animation: from-right 240ms var(--ease-move) both; }
+  html[data-motion="back"]::view-transition-new(root) { animation: from-left 240ms var(--ease-move) both; }
+}

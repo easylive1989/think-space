@@ -8,7 +8,7 @@ import { showScrollBarsWhileScrolling } from "./ui/scroll-hint";
 import { sendLinksOutOfHomeScreenApp } from "./ui/home-screen-links";
 import { browserPage, browserWorker, takeOver } from "./trial/take-over";
 import { TrialUnsupported } from "./trial/TrialPages";
-import { keepPlaces } from "./shell/places";
+import { followHistory } from "./shell/site-location";
 import { htmlLang } from "./i18n/locale";
 
 // the page's language (index.html says zh-Hant until here)
@@ -26,8 +26,8 @@ showScrollBarsWhileScrolling(document, ".reader-main");
 // opened from an iPhone's home screen: another site's page opens in Safari, not in the app's place
 sendLinksOutOfHomeScreenApp(document);
 
-// back, forward and the links back: the page where it was left (not in a frame, whose tab is the page's around it)
-if (window.parent === window) keepPlaces();
+// how the pages follow one another, and where each was left (not in a frame, whose tab is the page's around it)
+if (window.parent === window) followHistory();
 
 const root = createRoot(document.getElementById("root")!);
 if (__TRIAL__) {
