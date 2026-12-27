@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 
 const order: string[] = [];
 const mocks = vi.hoisted(() => ({ logoutFails: false }));
@@ -16,6 +16,7 @@ vi.mock("../src/settings/ai-key-vault", () => ({
 vi.mock("../src/ui/splash", () => ({ hideSplash: () => {} }));
 
 import { AuthProvider, useAuth } from "../src/auth/auth";
+import { keptOf, useKeep } from "../src/ui/kept";
 
 let auth: ReturnType<typeof useAuth>;
 function Probe() { auth = useAuth(); return null; }
@@ -42,5 +43,13 @@ describe("signing out", () => {
     await mount();
     await act(async () => { await auth.logoutAll(); });
     expect(order).toEqual(["clearKeys", "api.logoutAll"]);
+  });
+
+  it("keeps no list in memory once signed out", async () => {
+    await mount();
+    renderHook(() => useKeep()).result.current("spaces", ["快思慢想"]);
+    expect(keptOf("spaces")).toBeTruthy();
+    await act(async () => { await auth.logout(); });
+    expect(keptOf("spaces")).toBeUndefined();
   });
 });

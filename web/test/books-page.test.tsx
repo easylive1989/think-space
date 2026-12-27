@@ -207,3 +207,23 @@ describe("BooksPage", () => {
     expect(screen.queryByRole("link", { name: "原子習慣" })).toBeNull();
   });
 });
+
+describe("BooksPage opened again", () => {
+  it("shows the shelf it had at once", async () => {
+    render(<BooksPage />);
+    await screen.findByRole("link", { name: "快思慢想" });
+    cleanup();
+    vi.mocked(api.listEbooks).mockImplementationOnce(() => new Promise(() => {}));
+    render(<BooksPage />);
+    expect(screen.getByRole("link", { name: "快思慢想" })).toBeTruthy();
+  });
+
+  it("lets go of it when the session is over", async () => {
+    render(<BooksPage />);
+    await screen.findByRole("link", { name: "快思慢想" });
+    cleanup();
+    vi.mocked(api.listEbooks).mockRejectedValueOnce(new ApiError(401, "unauthorized", null));
+    render(<BooksPage />);
+    await waitFor(() => expect(screen.queryByRole("link", { name: "快思慢想" })).toBeNull());
+  });
+});

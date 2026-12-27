@@ -20,6 +20,9 @@ import { translationFailureText } from "./failure-text";
 import { t } from "../i18n";
 import { useShortcuts } from "../shell/shortcuts";
 import { useMedia } from "../ui/use-media";
+import { keptOf, useKeep, useKept } from "../ui/kept";
+import { onArticleLeft } from "./inbox-left";
+import { readAhead } from "./read-ahead";
 import { showSiteOnly } from "../trial/site-only";
 
 /** the key of 全部's list among the subscriptions' lists: every entry, newest first */
@@ -28,6 +31,10 @@ const ALL = "";
 const sourceKey = (source: string | null) => `saved:${source ?? ""}`;
 /** the list an item is in besides 全部 */
 const listOf = (item: InboxItem) => (item.origin === "feed" ? item.feedId : sourceKey(item.source ?? null));
+type Lists = Record<string, InboxItem[] | "loading" | "failed">;
+const LISTS = "inbox.lists";
+/** the lists read, for the next time the inbox is opened (one still loading, or failed, is asked for again then) */
+const listsToKeep = (lists: Lists) => Object.fromEntries(Object.entries(lists).filter(([, l]) => Array.isArray(l)));
 /** how long a skip can be undone from its word */
 const UNDO_MS = 6000;
 /** how often translations under way are asked about */
@@ -149,9 +156,11 @@ export function InboxView(props: {
   /** an article read in the inbox, shown beside the side column in place of the list */
   reading?: ReactNode;
 }) {
-  const [feeds, setFeeds] = useState<FeedListItem[] | null>(null);
-  const [sources, setSources] = useState<InboxSourceCount[]>([]);
-  const [open, setOpen] = useState<Record<string, InboxItem[] | "loading" | "failed">>({});
+  const [feeds, setFeeds] = useKept<FeedListItem[] | null>("inbox.feeds", null);
+  const [sources, setSources] = useKept<InboxSourceCount[]>("inbox.sources", []);
+  const [open, setOpen] = useState<Lists>(() => keptOf<Lists>(LISTS) ?? {});
+  const keepList = useKeep();
+  useEffect(() => keepList(LISTS, listsToKeep(open)), [open, keepList]);
   /** the entries (and subscriptions) with something under way */
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const hold = (id: string) => setBusy((b) => new Set(b).add(id));
@@ -163,7 +172,7 @@ export function InboxView(props: {
   const [skipped, setSkipped] = useState<InboxItem | null>(null);
   const [failed, setFailed] = useState(false);
   const [managing, setManaging] = useState(false);
-  const [groups, setGroups] = useState<FeedGroupRecord[]>([]);
+  const [groups, setGroups] = useKept<FeedGroupRecord[]>("inbox.groups", []);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [dragging, setDragging] = useState<FeedListItem | null>(null);
   const [sideError, setSideError] = useState<string | null>(null);
@@ -220,9 +229,20 @@ export function InboxView(props: {
         .filter((id) => id === ALL || id.startsWith("saved:") || f.some((x) => x.id === id && x.unread > 0));
       setOpen((o) => Object.fromEntries(keep.filter((id) => id in o).map((id) => [id, o[id]!])));
       for (const id of keep) loadList(id);
-    }, () => setFailed(true));
+    }, (err) => {
+      setFailed(true);
+      // the session is over: what was kept from before is not shown
+      if (err instanceof ApiError && err.status === 401) { setFeeds(null); setSources([]); setGroups([]); setOpen({}); }
+    });
   }, [loadList]);
   useEffect(load, [load]);
+  // back from an article: the lists are here still, and read again for what changed meanwhile
+  const reading = !!props.reading;
+  const wasReading = useRef(reading);
+  useEffect(() => {
+    if (wasReading.current && !reading) load();
+    wasReading.current = reading;
+  }, [reading, load]);
   // what came in while the tab was elsewhere (the ribbon's count is read again too)
   useEffect(() => {
     const onShow = () => { if (document.visibilityState !== "hidden") load(); };
@@ -236,12 +256,12 @@ export function InboxView(props: {
     if (feedId && !feeds.some((f) => f.id === feedId)) return;
     loadList(key);
   }, [key, feedId, feeds, open, loadList]);
-  // another list: a word about the last one does not follow; one that failed to load is asked again
+  // another list, or an article opened or closed: a word about the last one does not follow; one that failed to load is asked again
   useEffect(() => {
     setError(null);
     setKept(null);
     if (opened.current[key] === "failed") loadList(key);
-  }, [key, show, loadList]);
+  }, [key, show, reading, loadList]);
   // the list worked through while more wait (beyond what one list holds): the next ones
   const shown = open[key];
   const sentWaiting = (s: string | null | undefined) => sources.filter((c) => s === undefined || c.source === s).reduce((n, c) => n + c.unread, 0);
@@ -282,6 +302,15 @@ export function InboxView(props: {
     setHandledRev((n) => n + 1);
     props.onChanged();
   };
+  // 略過 or 放到文件 on the article read: out of the lists it is in. Kept at once, as 放到文件 leaves the inbox with it
+  const left = useRef((_articleId: string) => {});
+  left.current = (articleId) => {
+    const item = Object.values(opened.current).flatMap((l) => (Array.isArray(l) ? l : [])).find((i) => i.article?.id === articleId);
+    if (!item) return;
+    keepList(LISTS, Object.fromEntries(Object.entries(listsToKeep(opened.current)).map(([k, l]) => [k, (l as InboxItem[]).filter((i) => i.id !== item.id)])));
+    done(item);
+  };
+  useEffect(() => onArticleLeft((id) => left.current(id)), []);
   /** the item as it is now, in every list it is in */
   const update = (item: InboxItem) => setOpen((o) => {
     const next = { ...o };
@@ -292,12 +321,22 @@ export function InboxView(props: {
     return next;
   });
 
+  // the list stays until the article is read (at most AHEAD_MS): only the last one pressed opens, and none once the
+  // owner went elsewhere meanwhile
+  const pressed = useRef(0);
+  useEffect(() => () => { pressed.current++; }, [key, show, reading]);
+  async function openArticle(id: string) {
+    const mine = ++pressed.current;
+    const forget = await readAhead(id);
+    if (mine === pressed.current) props.onRead(id);
+    else forget();
+  }
   /**
    * 閱讀: what has its full text opens; what has not is fetched and stays in the list, its card saying so. The title
    * (`open`) opens it once fetched
    */
   async function read(item: InboxItem, open = false) {
-    if (item.article) return props.onRead(item.article.id);
+    if (item.article) return openArticle(item.article.id);
     hold(item.id);
     setError(null);
     try {
@@ -308,7 +347,7 @@ export function InboxView(props: {
         return;
       }
       update({ ...item, article: { id: got.article.id, title: got.article.title, inboxSince: Date.now() } });
-      if (open) props.onRead(got.article.id);
+      if (open) await openArticle(got.article.id);
     } catch (err) {
       setError({ id: item.id, text: saveFailure(err) });
     } finally {

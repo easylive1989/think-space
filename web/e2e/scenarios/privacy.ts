@@ -506,6 +506,50 @@ async function noOtherAccounts(h: Harness) {
   await noAccountHere(h);
   await nothingLive(h);
   await bookmarks(h);
+  await listsKept(h);
+}
+
+/**
+ * The lists a page keeps in memory to show at once (docs/adr/0113-pages-keep-what-they-had.md) are the owner's: gone once
+ * signed out, and once the session is over elsewhere (登出所有裝置, or it ran out) the server's 401 takes them away
+ */
+async function listsKept(h: Harness) {
+  const board = await createSpace(h, "留在記憶體的白板");
+  const page = await h.newPage({ loggedIn: true });
+  const link = page.locator(`.board-link[href="/s/${board}"]`);
+  const ribbon = (area: string) => page.locator(`.app-ribbon [data-area="${area}"]`);
+  await page.goto(`${h.baseUrl}/spaces`);
+  await visible(link);
+  await ribbon("books").click();
+  await visible(page.locator(".books-page h1"));
+  // the session ends without this page being told
+  await page.context().clearCookies();
+  await ribbon("spaces").click();
+  await visible(page.locator(".spaces-page h1"));
+  await eventually(() => link.count(), 0, "the boards kept go as the server says there is no session");
+  await ribbon("books").click();
+  await visible(page.locator(".books-page h1"));
+  await page.route("**/api/spaces", async (r) => { await new Promise((done) => setTimeout(done, 500)); await r.continue().catch(() => {}); });
+  await ribbon("spaces").click();
+  await visible(page.locator(".spaces-page h1"));
+  equal(await link.count(), 0, "nor are they there for a moment when opened again");
+
+  // signed out: a visitor's page, which asks nothing, and none of it when somebody signs in without a reload
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.context().request.post(`${h.baseUrl}/api/auth/login`, { data: { password: h.password } });
+  await page.goto(`${h.baseUrl}/spaces`);
+  await visible(link);
+  await page.locator(".app-ribbon .ribbon-end a").first().click();
+  await page.waitForURL((u) => u.pathname.startsWith("/settings"));
+  await page.locator('a[href="/settings/account"]').first().click();
+  await page.getByRole("button", { name: "登出", exact: true }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/settings"));
+  const asked: string[] = [];
+  page.on("request", (r) => { if (new URL(r.url()).pathname.startsWith("/api/")) asked.push(r.url()); });
+  await page.goBack();
+  await visible(page.getByText("這裡的內容只有擁有者看得到"));
+  equal([await link.count(), asked], [0, []], "signed out: back shows a visitor's page");
+  await page.context().close();
 }
 
 /**

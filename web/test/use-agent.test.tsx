@@ -47,3 +47,28 @@ describe("useAgent's recheck", () => {
     expect(answered).toBe(true);
   });
 });
+
+describe("useAgent's opening", () => {
+  it("says a conversation picked is being read until its messages are there", async () => {
+    server.threads = [{ id: "t1" } as AgentThread];
+    server.jobs = [job(0)];
+    const { result } = renderHook(() => useAgent("space", "s1", { open: true, onWrote: () => {} }));
+    expect(result.current.opening).toBe(true);
+    await waitFor(() => expect(result.current.jobs).toHaveLength(1));
+    expect(result.current.opening).toBe(false);
+    let picked!: Promise<void>;
+    act(() => { picked = result.current.pick("t2"); });
+    expect(result.current.jobs).toEqual([]);
+    expect(result.current.opening).toBe(true);
+    await act(async () => { await picked; });
+    expect(result.current.opening).toBe(false);
+  });
+
+  it("a new conversation has nothing to read", async () => {
+    server.threads = [];
+    const { result } = renderHook(() => useAgent("ask", "ask", { open: true, onWrote: () => {}, first: null }));
+    expect(result.current.opening).toBe(false);
+    await waitFor(() => expect(result.current.threads).toEqual([]));
+    expect(result.current.opening).toBe(false);
+  });
+});

@@ -1742,7 +1742,7 @@ section h2 { font-size: var(--text-base); color: var(--muted); margin: 16px 0 4p
     background: linear-gradient(var(--bg-shell), var(--bg-shell)) 0 0 / 100% var(--page-edge) no-repeat,
       var(--page-corner) 0 var(--page-edge) / var(--radius-page) var(--radius-page) no-repeat;
   }
-  .on-paper :is(main.page-main, main.page) { margin-top: var(--page-edge); }
+  .on-paper :is(.page-main, main.page) { margin-top: var(--page-edge); }
   /* the ribbon has the brand, the areas, search and signing out */
   .with-ribbon .site-header { display: none; }
   .with-ribbon .canvas-page { left: 64px; }
@@ -2637,6 +2637,8 @@ button.link.hl-side-quote:hover:not(:disabled) { color: var(--fg); }
 .inbox-article .reader-main { padding-top: 16px; }
 /* read beside the inbox's side column: the paper down to the window's foot, the article scrolling inside it, its
    round corner its own (as the reading area's) */
+/* the box the inbox's list is in: while an article is read, the side column and the article stand as if it were not there */
+.inbox-read { display: contents; }
 .inbox-reading .reader-paper { flex: 1; min-height: 0; }
 @media (min-width: 800px) and (min-height: 480px) {
   .with-ribbon .inbox-reading .reader-page { padding-top: var(--page-edge); box-sizing: border-box; }

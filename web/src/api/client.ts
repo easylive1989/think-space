@@ -1,3 +1,4 @@
+import { forgetKept } from "../ui/kept";
 import type {
   ArticleListItem, ArticleRecord, EbookProgress, EbookRecord, EbookSummary, EbookUploadResult,
   BookEdit, BookRecord,
@@ -68,6 +69,8 @@ async function request<T>(method: string, path: string, body?: unknown, opts: { 
   }
   const text = await res.text();
   const data = text ? JSON.parse(text) : undefined;
+  // no session (it ran out, or another device signed every device out): nothing read before is shown again
+  if (res.status === 401) forgetKept();
   if (!res.ok) throw new ApiError(res.status, data?.error ?? `http_${res.status}`, data ?? null);
   return data as T;
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { CardWallPage, WallCard } from "@think/shared";
 import { CardsPage } from "../src/cards/CardsPage";
 import { ApiError } from "../src/api/client";
@@ -270,5 +270,36 @@ describe("CardsPage", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
     fireEvent.keyDown(within(dialog).getByRole("button", { name: "刪除" }), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps the wall while another filter is read, and a slow answer for the one before does not land", async () => {
+    mocks.listCards.mockResolvedValueOnce(page([sticky, quote]));
+    at("/cards");
+    const items = () => within(screen.getByRole("list", { name: "卡片" })).getAllByRole("listitem").length;
+    await screen.findByRole("list", { name: "卡片" });
+    const answers: ((p: CardWallPage) => void)[] = [];
+    mocks.listCards.mockImplementation(() => new Promise((r) => { answers.push(r); }));
+    fireEvent.click(screen.getByRole("radio", { name: "便利貼" }));
+    expect(items()).toBe(2);
+    expect(screen.getByRole("list", { name: "卡片" }).getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "畫線卡" }));
+    await act(async () => answers[1]!(page([quote])));
+    expect(items()).toBe(1);
+    await act(async () => answers[0]!(page([sticky, sticky, sticky])));
+    expect(items()).toBe(1);
+    expect(screen.getByRole("list", { name: "卡片" }).getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("shows the wall it had when it is opened again, then the cards there are now", async () => {
+    mocks.listCards.mockResolvedValueOnce(page([sticky], "c1")).mockResolvedValueOnce(page([quote]));
+    at("/cards");
+    fireEvent.click(await screen.findByRole("button", { name: "載入更多" }));
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(2));
+    cleanup();
+    // the later card was deleted meanwhile
+    mocks.listCards.mockResolvedValueOnce(page([sticky]));
+    at("/cards");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
   });
 });

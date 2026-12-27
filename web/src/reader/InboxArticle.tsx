@@ -9,6 +9,9 @@ import { useAuth } from "../auth/auth";
 import { mentionResolver } from "../cards/mention-resolver";
 import { summaryTarget, followTarget } from "../search/SearchResults";
 import { refreshUnread } from "../shell/unread";
+import { articleLeft } from "./inbox-left";
+import { takeAhead } from "./read-ahead";
+import { InboxArticleLoading } from "./InboxArticleLoading";
 import { deviceStorage } from "../ui/device-storage";
 import { Loading } from "../ui/Loading";
 import { readArticleSize } from "./article-look";
@@ -65,7 +68,11 @@ export function InboxArticle({ articleId }: { articleId: string }) {
 function HeldArticle({ articleId }: { articleId: string }) {
   const [, navigate] = useLocation();
   const back = useInboxBack();
-  const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [load, setLoad] = useState<Load>(() => {
+    const article = takeAhead(articleId);
+    return article ? { state: "ready", article } : { state: "loading" };
+  });
+  const came = useRef(load.state === "ready");
   // opened from the keyboard (the inbox's o): focus starts at the article's title, not on the page's <body>
   const ready = load.state === "ready";
   useEffect(() => {
@@ -92,7 +99,8 @@ function HeldArticle({ articleId }: { articleId: string }) {
       },
     );
   }, [articleId]);
-  useEffect(() => fetchArticle(false), [fetchArticle]);
+  // (read already as it was pressed in the list)
+  useEffect(() => { if (!came.current) fetchArticle(false); }, [fetchArticle]);
 
   const article = load.state === "ready" ? load.article : undefined;
   useSeen("article", article?.id, !article || readByScrolling(article));
@@ -162,11 +170,13 @@ function HeldArticle({ articleId }: { articleId: string }) {
   }
   const keep = (folderId: string | null) => act(async () => {
     const kept = await api.keepInboxItem(articleId, folderId);
+    articleLeft(articleId);
     refreshUnread();
     navigate(`/read/${encodeURIComponent(kept.article.id)}`, { replace: true });
   });
   const skip = () => act(async () => {
     await api.skipInboxItem(articleId);
+    articleLeft(articleId);
     refreshUnread();
     navigate(back);
   });
@@ -180,7 +190,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
     { key: "t", label: "help.inboxTranslate", when: canTranslate, run: () => void translate() },
   ]);
 
-  if (load.state === "loading") return <Loading />;
+  if (load.state === "loading") return <InboxArticleLoading />;
   if (load.state === "missing") {
     return (
       <main className="page inbox-article-gone">

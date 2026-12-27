@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api/client";
+import { forgetKept } from "../ui/kept";
 import { hideSplash } from "../ui/splash";
 
 interface Auth {
@@ -42,6 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setTrial(!!m.trial); setDataOld(!!m.dataOld);
     }).catch(() => setOwner(false)).finally(() => setLoading(false));
   }, []);
+  // signed out (here, or seen as nobody): the lists kept in memory go once the pages that drew them have
+  useEffect(() => { if (!owner) forgetKept(); }, [owner]);
   // the launch screen (index.html) stays until the first real page, not a loader on a white page
   useEffect(() => { if (!loading) hideSplash(); }, [loading]);
 

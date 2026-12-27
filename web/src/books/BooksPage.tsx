@@ -18,6 +18,7 @@ import { finishedIn, finishedParam, parseFinished, readingYears, taipeiMonthOf, 
 import { YearCard, finishedLabel } from "./YearCard";
 import { t } from "../i18n";
 import { useModalFocus } from "../ui/modal-focus";
+import { useKept } from "../ui/kept";
 
 const ACCEPT = ".pdf,.epub,application/pdf,application/epub+zip";
 
@@ -65,21 +66,26 @@ function Shelf() {
     setTyped(text);
     navigate(shelfHref(only, text, { finished: asked, year: askedYear }), { replace: true });
   };
-  const [books, setBooks] = useState<EbookRecord[] | null>(null);
+  const [books, setBooks] = useKept<EbookRecord[] | null>("books", null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [renaming, setRenaming] = useState<EbookRecord | null>(null);
   const [sorting, setSorting] = useState<EbookRecord | null>(null);
-  const [listed, setListed] = useState<BookRecord[] | null>(null);
+  const [listed, setListed] = useKept<BookRecord[] | null>("books.listed", null);
   const [adding, setAdding] = useState(false);
   /** the shelf's categories, in the owner's order */
-  const [kept, setKept] = useState<BookCategoryRecord[]>([]);
+  const [kept, setKept] = useKept<BookCategoryRecord[]>("books.categories", []);
   const [managing, setManaging] = useState(false);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
   const reload = () => api.listEbooks().then(
     (list) => { if (alive.current) { setBooks(list); setLoadFailed(false); } },
-    () => { if (alive.current) setLoadFailed(true); },
+    (err) => {
+      if (!alive.current) return;
+      setLoadFailed(true);
+      // the session is over: the shelf kept from before is not shown
+      if (err instanceof ApiError && err.status === 401) setBooks(null);
+    },
   );
   useEffect(() => { void reload(); }, []);
   const reloadListed = () => api.listBooks().then((list) => { if (alive.current) setListed(list); }, () => {});

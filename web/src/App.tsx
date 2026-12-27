@@ -20,6 +20,8 @@ import { TrialUpdate } from "./trial/update";
 import { EmbedBoard } from "./embed/EmbedBoard";
 import { EMBED_PREFIX } from "./embed/embed-messages";
 import { AskLauncher } from "./shell/AskLauncher";
+import { preloadWhenIdle } from "./shell/preload";
+import { InboxArticleLoading } from "./reader/InboxArticleLoading";
 import { Shortcuts } from "./shell/ShortcutListener";
 import { openAsk } from "./shell/ask-launch";
 import { SiteOnlyDialog } from "./trial/TrialPages";
@@ -54,10 +56,16 @@ export default function App() {
   );
 }
 
+/** the owner's other pages, downloaded ahead one by one (not 問 AI, the boards' editors nor the e-book readers: big, and maybe never opened) */
+const AHEAD = [InboxPage, InboxArticle, ReaderPage, BooksPage, CardsPage, SettingsPage];
+
 /** the owner has the ribbon down the left of a wide screen, and the tab bar along the bottom of a phone (shellOf) */
 function Shell() {
   const { owner, loading, trial, dataOld } = useAuth();
   const [path] = useLocation();
+  // not beside a board or a book: what is being worked on has the network and the processor to itself
+  const ahead = owner && !/^\/(s|embed|books)\/./.test(path);
+  useEffect(() => (ahead ? preloadWhenIdle(AHEAD) : undefined), [ahead]);
   // the trial is drawn only when its own Service Worker answers: never as somebody else's site
   if (__TRIAL__ && !loading && !trial) return <TrialNotStarted />;
   if (__TRIAL__ && dataOld) return <TrialDataOld />;
@@ -171,7 +179,7 @@ function Pages() {
           <LoadErrorBoundary>
             {/* read beside the inbox's side column (2026-11-25) */}
             <Suspense fallback={loadingPage}>
-              <InboxPage reading={<Suspense fallback={loadingPage}><InboxArticle articleId={decodeURIComponent(params.id)} /></Suspense>} />
+              <InboxPage reading={<Suspense fallback={<InboxArticleLoading />}><InboxArticle articleId={decodeURIComponent(params.id)} /></Suspense>} />
             </Suspense>
           </LoadErrorBoundary>
         )}

@@ -17,6 +17,9 @@ const LOAD_MAX_MS = 1000;
 const FPS_MIN = 50;
 const TYPING_MAX_MS = 50;
 const RUNS = 3;
+/** from page to page inside the site */
+const INSIDE_MAX_MS = 500;
+const AGAIN_MAX_MS = 100;
 /** each board kind is measured RUNS times: more than run.ts's usual 5 minutes */
 export const timeoutMs = 10 * 60_000;
 
@@ -99,6 +102,51 @@ const pan = (page: Page) => measureFrames(page, async () => {
 });
 
 /** from navigation start to the first card on screen */
+/**
+ * From page to page inside the site, from the press to what was asked for drawn (docs/adr/0113-pages-keep-what-they-had.md):
+ * the inbox to an article, the board list to the 500-element board; and the board list opened again draws within a few frames
+ */
+async function insideTheSite(h: Harness, spaceId: string) {
+  const runs: { article: number; board: number; again: number }[] = [];
+  for (let i = 0; i < RUNS; i++) {
+    const page = await h.newPage({ loggedIn: true });
+    await fakeThirdParties(page);
+    const timed = async (press: string, there: string) => {
+      const took = page.evaluate((wanted) => new Promise<number>((done) => {
+        addEventListener("pointerdown", () => {
+          const at = performance.now();
+          const timer = setInterval(() => {
+            if (!document.querySelector(wanted)) return;
+            clearInterval(timer);
+            requestAnimationFrame(() => done(performance.now() - at));
+          }, 4);
+        }, { once: true, capture: true });
+      }), there);
+      await page.locator(press).first().click();
+      return Math.round(await took);
+    };
+    await page.goto(`${h.baseUrl}/inbox`);
+    await visible(page.locator(".inbox-list .inbox-item"));
+    const article = await timed(".inbox-list .inbox-title", ".article-read");
+    await page.locator('.app-ribbon [data-area="spaces"]').click();
+    await visible(page.locator(".board-link"));
+    await page.locator('.app-ribbon [data-area="books"]').click();
+    await visible(page.locator(".books-page h1"));
+    const again = await timed('.app-ribbon [data-area="spaces"]', ".board-link");
+    const board = await timed(`.board-link[href="/s/${spaceId}"]`, ".card");
+    runs.push({ article, board, again });
+    await page.context().close();
+  }
+  const avg = (f: (r: (typeof runs)[number]) => number) => Math.round(runs.reduce((a, r) => a + f(r), 0) / runs.length);
+  const [article, board, again] = [avg((r) => r.article), avg((r) => r.board), avg((r) => r.again)];
+  console.log(`perf: inside the site: inbox to article ${article} ms, list to board ${board} ms, the list again ${again} ms`);
+  return [
+    article > INSIDE_MAX_MS && `inbox to article ${article}ms > ${INSIDE_MAX_MS}ms`,
+    board > LOAD_MAX_MS && `list to board ${board}ms > ${LOAD_MAX_MS}ms`,
+    again > AGAIN_MAX_MS && `the board list again ${again}ms > ${AGAIN_MAX_MS}ms`,
+  ];
+}
+
 async function openAndTime(page: Page, url: string, selector = ".card") {
   await page.addInitScript((sel) => {
     new MutationObserver((_, obs) => {
@@ -709,6 +757,7 @@ export async function run(h: Harness) {
   const loops = await loopDiagrams(h);
   const article = (await (await h.api("/api/articles", { method: "POST", body: JSON.stringify({ title: "另一篇", body: longText(1) }) })).json()).id as string;
   const toured = await tour(h, spaceId, article);
+  const within = await insideTheSite(h, spaceId);
   if (process.env.PERF_REPORT) {
     writeFileSync(process.env.PERF_REPORT, JSON.stringify({
       runs: results, summary, books: shelf.result, mindMap: maps.result, loopDiagram: loops.result,
@@ -726,6 +775,7 @@ export async function run(h: Harness) {
     ...maps.failures,
     ...loops.failures,
     ...toured,
+    ...within,
   ].filter(Boolean);
   if (failures.length) throw new Error(failures.join("; "));
 }
