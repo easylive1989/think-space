@@ -234,7 +234,8 @@ async function inboxKeys(h: Harness) {
   await page.keyboard.press("s");
   await eventually(() => items.count(), 4, "skipped one");
   await eventually(focused, titles[1], "the focus on the next card");
-  equal((await waiting()).includes(titles[0]!), false, "skipped on the server");
+  // (out of the list at once; the server hears of it a moment later)
+  await eventually(async () => (await waiting()).includes(titles[0]!), false, "skipped on the server");
   await page.keyboard.press("z");
   await eventually(() => items.count(), 5, "brought back");
   equal((await waiting()).includes(titles[0]!), true, "back on the server");
