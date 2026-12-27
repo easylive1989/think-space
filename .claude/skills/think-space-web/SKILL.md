@@ -51,6 +51,7 @@ dialog.xxx::backdrop { overflow: hidden; overscroll-behavior: contain; }
 - 時間與曲線用 `:root` 的 `--motion-*`、`--ease-*`：浮層打開 160ms、收起 110ms，讓位 220ms，換頁 300ms 以內；退場比進場快。只用 `opacity` 與 `transform`。
 - 新的對話框、選單、通知：外框加 `ref={leaving}`（自己有 ref 的用 `useLeaving(ref)`，`ui/leaving.ts`），收起時就會淡出；打開的動作由 class（`.modal`、`.menu-list`、`.toast`）帶著。刪除前的確認用 `confirmFirst()`（`ui/confirm.tsx`），不用 `window.confirm`。見 [ADR 0117](../../../docs/adr/0117-overlays.md)。
 - 會增減、換順序的清單旁邊放 `<MakeRoom items="selector" of={順序} />`（`ui/MakeRoom.tsx`），會在不同區塊間移動的項目加 `data-id`。見 [ADR 0118](../../../docs/adr/0118-lists-make-room.md)。
+- 圖（心智圖、循環圖）重排時節點與線用 `useSettle`（`diagram/settle.ts`），按鈕讓畫面移動時用 `useViewport` 的 `fit`、`zoomBy`、`centre`、`reveal`，動作已經在裡面。見 [ADR 0119](../../../docs/adr/0119-diagrams-move.md)。
 - 換頁一律走 wouter 的 `navigate`／`Link`（`shell/site-location.ts` 會加轉場與還原捲動位置），不要自己呼叫 `startViewTransition`；同一頁裡大塊的切換用 `shell/transition.ts` 的 `change()`。返回的連結帶 `state={BACK}`。選中的底色用 `ui/sliding-mark.ts`。見 [ADR 0115](../../../docs/adr/0115-page-transitions.md)。
 
 ## 鍵盤與中文輸入法

@@ -6,6 +6,7 @@ import { MENTION_RE, type MindColor, type MindTree } from "@think/shared";
 import type { LocalNode } from "./mind-doc";
 import { NodeWords } from "../diagram/NodeWords";
 import { useMeasured, useViewport } from "../diagram/use-viewport";
+import { useSettle } from "../diagram/settle";
 import { layoutMind, type Edge, type MindLayout } from "./layout";
 import { neighbour, type ArrowKey } from "./navigate";
 import { dropTarget, type Drop } from "./drop";
@@ -100,8 +101,17 @@ export const MindMapView = forwardRef<MindViewHandle, MindViewProps>(function Mi
     focus: view.focus,
   }));
 
+  const { settle, stop } = useSettle({
+    layer: view.layerRef,
+    ready: view.ready,
+    layout,
+    cause: [tree, props.open],
+    editing: props.editing,
+    boxes: layout.nodes,
+    box: domId,
+  });
   // measure what changed, then place the view: before the browser paints
-  useLayoutEffect(() => { if (!measured.measure()) view.place(); });
+  useLayoutEffect(() => { if (!measured.measure()) { view.place(); settle(); } });
 
   // ---- pointer: select, drag a branch elsewhere (a mouse), drag the background to move the map (a mouse)
   type Press =
@@ -257,9 +267,9 @@ export const MindMapView = forwardRef<MindViewHandle, MindViewProps>(function Mi
         : { role: "region", "aria-label": t("mind.mapLabel") })}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={endPress}
       onLostPointerCapture={() => { if (press.current) endPress(); }}
-      onClick={onClick} onDoubleClick={onDoubleClick} onKeyDown={onKeyDown}>
+      onClick={onClick} onDoubleClick={onDoubleClick} onKeyDownCapture={stop} onKeyDown={onKeyDown}>
       <div className="mind-surface" style={view.surface}>
-        <div className="mind-layer" style={view.layer}>
+        <div ref={view.layerRef} className="mind-layer" style={view.layer}>
           <Edges edges={layout.edges} />
           {layout.order.map((id) => {
             const p = layout.nodes.get(id)!;

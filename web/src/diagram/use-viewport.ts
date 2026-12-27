@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { keepNow, keptOf } from "../ui/kept";
+import { canMove, motionMs, token } from "../ui/sliding-mark";
 
 /**
  * What a diagram drawn as HTML boxes on one zoomed layer has in common (a mind map's, a causal loop diagram's;
@@ -104,6 +105,8 @@ export interface ViewportOptions {
 
 export interface Viewport {
   ref: RefObject<HTMLDivElement | null>;
+  /** the zoomed layer */
+  layerRef: RefObject<HTMLDivElement | null>;
   zoom: number;
   /** placed once (the layer is hidden till then) */
   ready: boolean;
@@ -129,10 +132,14 @@ export interface Viewport {
 /** a board's view as it was left: its zoom, and the point of the drawing in the middle */
 interface LeftAt { zoom: number; x: number; y: number }
 
+/** the layer as seen: where its (0, 0) is on the screen, and its zoom */
+interface Seen { x: number; y: number; z: number }
+
 type Geometry = { padX: number; padY: number; bx: number; by: number; z: number };
 
 export function useViewport(o: ViewportOptions): Viewport {
   const viewport = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
   const [vp, setVp] = useState({ w: 0, h: 0 });
   const vpRef = useRef(vp);
   vpRef.current = vp;
@@ -176,6 +183,28 @@ export function useViewport(o: ViewportOptions): Viewport {
   const revealed = useRef<string | null>(null);
   /** boxes to bring into view once drawn */
   const revealReq = useRef<readonly string[] | null>(null);
+
+  // a button, 顯示全部 or a search takes the view elsewhere: it goes there instead of being there at once (docs/adr/
+  // 0119-diagrams-move.md). The view is scrolled and zoomed to its end from the start; only the layer is drawn on its
+  // way. The wheel, a pinch, a finger and the arrow keys are the hand itself: nothing between them and the drawing.
+  const glide = useRef(false);
+  const flight = useRef<Animation | null>(null);
+  const land = () => { flight.current?.cancel(); flight.current = null; };
+  const seenNow = (g: Geometry): Seen => {
+    if (flight.current?.playState === "running" && layerRef.current) {
+      const m = new DOMMatrix(getComputedStyle(layerRef.current).transform);
+      return { x: m.e - scroll.current.left, y: m.f - scroll.current.top, z: m.a };
+    }
+    return { x: g.padX - g.bx * g.z - scroll.current.left, y: g.padY - g.by * g.z - scroll.current.top, z: g.z };
+  };
+  const fly = (from: Seen, g: Geometry) => {
+    land();
+    const at = { x: g.padX - g.bx * g.z - scroll.current.left, y: g.padY - g.by * g.z - scroll.current.top };
+    if (!canMove() || (Math.abs(from.x - at.x) < 1 && Math.abs(from.y - at.y) < 1 && from.z === g.z)) return;
+    flight.current = layerRef.current?.animate(
+      [{ transform: `translate(${from.x + scroll.current.left}px, ${from.y + scroll.current.top}px) scale(${from.z})` }, { transform: layerAt(g) }],
+      { duration: motionMs("--motion-move"), easing: token("--ease-move") || "ease" }) ?? null;
+  };
 
   const setZoom = useCallback((z: number) => {
     const next = clampZoom(z);
@@ -234,6 +263,7 @@ export function useViewport(o: ViewportOptions): Viewport {
       return;
     }
     const p = prevGeom.current;
+    const from = p && (glide.current || flight.current) ? seenNow(p) : null;
     let target: { left: number; top: number } | null = null;
     const req = centreReq.current;
     if (req) {
@@ -299,6 +329,10 @@ export function useViewport(o: ViewportOptions): Viewport {
         into(n);
       }
     }
+    if (glide.current && !centreReq.current && !revealReq.current) {
+      glide.current = false;
+      if (from) fly(from, geom);
+    } else if (p && (p.padX !== padX || p.padY !== padY || p.bx !== b.x || p.by !== b.y || p.z !== zoom)) land();
   };
 
   // a panel come over the drawing (AI 生成's): the selected box, or else the home one, is brought out from under it
@@ -312,6 +346,7 @@ export function useViewport(o: ViewportOptions): Viewport {
     const id = latest.current.active ?? latest.current.home();
     if (!id) return;
     revealReq.current = [id];
+    glide.current = true;
     redraw();
   }, [coverKey]);
 
@@ -321,6 +356,7 @@ export function useViewport(o: ViewportOptions): Viewport {
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
+      glide.current = false;
       const dy = e.deltaMode === 1 ? e.deltaY * 20 : e.deltaY;
       zoomAt(Math.exp(-dy * 0.01), e.clientX, e.clientY);
     };
@@ -332,6 +368,8 @@ export function useViewport(o: ViewportOptions): Viewport {
     };
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 2) return;
+      glide.current = false;
+      land();
       const t = two(e);
       const p = toMap(t.x, t.y);
       pinch = { dist: t.dist || 1, zoom: zoomRef.current, mx: p.x, my: p.y };
@@ -366,10 +404,11 @@ export function useViewport(o: ViewportOptions): Viewport {
 
   return {
     ref: viewport,
+    layerRef,
     zoom,
     ready,
     surface: { width: b.w * zoom + 2 * padX, height: b.h * zoom + 2 * padY },
-    layer: { transform: `translate(${padX - b.x * zoom}px, ${padY - b.y * zoom}px) scale(${zoom})`, visibility: ready ? undefined : "hidden" },
+    layer: { transform: layerAt(geom), visibility: ready ? undefined : "hidden" },
     toMap,
     place,
     fit() {
@@ -379,21 +418,29 @@ export function useViewport(o: ViewportOptions): Viewport {
       const c = latest.current.cover;
       setZoom(Math.min(1, fitZoom(bb, Math.max(80, el.clientWidth - (c?.right ?? 0)), Math.max(80, el.clientHeight - (c?.bottom ?? 0)))));
       centreReq.current = { x: bb.x + bb.w / 2, y: bb.y + bb.h / 2 };
+      glide.current = true;
       // the zoom may be the same: nothing would render to apply it
       redraw();
     },
-    zoomBy: (factor) => zoomAt(factor),
+    zoomBy(factor) {
+      if (clampZoom(zoomRef.current * factor) !== zoomRef.current) glide.current = true;
+      zoomAt(factor);
+    },
     centre(id) {
       centreReq.current = { id };
+      glide.current = true;
       redraw();
     },
     reveal(ids) {
       revealReq.current = ids;
+      glide.current = true;
       redraw();
     },
     focus: (quiet) => viewport.current?.focus({ preventScroll: true, ...(quiet ? { focusVisible: false } : {}) } as FocusOptions),
   };
 }
+
+const layerAt = (g: Geometry) => `translate(${g.padX - g.bx * g.z}px, ${g.padY - g.by * g.z}px) scale(${g.z})`;
 
 /** the box around these */
 function boxAround(boxes: readonly Box[]): Box {

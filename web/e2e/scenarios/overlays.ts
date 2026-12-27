@@ -21,6 +21,8 @@ export async function run(h: Harness) {
   const noneLeft = () => eventually(() => page.locator("[data-leaving]").count(), 0, "nothing of it stays in the page", 2000);
   /** the picture of what went is drawn a frame after it is gone */
   const pictured = (of: string) => page.waitForFunction((c) => (window as any).__seen.went.includes(c), of, { timeout: 5000 });
+  /** its entrance has begun: closed before that, there is none to see */
+  const entered = (by: string) => page.waitForFunction((n) => (window as any).__seen.came.includes(n), by, { timeout: 5000 });
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
 
   // 1. a menu: out of its button, and a picture of it fades; the focus is on the button at once
@@ -28,7 +30,7 @@ export async function run(h: Harness) {
   const more = page.getByRole("button", { name: "更多動作" });
   await more.click();
   await visible(page.getByRole("menu"));
-  await page.waitForFunction(() => (window as any).__seen.came.includes("menu-in"));
+  await entered("menu-in");
   await page.keyboard.press("Escape");
   equal([await page.getByRole("menu").count(), await focused()], [0, "更多動作"], "the menu is closed as Escape is pressed");
   await pictured("menu-list");
@@ -41,6 +43,7 @@ export async function run(h: Harness) {
   await page.getByRole("menuitem", { name: "刪除" }).click();
   const asked = page.locator("dialog.trash-confirm[open]:not([data-leaving])");
   await visible(asked);
+  await entered("overlay-in");
   if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/overlay-confirm.png` }); }
   equal(await focused(), "取消", "取消 has the focus");
   await page.keyboard.press("Escape");
@@ -82,6 +85,7 @@ export async function run(h: Harness) {
   await took();
   await page.locator(".inbox-item").first().getByRole("button", { name: "略過" }).click();
   await visible(page.locator(".toast.inbox-skipped"));
+  await entered("overlay-in");
   await page.locator(".toast.inbox-skipped").getByRole("button", { name: "復原" }).click();
   await gone(page.locator(".toast.inbox-skipped:not([data-leaving])"));
   await pictured("toast");

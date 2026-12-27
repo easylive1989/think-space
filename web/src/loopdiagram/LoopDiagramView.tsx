@@ -7,6 +7,7 @@ import { NodeWords } from "../diagram/NodeWords";
 import { pointsBox } from "../diagram/lines";
 import { useLinkPointer } from "../diagram/use-link-pointer";
 import { useMeasured, useViewport, type Box, type Size } from "../diagram/use-viewport";
+import { useSettle } from "../diagram/settle";
 import { t } from "../i18n";
 import { curvePath, layoutKey, layoutLoops, MARK_R, neighbour, placeMarks, type ArrowKey, type LoopLayout, type PlacedLoopLink, type PlacedMark } from "./layout";
 import { describeDiagram, SIGN_MARKS, type LocalDiagram } from "./loop-doc";
@@ -149,8 +150,17 @@ export const LoopDiagramView = forwardRef<LoopViewHandle, LoopViewProps>(functio
     focus: view.focus,
   }));
 
+  const { settle, stop } = useSettle({
+    layer: view.layerRef,
+    ready: view.ready,
+    layout: marks,
+    cause: [diagram, hiddenMarks],
+    editing: props.editing,
+    boxes: layout.nodes,
+    box: domId,
+  });
   // measure what changed, then place the view: before the browser paints
-  useLayoutEffect(() => { if (!measured.measure()) view.place(); });
+  useLayoutEffect(() => { if (!measured.measure()) { view.place(); settle(); } });
 
   const pointer = useLinkPointer({
     viewport, toMap, boxes: () => layoutRef.current.nodes.values(), plus: "loop-plus", editable, busy: !!props.editing,
@@ -218,9 +228,9 @@ export const LoopDiagramView = forwardRef<LoopViewHandle, LoopViewProps>(functio
       {...(editable
         ? { role: "application", "aria-roledescription": t("loop.name"), "aria-label": t("loop.name"), "aria-activedescendant": active ? domId(active) : undefined }
         : { role: "region", "aria-label": t("loop.name") })}
-      {...pointer.handlers} onKeyDown={onKeyDown}>
+      {...pointer.handlers} onKeyDownCapture={stop} onKeyDown={onKeyDown}>
       <div className="loop-surface" style={view.surface}>
-        <div className="loop-layer" style={view.layer}>
+        <div ref={view.layerRef} className="loop-layer" style={view.layer}>
           <Links layout={layout} diagram={diagram} selected={selectedSet} lit={lit?.links ?? null} markerId={markerId} said={said} />
           <Marks loops={loops} marks={marks} names={names} hidden={props.hidden} lit={props.lit} markerId={markerId} />
           {layout.order.map((id) => {
