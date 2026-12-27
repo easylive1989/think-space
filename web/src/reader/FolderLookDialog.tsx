@@ -3,6 +3,7 @@ import { FOLDER_COLORS, FOLDER_ICONS, type FolderColor, type FolderIconName } fr
 import { FolderLook } from "./icons";
 import { t } from "../i18n";
 import { useModalFocus } from "../ui/modal-focus";
+import { leaving } from "../ui/leaving";
 
 const FOLDER_COLOR_LABEL: Record<FolderColor, string> = {
   red: t("reader.colorRed"), orange: t("reader.colorOrange"), yellow: t("reader.colorYellow"), green: t("reader.colorGreen"), blue: t("reader.colorBlue"), purple: t("reader.colorPurple"), pink: t("reader.colorPink"),
@@ -65,7 +66,7 @@ export function FolderLookDialog(props: {
   const color = props.color ?? null;
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) props.onClose(); }}
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) props.onClose(); }}
       onClick={(e) => e.stopPropagation()}>
       <div ref={modalRef} className="modal folder-look-dialog" role="dialog" aria-modal="true" aria-labelledby="folder-look-title" onKeyDown={onKeyDown}>
         <h2 id="folder-look-title">{t("reader.folderLook")}</h2>

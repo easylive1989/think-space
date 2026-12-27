@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { t } from "../i18n";
 import { spaceKindName } from "../i18n/names";
 import { useModalFocus } from "../ui/modal-focus";
+import { leaving } from "../ui/leaving";
 
 type KindChoice = SpaceKind | "free";
 const KIND_KEY = "think.newBoardKind";
@@ -82,7 +83,7 @@ export function NewSpaceDialog({ group, onClose, onCreated }: {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="new-space-title" onKeyDown={onKeyDown} onSubmit={submit}>
         <h2 id="new-space-title">{group ? t("pages.newBoardIn", { name: group.name }) : t("panel.newBoard")}</h2>
         <fieldset className="kind-choice">

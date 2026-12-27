@@ -69,7 +69,7 @@ export function usePageSide() {
   const toggle = (onWide = isWide()) => {
     if (onWide) { change("area", () => setHidden((h) => !h)); return; }
     setOpener(document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    setOpen((o) => !o);
+    change("drawer", () => setOpen((o) => !o));
   };
   useEffect(() => onSideRequest(toggle), []);
   useEffect(() => { if (wide) setOpen(false); }, [wide]);
@@ -80,7 +80,7 @@ export function usePageSide() {
     // a dialog over the page closes first
     const escape = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
-      setOpen(false);
+      change("drawer", () => setOpen(false));
       opener?.focus();
     };
     document.addEventListener("keydown", escape);
@@ -92,7 +92,7 @@ export function usePageSide() {
     /** what it held was used: the page has the focus from here */
     close: () => setOpen(false),
     /** a press beside it */
-    dismiss: () => { setOpen(false); opener?.focus(); },
+    dismiss: () => { change("drawer", () => setOpen(false)); opener?.focus(); },
     /** the page's own button for it, where the ribbon's item is not obvious (a narrower screen) */
     toggle: () => toggle(),
     /** for the page's root: has-side, and side-hidden or side-open */

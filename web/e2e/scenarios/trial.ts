@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { chromium, type BrowserContext, type Locator, type Page, type Request } from "playwright-core";
 import { CONTENT_SECURITY_POLICY } from "../../../shared/src/csp";
 import { chromiumArgs, findChrome, type Harness } from "../harness";
-import { equal, eventually, gone, visible } from "../assert";
+import { equal, eventually, gone, visible, sayYes } from "../assert";
 import { caretToEnd } from "../keys";
 import { serveTrial, trialSite, writeTrialFeeds, type TrialServer } from "../trial-site";
 import { exportFromSettings } from "./export";
@@ -415,7 +415,7 @@ export async function run(h: Harness) {
 
     // 7. 清空重來: the template alone again; a tab still on an old board is told its changes were not kept
     const reset = await open(a, s, "/settings/trial");
-    reset.once("dialog", (d) => void d.accept());
+    sayYes(reset);
     await reset.getByRole("button", { name: "清空重來" }).click();
     await visible(reset.locator(".trial-banner"));
     const fresh = await spaceNamed(reset, WELCOME);
@@ -596,7 +596,7 @@ export async function run(h: Harness) {
     }));
     const old = await open(d, s, "/");
     await visible(old.getByText("這份試用資料是舊版的"));
-    old.once("dialog", (dlg) => void dlg.accept());
+    sayYes(old);
     await old.getByRole("button", { name: "清空重來" }).click();
     await visible(old.locator(".trial-banner"));
     await old.goto(`${s.url}/spaces`);

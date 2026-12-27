@@ -71,6 +71,8 @@ import { keepNow, keptOf } from "../ui/kept";
 import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
 import { spaceKindName } from "../i18n/names";
+import { confirmFirst } from "../ui/confirm";
+import { leaving } from "../ui/leaving";
 
 /** a free board as the canvas starts from */
 interface Loaded {
@@ -153,9 +155,9 @@ export function SpaceCanvas({ data, panel }: { data: SpaceElements; panel?: Boar
 }
 
 /** changes refused because they were changed elsewhere are lost on leaving; the user says whether that is fine */
-function confirmLosingConflicts(queue: SaveQueue): boolean {
+async function confirmLosingConflicts(queue: SaveQueue): Promise<boolean> {
   const n = queue.lostChanges();
-  return n === 0 || window.confirm(t("canvas.remoteLeave", { n }));
+  return n === 0 || (await confirmFirst(t("canvas.remoteLeave", { n }), t("ui.leave")));
 }
 
 /** the selected cards' alignment for the toolbar: each "mixed" when they differ, null when no card is selected */
@@ -378,12 +380,12 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
 
   /** before leaving through the app (← or the ribbon): conflicts are not dropped unasked, and what is typed is sent */
   const mayLeaveCanvas = async (why: Leaving = "leave") => {
-    if (queue && !confirmLosingConflicts(queue)) return false;
+    if (queue && !(await confirmLosingConflicts(queue))) return false;
     if (queue && (queue.hasUnsaved() || editingCard.get() !== null)) {
       await flushAll(false);
-      if (queue.hasUnsaved() && !window.confirm(why === "logout"
+      if (queue.hasUnsaved() && !(await confirmFirst(why === "logout"
         ? t("diagram.logoutUnsaved")
-        : t("diagram.leaveUnsaved"))) return false;
+        : t("diagram.leaveUnsaved"), t(why === "logout" ? "pages.logout" : "ui.leave")))) return false;
     }
     return true;
   };
@@ -1156,8 +1158,8 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
           onAddArticle={readOnly ? undefined : addArticle} articlesHere={readOnly ? undefined : articlesHere()} />
       )}
       {stale && (
-        <div className="canvas-stale" role="status">{t("canvas.newChanges")}<button onClick={() => {
-            if (queue && !confirmLosingConflicts(queue)) return;
+        <div className="canvas-stale" role="status">{t("canvas.newChanges")}<button onClick={async () => {
+            if (queue && !(await confirmLosingConflicts(queue))) return;
             void flushAll(false).finally(() => {
               if (panel) { panel.reload(); return; }
               leavingOnPurpose.current = true;
@@ -1175,7 +1177,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
       {/* (beside the AI panel where there is room for both: else over its top) */}
       {review.bar("")}
       {aiToast && !aiOpen && (
-        <div className="toast ai-toast" role="status">
+        <div ref={leaving} className="toast ai-toast" role="status">
           {aiToast.text}
           {!aiToast.job.undone && aiToast.text !== t("diagram.undone") && (
             <button className="link" onClick={() => {
@@ -1188,7 +1190,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
         </div>
       )}
       {!aiOpen && !aiToast && !reviewing && !agent.running && agent.waiting && (
-        <div className="toast ai-toast ai-waits" role="status">
+        <div ref={leaving} className="toast ai-toast ai-waits" role="status">
           {t("diagram.aiProposes", { who: agent.waiting.source ?? t("proposals.ai"), n: agent.waiting.proposal.places })}
           <button className="link" onClick={() => void review.open()}>{t("ai.seeDiff")}</button>
           <button className="link" onClick={() => {

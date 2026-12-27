@@ -34,6 +34,8 @@ import { usageLine } from "./usage";
 import { iconProps } from "../canvas/icon-props";
 import { AskMascot } from "../ai/AskMascot";
 import { reviewProgress, savedNoteJob, shortDay } from "./review";
+import { confirmFirst } from "../ui/confirm";
+import { leaving, useLeaving } from "../ui/leaving";
 
 const FAILURES: Record<AgentFailure, string> = {
   invalid_key: t("ai.badKey"), rate_limited: t("ai.quota"), refused: t("ai.refused"), cut_off: t("ai.truncated"),
@@ -459,7 +461,7 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
               </button>
               <Menu label={t("ask.threadMenu", { title: thread.title })} floating items={[{
                 label: t("ask.deleteThread"), danger: true,
-                run: () => { if (window.confirm(t("ai.deleteThreadConfirm"))) void removeThread(thread); },
+                run: async () => { if (await confirmFirst(t("ai.deleteThreadConfirm"), t("ui.delete"))) void removeThread(thread); },
               }]}>⋯</Menu>
             </li>
           ))}
@@ -661,7 +663,7 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
       {picking && sources && <ScopeDialog within={within} sources={sources} onDone={setWithin} onClose={() => setPicking(false)} />}
       {sheet && <SourceSheet {...sheet} onOpen={(href) => { setSheet(null); go(href); }} onClose={() => setSheet(null)} />}
       {toast && (
-        <div className="toast" role="status">
+        <div ref={leaving} className="toast" role="status">
           <span>{toast.text}</span>
           {toast.href && <Link href={toast.href} onClick={onClose}>{t("ask.openNote")}</Link>}
         </div>
@@ -680,6 +682,7 @@ const CloseIcon = () => <svg {...iconProps}><path d="m5 5 10 10M15 5 5 15" /></s
 /** a source in a sheet from the bottom (a phone): its number, name, kind and where, what it says, and 打開整篇 */
 function SourceSheet({ n, name, summary, onOpen, onClose }: { n?: number; name?: string; summary: ElementSummary; onOpen(href: string): void; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogLeaves = useLeaving(dialog);
   useEffect(() => { dialog.current?.showModal(); }, []);
   const place = useBookPlace(summary, name);
   const lines = sourceLines(summary);
@@ -687,7 +690,7 @@ function SourceSheet({ n, name, summary, onOpen, onClose }: { n?: number; name?:
     ? `/books/${encodeURIComponent(summary.bookId)}?part=${place.n}`
     : summary.status === "ok" ? targetHref(summaryTarget(summary)) : "";
   return (
-    <dialog ref={dialog} className="modal ask-sheet" aria-label={t("ask.sourceSheet")} {...{ closedby: "any" }} onClose={onClose}
+    <dialog ref={dialogLeaves} className="modal ask-sheet" aria-label={t("ask.sourceSheet")} {...{ closedby: "any" }} onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) dialog.current?.close(); }}>
       <div className="ask-sheet-body">
         <span className="ask-sheet-grip" aria-hidden="true" />

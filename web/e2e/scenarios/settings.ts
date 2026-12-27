@@ -1,4 +1,4 @@
-import { equal, gone, visible } from "../assert";
+import { equal, gone, visible, sayYes } from "../assert";
 import { aiDialog } from "../ai-dialog";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
 import { keepAiKeys } from "../fixtures";
@@ -116,7 +116,7 @@ export async function run(h: Harness) {
   // (once the list is back, with the token's row in it)
   await visible(page.locator(".account-connections li", { hasText: "CLI" }).getByText("上次使用"));
   equal(await page.locator(".account-token-value").count(), 0, "shown once");
-  page.once("dialog", (d) => void d.accept());
+  sayYes(page);
   await page.locator(".account-connections li", { hasText: "CLI" }).getByRole("button", { name: "撤銷" }).click();
   await gone(page.locator(".account-connections li", { hasText: "CLI" }));
   equal((await withToken(token)).status, 401, "a revoked token");

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "wouter";
 import { gotoTargets, pageKeys, usePageKeysVersion } from "./shortcuts";
 import { t } from "../i18n";
+import { useLeaving } from "../ui/leaving";
 
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 /** ⌘ on a Mac, Ctrl elsewhere */
@@ -20,6 +21,7 @@ const sequence = (a: string, b: string) => <><kbd>{a}</kbd><span className="shor
  */
 export function ShortcutHelp({ onClose }: { onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogLeaves = useLeaving(dialog);
   usePageKeysVersion();
   const page = pageKeys();
 
@@ -34,7 +36,7 @@ export function ShortcutHelp({ onClose }: { onClose(): void }) {
   }, []);
 
   return (
-    <dialog ref={dialog} className="modal shortcut-help" aria-labelledby="shortcut-help-title" {...{ closedby: "any" }}>
+    <dialog ref={dialogLeaves} className="modal shortcut-help" aria-labelledby="shortcut-help-title" {...{ closedby: "any" }}>
       <div className="shortcut-help-body">
         <div className="shortcut-help-head">
           <h2 id="shortcut-help-title">{t("help.title")}</h2>

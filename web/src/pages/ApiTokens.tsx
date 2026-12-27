@@ -3,6 +3,7 @@ import type { ApiTokenCreated, ApiTokenRecord } from "@think/shared";
 import { api } from "../api/client";
 import { timeAgo } from "../ui/TimeAgo";
 import { t } from "../i18n";
+import { confirmFirst } from "../ui/confirm";
 
 /**
  * 帳號頁's API tokens (多帳號 Task 3): what the think CLI and scripts sign in with. A token is shown once, as it is
@@ -38,7 +39,7 @@ export function ApiTokens() {
     }
   };
   const revoke = async (token: ApiTokenRecord) => {
-    if (!window.confirm(t("pages.revokeTokenConfirm", { name: token.name }))) return;
+    if (!(await confirmFirst(t("pages.revokeTokenConfirm", { name: token.name }), t("pages.revoke")))) return;
     try { await api.revokeApiToken(token.id); } catch { /* gone already, or the list says otherwise below */ }
     if (made?.record.id === token.id) setMade(null);
     await load();

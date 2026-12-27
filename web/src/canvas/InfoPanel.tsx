@@ -6,6 +6,7 @@ import { summaryPlace } from "../search/SearchResults";
 import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
 import { Segmented } from "../ui/Segmented";
+import { confirmFirst } from "../ui/confirm";
 
 export type InfoTab = "card" | "space";
 
@@ -37,8 +38,8 @@ const FAILED = <p className="error">{t("canvas.loadFailed")}</p>;
 function Shared({ placements = [], onGo, onUnshare, sectionRef }: {
   placements?: CardPlacement[]; onGo(p: CardPlacement): void; onUnshare?: () => void; sectionRef: Ref<HTMLElement>;
 }) {
-  const unshare = () => {
-    if (window.confirm(t("canvas.unshareConfirm"))) onUnshare?.();
+  const unshare = async () => {
+    if (await confirmFirst(t("canvas.unshareConfirm"), t("canvas.unshare"))) onUnshare?.();
   };
   return (
     <section ref={sectionRef} className="info-shared">

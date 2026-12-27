@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type OAuthConnectionView } from "../api/client";
 import { timeAgo } from "../ui/TimeAgo";
 import { t } from "../i18n";
+import { confirmFirst } from "../ui/confirm";
 
 /**
  * 設定's list of the AI apps (Claude, ChatGPT, a program on this computer) let into Think Space through the connector (each time the owner pressed 允許), and
@@ -15,7 +16,7 @@ export function ClaudeConnections() {
   useEffect(() => { void load(); }, []);
 
   const disconnect = async (c: OAuthConnectionView) => {
-    if (!window.confirm(t("pages.disconnectConfirm", { name: c.clientName }))) return;
+    if (!(await confirmFirst(t("pages.disconnectConfirm", { name: c.clientName }), t("pages.disconnect")))) return;
     try { await api.disconnectOAuth(c.id); } catch { /* gone already, or the list says otherwise below */ }
     await load();
   };

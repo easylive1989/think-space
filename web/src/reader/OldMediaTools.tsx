@@ -4,6 +4,7 @@ import { Menu } from "../ui/Menu";
 import { DotsIcon } from "../shell/icons";
 import { t } from "../i18n";
 import { forgetMedia, markGone, mediaOf, useGoneMedia } from "./gone-media";
+import { useLeaving } from "../ui/leaving";
 
 type Picked = { id: string; kind: "image" | "video"; top: number; right: number };
 
@@ -56,6 +57,7 @@ export function OldMediaTools({ root, html }: { root: RefObject<HTMLElement | nu
 /** asks before an image goes for good: 取消 has the focus, so Enter does not delete; one in use is only told so */
 function RemoveDialog({ media, onClose, onRemoved }: { media: Picked; onClose(): void; onRemoved(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogLeaves = useLeaving(dialog);
   const [state, setState] = useState<"looking" | "free" | "in_use" | "failed">("looking");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -84,7 +86,7 @@ function RemoveDialog({ media, onClose, onRemoved }: { media: Picked; onClose():
   };
   const image = media.kind === "image";
   return (
-    <dialog ref={dialog} className="modal trash-confirm" aria-labelledby="media-remove-title" aria-describedby="media-remove-body"
+    <dialog ref={dialogLeaves} className="modal trash-confirm" aria-labelledby="media-remove-title" aria-describedby="media-remove-body"
       {...{ closedby: "any" }} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) dialog.current?.close(); }}>
       <div className="trash-confirm-body">
         <h2 id="media-remove-title">{image ? t("media.removeImageTitle") : t("media.removeVideoTitle")}</h2>

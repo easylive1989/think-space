@@ -11,6 +11,7 @@ import { spaceKindName } from "../i18n/names";
 import { sizeText } from "./backup-usage";
 import { t } from "../i18n";
 import { Segmented } from "../ui/Segmented";
+import { leaving } from "../ui/leaving";
 
 type Show = "all" | "article" | "space" | "file";
 type Asking = { kind: "one"; item: TrashItem } | { kind: "all" };
@@ -133,7 +134,7 @@ export function TrashSection() {
           onClose={() => setAsking(null)} />
       )}
       {toast && (
-        <div className="toast" role="status">
+        <div ref={leaving} className="toast" role="status">
           <span>{toast.text}</span>
           {toast.open && <button type="button" onClick={() => navigate(toast.open!)}>{t("trash.open")}</button>}
         </div>

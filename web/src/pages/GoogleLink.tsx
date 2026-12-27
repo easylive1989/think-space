@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { t } from "../i18n";
+import { confirmFirst } from "../ui/confirm";
 
 /** what a link that came back to 帳號頁 (?google=) says */
 const RESULTS: Record<string, { text: string; error?: boolean }> = {
@@ -41,7 +42,7 @@ export function GoogleLink() {
     }
   };
   const unlink = async () => {
-    if (!window.confirm(t("pages.unlinkConfirm", { email: String(view.email) }))) return;
+    if (!(await confirmFirst(t("pages.unlinkConfirm", { email: String(view.email) }), t("pages.unlink")))) return;
     setBusy(true);
     try {
       await api.unlinkGoogle();

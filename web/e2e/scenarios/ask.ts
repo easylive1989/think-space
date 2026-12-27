@@ -1,5 +1,5 @@
 import type { Locator, Page } from "playwright-core";
-import { equal, eventually, gone, visible } from "../assert";
+import { equal, eventually, gone, visible, sayYes } from "../assert";
 import { pressSend } from "../ai-dialog";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
 import { FAKE_AGENT_ONLY_WORDS, FAKE_SEARCH_QUERY } from "../fake-agent";
@@ -282,7 +282,7 @@ export async function run(h: Harness) {
   await visible(before2.getByRole("region", { name: /^(今天|昨天)$/ }).getByRole("button", { name: /^習慣怎麼說/ }));
   await before2.getByRole("button", { name: /^習慣怎麼說/ }).click();
   await visible(page.locator(".ask-said", { hasText: "習慣怎麼說" }));
-  page.once("dialog", (d) => void d.accept());
+  sayYes(page);
   await before2.getByRole("button", { name: /「只回答 第二個問題.*」的選單/ }).click();
   await page.getByRole("menuitem", { name: "刪除" }).click();
   await eventually(async () => (await json("/api/ask/ai/threads")).threads.length, 1, "one left");

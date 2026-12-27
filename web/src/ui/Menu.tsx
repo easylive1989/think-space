@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { t } from "../i18n";
+import { useLeaving } from "./leaving";
 
 /** `icon` goes before the label; `divided` starts a group of its own (a line above it), as a danger item after others does */
 export type MenuItem = {
@@ -36,6 +37,7 @@ export function Menu({ label, className, children, items, floating, disabled, bu
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const listLeaves = useLeaving(list);
   const close = () => { setOpen(false); button.current?.focus(); };
 
   // placed before it is drawn, by the button as it is on the screen now
@@ -122,7 +124,7 @@ export function Menu({ label, className, children, items, floating, disabled, bu
         aria-haspopup="menu" aria-expanded={open} disabled={disabled}
         onClick={() => setOpen((o) => !o)}>{children}</button>
       {open && (
-        <div className={floating ? "menu-list floating" : "menu-list"} role="menu" aria-label={label} ref={list} onKeyDown={onListKey}>
+        <div className={floating ? "menu-list floating" : "menu-list"} role="menu" aria-label={label} ref={listLeaves} onKeyDown={onListKey}>
           {items.map((item, i) => (
             // two items may say the same (two boards of one name)
             <button key={`${i}:${item.label}`} type="button" role="menuitem" tabIndex={-1}

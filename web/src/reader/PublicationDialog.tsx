@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { t } from "../i18n";
 import { useModalFocus } from "../ui/modal-focus";
+import { leaving } from "../ui/leaving";
 
 const SUMMARY_MAX = 1000;
 
@@ -33,7 +34,7 @@ export function PublicationDialog(props: {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
       <form ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="publication-title" onKeyDown={onKeyDown} onSubmit={submit}>
         <h2 id="publication-title">{t("reader.publicationTitle")}</h2>
         <p className="modal-note">{t("reader.publicationNote", { title: props.title })}</p>

@@ -77,6 +77,7 @@ export const zhHant = {
   "ui.comma": "，",
   "ui.loadFailedReload": "載入失敗，請檢查網路後重新載入",
   "ui.reload": "重新載入",
+  "ui.leave": "離開",
   "ui.period": "。",
 
   // how long ago (ui/TimeAgo.tsx)

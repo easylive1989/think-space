@@ -5,6 +5,8 @@ import { LANDING_URL } from "./mode";
 import { startOver } from "./reset";
 import { t } from "../i18n";
 import { FEATURES, listeners, type SiteFeature } from "./site-only";
+import { confirmFirst } from "../ui/confirm";
+import { useLeaving } from "../ui/leaving";
 
 /** what the trial says on a page it cannot use (docs/superpowers/specs/2026-11-19-trial-design.md, 第 2 節) */
 function TrialCard({ title, children }: { title: string; children: React.ReactNode }) {
@@ -44,7 +46,7 @@ function StartOverButton({ label = t("trial.reset") }: { label?: string }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const go = async () => {
-    if (!confirm(t("trial.resetConfirm"))) return;
+    if (!(await confirmFirst(t("trial.resetConfirm"), t("trial.reset")))) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -116,6 +118,7 @@ export function SiteOnlyDialog() {
 
 function SiteOnly({ feature, opener, onClose }: { feature: SiteFeature; opener: HTMLElement | null; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogLeaves = useLeaving(dialog);
   const ok = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const el = dialog.current;
@@ -127,7 +130,7 @@ function SiteOnly({ feature, opener, onClose }: { feature: SiteFeature; opener: 
   }, [opener]);
   const { name, what } = FEATURES[feature];
   return (
-    <dialog ref={dialog} className="modal site-only" aria-labelledby="site-only-title" aria-describedby="site-only-what"
+    <dialog ref={dialogLeaves} className="modal site-only" aria-labelledby="site-only-title" aria-describedby="site-only-what"
       {...{ closedby: "any" }} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) dialog.current?.close(); }}>
       <h2 id="site-only-title">{t("siteOnly.title", { feature: t(name) })}</h2>
       <p id="site-only-what">{t(what)}</p>

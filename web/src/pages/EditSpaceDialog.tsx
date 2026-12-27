@@ -7,6 +7,8 @@ import { BoardArt } from "./BoardArt";
 import { compareNames } from "../i18n/format";
 import { t } from "../i18n";
 import { useModalFocus } from "../ui/modal-focus";
+import { confirmFirst } from "../ui/confirm";
+import { leaving } from "../ui/leaving";
 
 /** what the cover will be on save: unchanged, a newly chosen image, or none (back to the coloured cover) */
 type CoverChoice = { kind: "keep" } | { kind: "new"; file: File; preview: string } | { kind: "none" };
@@ -65,7 +67,7 @@ export function EditSpaceDialog({ space, groups = [], onClose, onSaved, onDelete
 
   async function remove() {
     if (busy || !onDeleted) return;
-    if (!window.confirm(t("pages.deleteBoardConfirm", { name: space.name }))) return;
+    if (!(await confirmFirst(t("pages.deleteBoardConfirm", { name: space.name }), t("ui.delete")))) return;
     setBusy(true);
     setFailed(null);
     try {
@@ -85,7 +87,7 @@ export function EditSpaceDialog({ space, groups = [], onClose, onSaved, onDelete
 
   const shownName = name.trim() || space.name;
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form ref={modalRef} className="modal edit-space-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-space-title" onKeyDown={onKeyDown} onKeyUp={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="edit-space-head">
           <h2 id="edit-space-title">{t("pages.editBoard")}</h2>

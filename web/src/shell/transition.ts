@@ -8,8 +8,9 @@ import { cardOf, growing, type Growing } from "./grow";
  *   into: one deeper (a board of the shelf, an article of the inbox)
  *   back: out of it again
  *   none: the same page with another address, or in its place
+ *   drawer: a side column over the page, in or out
  */
-export type Motion = "none" | "area" | "into" | "back";
+export type Motion = "none" | "area" | "into" | "back" | "drawer";
 
 /** what a page is one of, when it is one of a list: the list's address (any inbox list, for an article of it) */
 function listOf(path: string): string | null {
@@ -57,7 +58,7 @@ export function change(motion: Motion, update: () => void, between?: { from: str
   grows?.over();
   // a board's card on another board grows too
   if (motion === "area" && between?.to.startsWith("/s/") && cardOf(between.to)) motion = "into";
-  const growth = grows = between && motion !== "area" ? growing(between.from, between.to, motion === "back") : null;
+  const growth = grows = between && (motion === "into" || motion === "back") ? growing(between.from, between.to, motion === "back") : null;
   growth?.before();
   const root = document.documentElement;
   root.dataset.motion = motion;

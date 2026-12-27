@@ -3,6 +3,8 @@ import type { SpaceGroupRecord } from "@think/shared";
 import { api } from "../api/client";
 import { t } from "../i18n";
 import { useModalFocus } from "../ui/modal-focus";
+import { confirmFirst } from "../ui/confirm";
+import { leaving } from "../ui/leaving";
 
 /** a box over the bookshelf for creating a group, or renaming one when `group` is given */
 export function GroupDialog({ group, onClose, onSaved, onDeleted }: {
@@ -36,7 +38,7 @@ export function GroupDialog({ group, onClose, onSaved, onDeleted }: {
 
   async function remove() {
     if (busy || !group || !onDeleted) return;
-    if (!window.confirm(t("pages.deleteGroupConfirm", { name: group.name }))) return;
+    if (!(await confirmFirst(t("pages.deleteGroupConfirm", { name: group.name }), t("ui.delete")))) return;
     setBusy(true);
     setFailed(null);
     try {
@@ -53,7 +55,7 @@ export function GroupDialog({ group, onClose, onSaved, onDeleted }: {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="group-dialog-title" onKeyDown={onKeyDown} onSubmit={submit}>
         <h2 id="group-dialog-title">{group ? t("pages.editGroup") : t("pages.newGroup")}</h2>
         <label className="modal-field">

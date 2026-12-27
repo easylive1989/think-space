@@ -15,6 +15,7 @@ import { HtmlArticleView } from "../reader/HtmlArticleView";
 import { PdfArticleView } from "../reader/PdfArticleView";
 import { t } from "../i18n";
 import type { PanelBoardControl } from "./board-panel";
+import { confirmFirst } from "../ui/confirm";
 
 type Load = { state: "loading" } | { state: "missing" } | { state: "error" } | { state: "ready"; article: ArticleRecord };
 
@@ -94,8 +95,8 @@ export function PanelArticle({ articleId, onGo, actions, control }: {
         <ArticleEditor key={ready.id} article={ready} top={top}
           onSaved={(saved) => setLoad({ state: "ready", article: { ...ready, ...saved } })}
           onDone={() => setEditing(false)}
-          onReload={() => {
-            if (!window.confirm(t("reader.reloadConfirm"))) return;
+          onReload={async () => {
+            if (!(await confirmFirst(t("reader.reloadConfirm"), t("ui.reload")))) return;
             dropDraft(deviceStorage(), ready.id); setEditing(false); fetchArticle();
           }} />
       ) : (

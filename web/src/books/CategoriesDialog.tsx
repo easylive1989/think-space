@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { BookCategoryRecord } from "@think/shared";
 import { api, ApiError } from "../api/client";
 import { t } from "../i18n";
+import { useLeaving } from "../ui/leaving";
 
 const TAKEN = t("books.categoryTaken");
 const FAILED = t("books.notSaved");
@@ -26,6 +27,7 @@ export function CategoriesDialog({ categories, onChanged, onBooksChanged, onClos
   onClose(): void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogLeaves = useLeaving(dialog);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [added, setAdded] = useState("");
@@ -110,7 +112,7 @@ export function CategoriesDialog({ categories, onChanged, onBooksChanged, onClos
   const outside = (e: React.MouseEvent) => { if (e.target === e.currentTarget) dialog.current?.close(); };
 
   return (
-    <dialog ref={dialog} className="modal categories-dialog" aria-labelledby="categories-title"
+    <dialog ref={dialogLeaves} className="modal categories-dialog" aria-labelledby="categories-title"
       {...{ closedby: "any" }} onClose={onClose} onClick={outside}
       // Escape while asking where a deleted category's books go: back to the list, not out of it
       onCancel={(e) => { if (deleting) { e.preventDefault(); setDeleting(null); setError(null); } }}>

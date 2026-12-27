@@ -13,6 +13,7 @@ import { Loading } from "../ui/Loading";
 import { READER_PHONE } from "./ArticleTop";
 import { OldMediaTools } from "./OldMediaTools";
 import { Segmented } from "../ui/Segmented";
+import { useLeaving } from "../ui/leaving";
 
 const DEL_LAYER = "think-diff-del";
 const INS_LAYER = "think-diff-ins";
@@ -292,6 +293,7 @@ function RestoreDialog({ label, title, hasDraft, busy, onConfirm, onClose }: {
   label: string; title: string; hasDraft: boolean; busy: boolean; onConfirm(): void; onClose(): void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogLeaves = useLeaving(dialog);
   useEffect(() => {
     const el = dialog.current;
     if (!el) return;
@@ -300,7 +302,7 @@ function RestoreDialog({ label, title, hasDraft, busy, onConfirm, onClose }: {
     return () => { if (el.open) el.close(); before?.focus?.(); };
   }, []);
   return (
-    <dialog ref={dialog} className="modal history-confirm" aria-labelledby="history-confirm-title" aria-describedby="history-confirm-body"
+    <dialog ref={dialogLeaves} className="modal history-confirm" aria-labelledby="history-confirm-title" aria-describedby="history-confirm-body"
       {...{ closedby: "any" }} onClose={onClose}>
       <div className="history-confirm-body">
         <h2 id="history-confirm-title">{t("history.restoreTitle")}</h2>

@@ -9,6 +9,7 @@ import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
 import { modelLabel } from "../i18n/names";
 import { Segmented } from "../ui/Segmented";
+import { confirmFirst } from "../ui/confirm";
 
 const EFFORT_LABELS: Record<string, string> = {
   low: t("pages.effortLow"), medium: t("pages.effortMedium"), high: "high", xhigh: "xhigh", max: t("pages.effortMax"),
@@ -142,7 +143,7 @@ function ProviderKey({ info, hint, canKeep }: { info: KeyRow; hint: string | und
     }
   };
   const remove = async () => {
-    if (!confirm(t("pages.removeKeyConfirm", { label, label2: info.label }))) return;
+    if (!(await confirmFirst(t("pages.removeKeyConfirm", { label, label2: info.label }), t("pages.remove")))) return;
     setBusy(true);
     try {
       await forgetKey(view.provider);

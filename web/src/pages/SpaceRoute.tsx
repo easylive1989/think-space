@@ -14,6 +14,11 @@ import { t } from "../i18n";
  */
 export function SpaceRoute({ params }: { params: { spaceId: string } }) {
   const spaceId = decodeURIComponent(params.spaceId);
+  // another board is another page: what was read ahead for it (shell/prepare.ts) is there from its first drawing
+  return <Board key={spaceId} spaceId={spaceId} />;
+}
+
+function Board({ spaceId }: { spaceId: string }) {
   const [again, setAgain] = useState(0);
   const load = useBoardLoad(spaceId, again, editorReady);
   useSeen("space", load.state === "ready" ? load.data.space.id : undefined);

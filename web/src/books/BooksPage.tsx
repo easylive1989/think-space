@@ -19,6 +19,8 @@ import { YearCard, finishedLabel } from "./YearCard";
 import { t } from "../i18n";
 import { useModalFocus } from "../ui/modal-focus";
 import { useKept } from "../ui/kept";
+import { confirmFirst } from "../ui/confirm";
+import { leaving } from "../ui/leaving";
 
 const ACCEPT = ".pdf,.epub,application/pdf,application/epub+zip";
 
@@ -96,7 +98,7 @@ function Shelf() {
   }, []);
 
   async function remove(book: EbookRecord) {
-    if (!window.confirm(t("books.deleteConfirm", { title: book.title }))) return;
+    if (!(await confirmFirst(t("books.deleteConfirm", { title: book.title }), t("ui.delete")))) return;
     try {
       await api.deleteEbook(book.id);
       setBooks((list) => list && list.filter((b) => b.id !== book.id));
@@ -322,7 +324,7 @@ function EbookCategoryDialog({ book, categories, onAdded, onClose, onSaved, onCo
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="book-category-title" onSubmit={submit}
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } }}>
         <h2 id="book-category-title">{t("books.category")}</h2>
@@ -379,7 +381,7 @@ function RenameEbookDialog({ book, onClose, onSaved, onConflict }: {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="rename-book-title" onKeyDown={onKeyDown} onSubmit={submit}>
         <h2 id="rename-book-title">{t("books.rename")}</h2>
         <label className="modal-field">
@@ -459,7 +461,7 @@ function AddBookDialog({ categories, onAdded, onClose }: {
 
   if (fileFailed) {
     return (
-      <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) navigate(bookHref(fileFailed.id)); }}>
+      <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) navigate(bookHref(fileFailed.id)); }}>
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="add-listed-title">
           <h2 id="add-listed-title">{t("books.addBook")}</h2>
           <p role="alert">{t("books.addedNoFile", { title: fileFailed.title, message: fileFailed.message })}</p>
@@ -472,7 +474,7 @@ function AddBookDialog({ categories, onAdded, onClose }: {
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <form ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="add-listed-title" onSubmit={submit}
         onKeyDown={(e) => { if (e.key === "Escape" && !busy) { e.preventDefault(); onClose(); } }}>
         <h2 id="add-listed-title">{t("books.addBook")}</h2>

@@ -10,6 +10,8 @@ import { Loading } from "../ui/Loading";
 import { compareNames } from "../i18n/format";
 import { t } from "../i18n";
 import { useModalFocus } from "../ui/modal-focus";
+import { confirmFirst } from "../ui/confirm";
+import { leaving } from "../ui/leaving";
 
 const hostOf = (url: string | undefined) => { try { return url ? new URL(url).hostname : ""; } catch { return ""; } };
 
@@ -93,7 +95,7 @@ export function FeedsDialog(props: { onClose(): void; onChanged(): void }) {
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) props.onClose(); }}>
+    <div ref={leaving} className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) props.onClose(); }}>
       <div ref={modalRef} className={`modal feeds-dialog${onChosen && chosen ? " on-chosen" : ""}`} role="dialog" aria-modal="true"
         aria-labelledby="feeds-title" onKeyDown={onKeyDown}>
         <header className="feeds-head">
@@ -139,8 +141,8 @@ export function FeedsDialog(props: { onClose(): void; onChanged(): void }) {
                               const name = window.prompt(t("reader.groupNewName"), g.name)?.trim();
                               if (name && name !== g.name) void run(async () => { await api.renameFeedGroup(g.id, name); });
                             } },
-                            { label: t("reader.deleteGroup"), danger: true, run: () => {
-                              if (window.confirm(t("reader.deleteGroupConfirm", { name: g.name }))) void run(async () => { await api.deleteFeedGroup(g.id); });
+                            { label: t("reader.deleteGroup"), danger: true, run: async () => {
+                              if (await confirmFirst(t("reader.deleteGroupConfirm", { name: g.name }), t("reader.deleteGroup"))) void run(async () => { await api.deleteFeedGroup(g.id); });
                             } },
                           ]}>⋯</Menu>
                         );
@@ -252,8 +254,8 @@ function FeedDetail({ feed, groups, busy, run, onGone }: {
         {site && <><dt>{t("reader.site")}</dt><dd className="feeds-site">{site}</dd></>}
       </dl>
       <div className="feeds-detail-actions">
-        <button type="button" className="danger" disabled={busy} onClick={() => {
-          if (!window.confirm(t("reader.unsubscribeConfirm", { title: feed.title }))) return;
+        <button type="button" className="danger" disabled={busy} onClick={async () => {
+          if (!(await confirmFirst(t("reader.unsubscribeConfirm", { title: feed.title }), t("reader.unsubscribe")))) return;
           void run(async () => { await api.unsubscribeFeed(feed.id); }).then((ok) => { if (ok) onGone(); });
         }}>{t("reader.unsubscribe")}</button>
         <span className="grow" />

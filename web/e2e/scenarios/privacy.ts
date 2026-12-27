@@ -383,6 +383,22 @@ export async function run(h: Harness) {
     equal(await embedText(H), await embedText(MISSING), `${device}: a board's frame reads as one that never was`);
     await page.waitForTimeout(500);
     equal([...new Set(apiAsked)], ["/api/auth/me"], `${device}: a visitor's pages ask only who is looking`);
+    // 登入 and back again: going back to an address of the owner's reads nothing ahead for it
+    if (device === "desktop") {
+      const moving = await h.newPage({ motion: true });
+      const ahead: string[] = [];
+      moving.on("request", (req) => { const p = new URL(req.url()).pathname; if (p.startsWith("/api/")) ahead.push(p); });
+      for (const path of ["/inbox", "/spaces", `/s/${boards[0]}`, `/books/${book.id}`]) {
+        await moving.goto(`${h.baseUrl}${path}`);
+        await moving.getByRole("link", { name: "登入" }).first().click();
+        await moving.waitForURL(/\/login/);
+        await moving.goBack();
+        await visible(moving.getByRole("link", { name: "登入" }).first());
+      }
+      await moving.waitForTimeout(500);
+      equal(ahead.filter((p) => !p.startsWith("/api/auth/")), [], "a visitor going back asks for nothing of the owner's");
+      await moving.context().close();
+    }
     // the owner's other areas: nothing of the owner's either
     for (const path of ["/books", `/books/${book.id}`, `/books/listed/${listedBook.id}`, "/cards", "/inbox", `/inbox/read/${heldId}`, "/spaces"]) {
       await page.goto(`${h.baseUrl}${path}`);

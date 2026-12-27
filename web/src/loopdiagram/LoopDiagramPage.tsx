@@ -38,6 +38,7 @@ import { LoopDiagramView, type LoopViewHandle } from "./LoopDiagramView";
 import { LoopList } from "./LoopList";
 import { diagramColorName } from "../i18n/names";
 import { Segmented } from "../ui/Segmented";
+import { useLeaving } from "../ui/leaving";
 
 /**
  * A causal loop diagram's page (docs/superpowers/specs/2026-11-26-loop-diagram-design.md 5): the diagram, the title
@@ -145,6 +146,7 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
   const narrowPanel = usePanelHead(!!panel, pageEl, headEl);
   const drawer = phone || narrowPanel;
   const dock = useRef<HTMLDivElement>(null);
+  const dockLeaves = useLeaving(dock);
   const [listOpen, setListOpenState] = useState(false);
   const listCover = useCover(dock, listOpen, drawer);
   const setListOpen = (open: boolean) => {
@@ -586,7 +588,7 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
         </div>
       )}
       {listOpen && (
-        <div ref={dock} className={`diagram-dock${drawer ? " drawer" : ""}`}>
+        <div ref={dockLeaves} className={`diagram-dock${drawer ? " drawer" : ""}`}>
           <LoopList diagram={diagram} loops={loops} more={found.more} names={names} hidden={hidden} lit={litShown} onLight={light}
             owner={owner} drawer={drawer} onRename={(k, name) => note(k, { name })} onHide={(k, h) => note(k, { hidden: h })}
             onClose={() => { setListOpen(false); focusView(); }} />

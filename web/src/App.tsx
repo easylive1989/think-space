@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { Redirect, Route, Router, Switch, useLocation } from "wouter";
 import { AuthProvider, useAuth } from "./auth/auth";
 import { LoginPage } from "./pages/LoginPage";
@@ -27,6 +27,7 @@ import { preparePage } from "./shell/prepare";
 import { InboxArticleLoading } from "./reader/InboxArticleLoading";
 import { Shortcuts } from "./shell/ShortcutListener";
 import { openAsk } from "./shell/ask-launch";
+import { ConfirmHost } from "./ui/confirm";
 import { SiteOnlyDialog } from "./trial/TrialPages";
 
 // Excalidraw is large; the space list should not wait for it
@@ -54,7 +55,6 @@ const pageAt = (path: string) => (path.startsWith("/inbox/read/") ? InboxArticle
   : path === "/read" || path.startsWith("/read/") ? ReaderPage : path === "/cards" ? CardsPage : path === "/books" ? BooksPage
   : path.startsWith("/books/listed/") ? BookPage : path.startsWith("/books/") ? EbookReaderPage : path.startsWith("/settings") ? SettingsPage
   : path === "/proposals" ? ProposalsPage : path === "/privacy" ? PrivacyPage : path === "/licenses" ? LicensesPage : null);
-setPrepare((path) => preparePage(path, pageAt(path)));
 const loadingPage = <Loading />;
 
 export default function App() {
@@ -74,6 +74,11 @@ const AHEAD = [InboxPage, InboxArticle, ReaderPage, BooksPage, CardsPage, Settin
 function Shell() {
   const { owner, loading, trial, dataOld } = useAuth();
   const [path] = useLocation();
+  // the owner's alone: a visitor's page asks the server for nothing, going back to an address of the owner's included
+  useLayoutEffect(() => {
+    setPrepare(owner ? (to) => preparePage(to, pageAt(to)) : () => undefined);
+    return () => setPrepare(() => undefined);
+  }, [owner]);
   // not beside a board or a book: what is being worked on has the network and the processor to itself
   const ahead = owner && !/^\/(s|embed|books)\/./.test(path);
   useEffect(() => (ahead ? preloadWhenIdle(AHEAD) : undefined), [ahead]);
@@ -94,6 +99,7 @@ function Shell() {
       {/* 問 AI: a floating button on every page of the owner's, and its dialog (the trial's says it is the site's) */}
       {ribbon && <AskLauncher />}
       {__TRIAL__ && <SiteOnlyDialog />}
+      <ConfirmHost />
       {/* 全站快捷鍵: the owner's, wherever the ribbon is */}
       {ribbon && <Shortcuts />}
     </div>
