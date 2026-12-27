@@ -12,6 +12,7 @@ import { sizeText } from "./backup-usage";
 import { t } from "../i18n";
 import { Segmented } from "../ui/Segmented";
 import { leaving } from "../ui/leaving";
+import { MakeRoom } from "../ui/MakeRoom";
 
 type Show = "all" | "article" | "space" | "file";
 type Asking = { kind: "one"; item: TrashItem } | { kind: "all" };
@@ -113,6 +114,7 @@ export function TrashSection() {
               ? <p className="empty-note">{t("trash.nothingOfKind")}</p>
               : (
                 <ul className="trash-list">
+                  <MakeRoom items=".trash-row" of={shown.map((i) => i.id).join()} />
                   {shown.map((item) => (
                     <TrashRow key={item.id} item={item} now={now} busy={busy}
                       onRestore={() => void restore(item)} onPurge={() => setAsking({ kind: "one", item })} />

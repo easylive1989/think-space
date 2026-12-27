@@ -169,13 +169,13 @@ function HeldArticle({ articleId }: { articleId: string }) {
   }
   const keep = (folderId: string | null) => act(async () => {
     const kept = await api.keepInboxItem(articleId, folderId);
-    articleLeft(articleId);
+    articleLeft(articleId, "kept");
     refreshUnread();
     navigate(`/read/${encodeURIComponent(kept.article.id)}`, { replace: true });
   });
   const skip = () => act(async () => {
     await api.skipInboxItem(articleId);
-    articleLeft(articleId);
+    articleLeft(articleId, "skipped");
     refreshUnread();
     navigate(back, { state: BACK });
   });

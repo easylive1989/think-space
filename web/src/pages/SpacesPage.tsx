@@ -21,6 +21,7 @@ import { VisitorLanding } from "./VisitorLanding";
 import { Loading } from "../ui/Loading";
 import { keptOf, useKept } from "../ui/kept";
 import { preloadBoard } from "../shell/preload";
+import { MakeRoom } from "../ui/MakeRoom";
 import { useSlidingMark } from "../ui/sliding-mark";
 import { t } from "../i18n";
 import { spaceKindName } from "../i18n/names";
@@ -31,7 +32,7 @@ function SpaceRow({ space, onEdit, onDragStart, onDragEnd }: {
   onDragStart?: () => void; onDragEnd?: () => void;
 }) {
   return (
-    <li className="space-row board-row" onDragStart={onDragStart && ((e) => {
+    <li className="space-row board-row" data-id={space.id} onDragStart={onDragStart && ((e) => {
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData(DRAG_TYPE, space.id);
       onDragStart();
@@ -317,6 +318,7 @@ function Shelf() {
         <button type="button" className="side-toggle" aria-expanded={side.open} onClick={side.toggle}>{t("reader.group")}</button>
         <ShelfIndex sections={sections} current={current} onJump={jump} onNewGroup={() => setGroupDialog(null)} />
         <SideDivider label={t("pages.resizeGroupTree")} />
+        {spaces && <MakeRoom items=".board-row" of={sections.map((s) => `${s.key}:${collapsed.has(s.key) ? "" : s.spaces.map((x) => x.id).join()}`).join(";")} />}
         {spaces === null ? <Loading />
           : <div className="shelf-layout">
             <div className="shelf-sections">{sections.map((section) => (

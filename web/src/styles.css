@@ -1136,6 +1136,8 @@ button.link:hover:not(:disabled) { background: var(--bg-hover); color: var(--acc
 }
 .canvas-stale button { padding: 3px 12px; border-radius: var(--radius-md); font-size: var(--text-sm); }
 /* AI 生成: what it did on the space with the panel shut */
+/* two words at once: the one before stands over the one after */
+.inbox-saved:has(~ .inbox-skipped) { margin-bottom: 64px; }
 /* a toast on the canvas sits at the top: Excalidraw's own bars are at the bottom */
 .ai-toast { position: absolute; top: 64px; bottom: auto; z-index: 6; white-space: nowrap; }
 /* a board's proposal looked at on the diagram (diagram/board-review.ts): a bar over it with the change looked at, the
@@ -2574,7 +2576,6 @@ button.link.hl-side-quote:hover:not(:disabled) { color: var(--fg); }
 /* 全部／有全文 sit under the tabs with the same gap as the tabs under the heading; the list (or 全部's list, right under the tabs) 16px below */
 .inbox-views + :not(.inbox-filter) { margin-top: 16px; }
 .inbox-head + .inbox-filter { margin-top: 12px; }
-.inbox-saved { padding: 8px 12px; border-radius: var(--radius-md); background: var(--accent-soft); font-size: var(--text-md); }
 .inbox-list { list-style: none; margin: 0; padding: 2px 1px; display: flex; flex-direction: column; gap: 12px; }
 /* the entry's words with its buttons under them, its picture a thumbnail on the right (when there is one that loads) */
 .inbox-item {

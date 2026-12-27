@@ -36,6 +36,7 @@ import { AskMascot } from "../ai/AskMascot";
 import { reviewProgress, savedNoteJob, shortDay } from "./review";
 import { confirmFirst } from "../ui/confirm";
 import { leaving, useLeaving } from "../ui/leaving";
+import { MakeRoom } from "../ui/MakeRoom";
 
 const FAILURES: Record<AgentFailure, string> = {
   invalid_key: t("ai.badKey"), rate_limited: t("ai.quota"), refused: t("ai.refused"), cut_off: t("ai.truncated"),
@@ -446,6 +447,7 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
       <button type="button" className="ask-new" onClick={fresh}>{t("ask.new")}</button>
       <nav className="ask-threads" aria-label={t("ask.before")}>
         <h2>{t("ask.before")}</h2>
+        <MakeRoom items=".ask-thread-row" of={allThreads?.map((x) => x.id).join() ?? ""} />
         {allThreads && allThreads.length === 0 && <p className="empty-note">{t("ask.noneBefore")}</p>}
         {threadDays(allThreads ?? [], Date.now()).map((group) => (
         <section key={group.day} className="ask-day" aria-label={DAY_NAMES[group.day]}>

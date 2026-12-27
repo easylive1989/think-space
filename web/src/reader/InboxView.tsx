@@ -27,6 +27,7 @@ import { useSlidingMark } from "../ui/sliding-mark";
 import { showSiteOnly } from "../trial/site-only";
 import { confirmFirst } from "../ui/confirm";
 import { leaving } from "../ui/leaving";
+import { MakeRoom } from "../ui/MakeRoom";
 
 /** the key of 全部's list among the subscriptions' lists: every entry, newest first */
 const ALL = "";
@@ -194,6 +195,16 @@ export function InboxView(props: {
   // only a list's latest request counts: an answer from before 全部略過 or a reload must not bring entries back
   const asked = useRef(new Map<string, number>());
   const forget = (k: string) => asked.current.set(k, (asked.current.get(k) ?? 0) + 1);
+  /** the skips still on their way to the server: a list read meanwhile may still have them */
+  const skipping = useRef(new Map<string, Promise<unknown>>());
+  /** goes up as an item leaves the inbox or comes back: counts asked for before that are not the counts now */
+  const counted = useRef(0);
+  const readCounts = useCallback(function read<T>(ask: () => Promise<T>): Promise<T> {
+    return Promise.allSettled(skipping.current.values()).then(() => {
+      const n = counted.current;
+      return ask().then((got) => (counted.current === n ? got : read(ask)));
+    });
+  }, []);
   const loadList = useCallback((k: string) => {
     const n = (asked.current.get(k) ?? 0) + 1;
     asked.current.set(k, n);
@@ -201,11 +212,15 @@ export function InboxView(props: {
     // a list already shown stays while it is read again (a tab coming back does not blank the page)
     setOpen((o) => (Array.isArray(o[k]) ? o : { ...o, [k]: "loading" }));
     const query = k === ALL ? {} : k.startsWith("saved:") ? { source: k.slice(6) || null } : { feedId: k };
-    api.inbox(query).then(
-      (items) => {
+    const under = [...skipping.current.values()];
+    (under.length ? Promise.allSettled(under).then(() => api.inbox(query)) : api.inbox(query)).then(
+      (read) => {
+        const items = read.filter((i) => !skipping.current.has(i.id));
         if (!latest()) return;
         setNow(Date.now());
         setOpen((o) => (k in o ? { ...o, [k]: items } : o));
+        // nothing waits in an empty list, whatever was counted before (or it would be asked for again and again)
+        if (!items.length) setSources((list) => list.map((c) => (k === ALL || (k.startsWith("saved:") && c.source === (k.slice(6) || null)) ? { ...c, unread: 0 } : c)));
         // a whole list is the count: the server may have brought more since the counts were read
         if (items.length >= INBOX_LIMIT || k.startsWith("saved:")) return;
         const counts = new Map<string, number>();
@@ -222,9 +237,9 @@ export function InboxView(props: {
   const load = useCallback(() => {
     // without its groups the column is one list, as before there were any
     api.listFeedGroups().then(setGroups, () => {});
-    api.inboxSources().then(setSources, () => {});
+    readCounts(api.inboxSources).then(setSources, () => {});
     refreshKeepFolders();
-    api.listFeeds().then((f) => {
+    readCounts(api.listFeeds).then((f) => {
       setFeeds(f);
       setFailed(false);
       // lists already read are read again (全部's, what was sent in, or a subscription's that still has something waiting)
@@ -237,7 +252,7 @@ export function InboxView(props: {
       // the session is over: what was kept from before is not shown
       if (err instanceof ApiError && err.status === 401) { setFeeds(null); setSources([]); setGroups([]); setOpen({}); }
     });
-  }, [loadList]);
+  }, [loadList, readCounts]);
   useEffect(load, [load]);
   // back from an article: the lists are here still, and read again for what changed meanwhile
   const reading = !!props.reading;
@@ -279,6 +294,11 @@ export function InboxView(props: {
     const timer = window.setTimeout(() => setSkipped(null), UNDO_MS);
     return () => window.clearTimeout(timer);
   }, [skipped]);
+  useEffect(() => {
+    if (!kept) return;
+    const timer = window.setTimeout(() => setKept(null), UNDO_MS);
+    return () => window.clearTimeout(timer);
+  }, [kept]);
 
   /** the items out of the lists they are in (their own and 全部's) */
   const drop = (lists: string[], gone: (i: InboxItem) => boolean) => setOpen((o) => {
@@ -291,12 +311,27 @@ export function InboxView(props: {
   });
   /** one fewer (or more) waiting where it is from */
   const count = (item: InboxItem, by: number) => {
+    counted.current++;
     if (item.origin === "feed") {
       setFeeds((list) => list?.map((f) => (f.id === item.feedId ? { ...f, unread: Math.max(0, f.unread + by) } : f)) ?? null);
     } else {
       const s = item.source ?? null;
       setSources((list) => list.map((c) => (c.source === s ? { ...c, unread: Math.max(0, c.unread + by) } : c)));
     }
+  };
+  /** the item in the lists it was in, where it was */
+  const putBack = (item: InboxItem, before: typeof open) => {
+    setOpen((o) => {
+      const next = { ...o };
+      for (const k of [listOf(item), ALL]) {
+        const [list, was] = [o[k], before[k]];
+        const at = Array.isArray(was) ? was.findIndex((i) => i.id === item.id) : -1;
+        if (Array.isArray(list) && at >= 0 && !list.some((i) => i.id === item.id)) next[k] = [...list.slice(0, at), item, ...list.slice(at)];
+      }
+      return next;
+    });
+    count(item, 1);
+    props.onChanged();
   };
   /** the item left the inbox: out of its lists, one fewer waiting */
   const done = (item: InboxItem) => {
@@ -306,14 +341,15 @@ export function InboxView(props: {
     props.onChanged();
   };
   // 略過 or 放到文件 on the article read: out of the lists it is in. Kept at once, as 放到文件 leaves the inbox with it
-  const left = useRef((_articleId: string) => {});
-  left.current = (articleId) => {
+  const left = useRef((_articleId: string, _how: "skipped" | "kept") => {});
+  left.current = (articleId, how) => {
     const item = Object.values(opened.current).flatMap((l) => (Array.isArray(l) ? l : [])).find((i) => i.article?.id === articleId);
     if (!item) return;
     keepList(LISTS, Object.fromEntries(Object.entries(listsToKeep(opened.current)).map(([k, l]) => [k, (l as InboxItem[]).filter((i) => i.id !== item.id)])));
     done(item);
+    if (how === "skipped") setSkipped(item);
   };
-  useEffect(() => onArticleLeft((id) => left.current(id)), []);
+  useEffect(() => onArticleLeft((id, how) => left.current(id, how)), []);
   /** the item as it is now, in every list it is in */
   const update = (item: InboxItem) => setOpen((o) => {
     const next = { ...o };
@@ -375,11 +411,21 @@ export function InboxView(props: {
   async function skip(item: InboxItem) {
     hold(item.id);
     setError(null);
+    // out of the list at once; back where it was if the server says no
+    const before = opened.current;
+    done(item);
+    setSkipped(item);
     try {
-      await api.skipInboxItem(item.id);
-      done(item);
-      setSkipped(item);
+      const sent = api.skipInboxItem(item.id);
+      skipping.current.set(item.id, sent);
+      await sent;
+      skipping.current.delete(item.id);
+      setHandledRev((n) => n + 1);
+      props.onChanged();
     } catch (err) {
+      skipping.current.delete(item.id);
+      setSkipped((s) => (s?.id === item.id ? null : s));
+      putBack(item, before);
       setError({ id: item.id, text: readFailure(err) });
     } finally {
       release(item.id);
@@ -388,6 +434,8 @@ export function InboxView(props: {
   async function undoSkip(item: InboxItem) {
     setSkipped(null);
     try {
+      // (skipped first, as the server hears of it)
+      await skipping.current.get(item.id);
       await api.unskipInboxItem(item.id);
     } catch (err) {
       setError({ id: item.id, text: readFailure(err) });
@@ -634,9 +682,12 @@ export function InboxView(props: {
     const list = fullOnly ? entries.filter((i) => i.article) : entries;
     if (list.length === 0 && fullOnly) return <p className="muted">{t("reader.noFull")}</p>;
     return (
-      <ul className="inbox-list" ref={listEl}>
-        {list.map(pendingCard)}
-      </ul>
+      <>
+        <ul className="inbox-list" ref={listEl}>
+          {list.map(pendingCard)}
+        </ul>
+        <MakeRoom key={key} items=".inbox-list > li" of={list.map((i) => i.id).join()} />
+      </>
     );
   };
   const loading = (entries: (typeof open)[string] | undefined) => (
@@ -688,6 +739,7 @@ export function InboxView(props: {
   const manage = () => (__TRIAL__ ? showSiteOnly("feeds") : setManaging(true));
   return (
     <>
+      {feeds && <MakeRoom items=".inbox-side li" of={sections.map((s) => `${s.key}:${collapsed.has(s.key) ? "" : s.feeds.map((f) => f.id).join()}`).join(";")} />}
       <nav ref={sideBox} className="inbox-side area-side" aria-label={t("reader.feeds")}>
         {/* the drawer's top on a phone: 管理訂閱, and closing it (as the reading area's tree has 新增 and 收合) */}
         {props.side && (
@@ -762,7 +814,7 @@ export function InboxView(props: {
           </div>
         )}
         {kept && (
-          <p className="inbox-saved" role="status">
+          <p ref={leaving} className="toast inbox-saved" role="status">
             {kept.text}{" "}
             <button type="button" className="link" onClick={() => props.onOpenArticle(kept.articleId)}>{t("reader.open")}</button>
           </p>

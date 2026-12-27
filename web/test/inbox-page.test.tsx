@@ -63,6 +63,19 @@ describe("InboxPage", () => {
     expect(screen.queryByRole("button", { name: /全部略過/ })).toBeNull();
   });
 
+  it("does not take counts asked for before a skip as the counts after it, nor ask for an empty list again and again", async () => {
+    mocks.listFeeds.mockResolvedValue([]);
+    let late!: (counts: unknown) => void;
+    mocks.inboxSources.mockReturnValueOnce(new Promise((ok) => { late = ok; })).mockResolvedValue([{ source: "早報", unread: 1 }]);
+    const item = { id: "s1", origin: "saved", source: "早報", url: "", title: "最後一篇", summary: "", fetchedAt: 1 };
+    mocks.inbox.mockResolvedValueOnce([item]).mockResolvedValue([]);
+    mocks.skipInboxItem.mockResolvedValue({});
+    open(`/inbox/saved/${encodeURIComponent("早報")}`);
+    fireEvent.click(await screen.findByRole("button", { name: "略過" }));
+    await act(async () => { late([{ source: "早報", unread: 1 }]); await new Promise((r) => setTimeout(r, 100)); });
+    expect(mocks.inbox.mock.calls.length).toBeLessThan(5);
+  });
+
   it("marks podcast episodes with how long they run", async () => {
     mocks.listFeeds.mockResolvedValue([feed("f1", "Pod", 3)]);
     mocks.inbox.mockResolvedValue([
@@ -377,7 +390,7 @@ describe("InboxPage", () => {
     expect(side.isConnected).toBe(true);
     // read again on the way back: meanwhile the list has all but the one skipped
     mocks.inbox.mockClear().mockImplementation(() => new Promise(() => {}));
-    act(() => { articleLeft("a1"); at.navigate("/inbox"); });
+    act(() => { articleLeft("a1", "skipped"); at.navigate("/inbox"); });
     expect(side.isConnected).toBe(true);
     expect([...document.querySelectorAll(".inbox-title")].map((e) => e.textContent)).toEqual(["第二篇"]);
     await waitFor(() => expect(mocks.inbox).toHaveBeenCalled());
@@ -388,7 +401,7 @@ describe("InboxPage", () => {
     mocks.inbox.mockResolvedValue([{ ...entry("i1", "第一篇"), article: { id: "a1", title: "第一篇", inboxSince: 1 } }, entry("i2", "第二篇")]);
     open("/inbox");
     await screen.findByText("第二篇");
-    act(() => { articleLeft("a1"); });
+    act(() => { articleLeft("a1", "skipped"); });
     cleanup();
     mocks.listFeeds.mockImplementation(() => new Promise(() => {}));
     open("/inbox");

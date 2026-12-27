@@ -10,6 +10,7 @@ import { useSlidingMark } from "../ui/sliding-mark";
 import { draggingFiles, UPLOAD_ACCEPT } from "./doc-upload";
 import { t } from "../i18n";
 import { showSiteOnly } from "../trial/site-only";
+import { MakeRoom } from "../ui/MakeRoom";
 
 const DRAG_TYPE = "application/x-think-tree";
 
@@ -84,6 +85,9 @@ export function FolderTree(props: {
   const { folders, actions } = props;
   const [sort, setSort] = useState<ArticleSort>(() => articleSort(storage()));
   const tree = buildTree(folders, props.articles, sort.by, sort.reversed);
+  // the rows there are, for what makes room as one comes, goes or a folder opens
+  const rowsOf = (n: FolderNode): string => `${n.folder.id}${props.expanded.has(n.folder.id) ? `(${n.children.map(rowsOf).join()};${n.articles.map((a) => a.id).join()})` : ""}`;
+  const shownRows = `${props.expanded.has("") ? tree.unfiled.map((a) => a.id).join() : ""}|${tree.roots.map(rowsOf).join()}`;
   const pickSort = (next: ArticleSort) => { setSort(next); rememberArticleSort(storage(), next); };
   const directions = orderDirections(sort.by);
   const orderLabel = t("reader.orderAndDirection", { order: ARTICLE_ORDERS.find((o) => o.value === sort.by)!.label, direction: directions[sort.reversed ? 1 : 0] });
@@ -288,6 +292,7 @@ export function FolderTree(props: {
             if (files.length) actions.upload(files, uploadInto.current);
           }} />
       )}
+      <MakeRoom items=".tree-list .tree-row" of={shownRows} />
       <ul ref={list} role="tree" className="tree-list" onKeyDown={treeKeys}>
         <li role="treeitem" aria-expanded={props.expanded.has("")} tabIndex={tabStop("")} className={`tree-top${dropOn === null ? " drop" : ""}`}
           {...dropTarget(null)}>
