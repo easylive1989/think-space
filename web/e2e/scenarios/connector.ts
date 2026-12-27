@@ -1130,6 +1130,8 @@ async function books(h: Harness) {
     equal((await h.api(`/api/spaces/${p.scopeId}/ai/proposals/${p.id}/apply`, { method: "POST", body: "{}" })).status, 200, "the branch applied");
   }
   await owner.goto(`${h.baseUrl}/s/${map.id}`);
+  // (the node is drawn before its mention's name is read, which moves the link)
+  await visible(owner.locator(".mind-node a.mention", { hasText: "快思慢想 p.4" }));
   await owner.locator(".mind-node", { hasText: "定錨" }).locator("a.mention").click();
   await owner.waitForURL((u) => u.pathname === `/books/${pdf.id}`);
   await eventually(() => painted(owner, "green"), "標記4。", "the book opens where the highlight is");
