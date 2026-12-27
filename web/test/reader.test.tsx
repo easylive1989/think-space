@@ -847,6 +847,7 @@ describe("InboxView", () => {
     mocks.listFeeds.mockResolvedValue([feed("f1", "部落格")]);
     mocks.inbox.mockResolvedValue([entry("i1", "第一篇")]);
     mocks.readInboxItem.mockResolvedValue({ article: { id: "a1", title: "第一篇" }, inDocs: false });
+    mocks.inboxArticle.mockResolvedValue({ id: "a1", title: "第一篇", body: "" });
     const onRead = vi.fn();
     render(<InboxView onRead={onRead} onOpenArticle={() => {}} onChanged={() => {}} />);
     await open("部落格");
