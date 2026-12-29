@@ -1019,7 +1019,10 @@ describe("InboxView", () => {
     mocks.skipFeed.mockResolvedValue({ skipped: 2 });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<InboxView feedId="f1" onRead={() => {}} onOpenArticle={() => {}} onChanged={() => {}} />);
-    fireEvent.click(await screen.findByRole("button", { name: "全部略過 部落格" }));
+    const skipAll = await screen.findByRole("button", { name: "全部略過 部落格" });
+    // the button may be there before the list is asked for: the answer from before has to be on its way
+    await waitFor(() => expect(mocks.inbox).toHaveBeenCalledTimes(1));
+    fireEvent.click(skipAll);
     expect(await screen.findByText("這個訂閱沒有等著處理的文章。")).toBeTruthy();
     await act(async () => { first([entry("i1", "第一篇"), entry("i2", "第二篇")]); });
     expect(screen.queryByText("第一篇")).toBeNull();
