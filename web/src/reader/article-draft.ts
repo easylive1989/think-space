@@ -6,7 +6,8 @@
 export type ArticleDraft = { title: string; body: string; base: number; at: number };
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-const key = (articleId: string) => `think.articleDraft.${articleId}`;
+const PREFIX = "think.articleDraft.";
+const key = (articleId: string) => `${PREFIX}${articleId}`;
 
 export function readDraft(storage: Pick<Storage, "getItem"> | null, articleId: string): ArticleDraft | null {
   try {
@@ -35,5 +36,19 @@ export function dropDraft(storage: Store | null, articleId: string): void {
   try {
     storage?.removeItem(key(articleId));
   } catch {
+  }
+}
+
+/** every draft this device keeps, the last typed in first */
+export function listDrafts(storage: Pick<Storage, "getItem" | "key" | "length"> | null): { articleId: string; draft: ArticleDraft }[] {
+  try {
+    if (!storage) return [];
+    const ids = Array.from({ length: storage.length }, (_, i) => storage.key(i) ?? "").filter((k) => k.startsWith(PREFIX)).map((k) => k.slice(PREFIX.length));
+    return ids.flatMap((articleId) => {
+      const draft = readDraft(storage, articleId);
+      return draft ? [{ articleId, draft }] : [];
+    }).sort((a, b) => b.draft.at - a.draft.at);
+  } catch {
+    return [];
   }
 }

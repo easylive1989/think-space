@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { api } from "../api/client";
+import { dropDraft, listDrafts } from "../reader/article-draft";
+import { deviceStorage } from "../ui/device-storage";
 import { sizeText } from "./backup-usage";
 import { useAuth } from "../auth/auth";
 import { mayLeave } from "../shell/leave-guard";
@@ -10,6 +12,17 @@ import { ApiTokens } from "./ApiTokens";
 import { t } from "../i18n";
 import { confirmFirst } from "../ui/confirm";
 
+/** how many of the drafts the question names; the rest are counted */
+const DRAFTS_NAMED = 3;
+
+/** what signing out would clear off this device: the edits typed into articles and never saved */
+function draftsQuestion(titles: string[], everywhere: boolean): string {
+  const named = titles.slice(0, DRAFTS_NAMED).map((title) => t("pages.logoutDraftName", { title: title.trim() || t("pages.logoutDraftUntitled") }));
+  const names = named.join(t("pages.logoutDraftJoin"));
+  const which = titles.length > DRAFTS_NAMED ? t("pages.logoutDraftsMore", { names, count: titles.length }) : names;
+  return t(everywhere ? "pages.logoutAllDrafts" : "pages.logoutDrafts", { count: titles.length, which });
+}
+
 /**
  * 設定 › 帳號 (once its own page, /account): 登出 here, or on every device at once (for a session that may have
  * leaked), the disk the site has (when QUOTA_BYTES limits it), and the Google account it signs in with.
@@ -18,9 +31,14 @@ export function AccountSection() {
   const { logout, logoutAll } = useAuth();
   const [, navigate] = useLocation();
   const signOut = async (everywhere: boolean) => {
-    if (everywhere && !(await confirmFirst(t("pages.logoutAllConfirm"), t("pages.logoutAll")))) return;
+    const drafts = listDrafts(deviceStorage());
+    if (drafts.length > 0) {
+      if (!(await confirmFirst(draftsQuestion(drafts.map((d) => d.draft.title), everywhere), t("pages.logoutDropDrafts")))) return;
+    } else if (everywhere && !(await confirmFirst(t("pages.logoutAllConfirm"), t("pages.logoutAll")))) return;
     if (!(await mayLeave("logout"))) return;
     await (everywhere ? logoutAll() : logout());
+    // only once signed out: a sign-out that failed loses nothing
+    for (const { articleId } of drafts) dropDraft(deviceStorage(), articleId);
     navigate("/");
   };
   return (
