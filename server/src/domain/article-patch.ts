@@ -63,7 +63,7 @@ function placeOf(text: string, old: string): { at: number } | { error: string } 
 const clip = (s: string) => (s.length > 60 ? `${s.slice(0, 60)}…` : s);
 
 /** what the agent brings, with what may not stay taken out; before: what it replaces (its own pieces may stay) */
-function settleNew(text: string, before: string, rules: PatchRules): { text: string; notes: PatchNotes } {
+function settleNew(text: string, before: string, rules: PatchRules, around: { before: string; after: string }): { text: string; notes: PatchNotes } {
   const had = new Set(mentionIds(before));
   const fresh = mentionIds(text).filter((id) => !had.has(id));
   const there = fresh.length ? rules.mentionable([...new Set(fresh)]) : new Set<string>();
@@ -73,7 +73,7 @@ function settleNew(text: string, before: string, rules: PatchRules): { text: str
     dropped++;
     return label || id;
   });
-  const { text: out, dropped: media } = withoutOutsideMedia(named, new Set(imagesIn(before)));
+  const { text: out, dropped: media } = withoutOutsideMedia(named, { was: before, ...around });
   dropped += media;
   const notes: PatchNotes = {
     removedMentions: Math.max(0, mentionIds(before).length - mentionIds(out).length),
@@ -100,9 +100,10 @@ export function applyEdits(body: string, edits: readonly { old: string; new: str
   for (const [i, edit] of edits.entries()) {
     const place = placeOf(text, edit.old);
     if ("error" in place) return { ok: false, error: edits.length > 1 ? `第 ${i + 1} 個修改：${place.error}（全部都沒有改）` : place.error };
-    const settled = settleNew(edit.new, edit.old, rules);
-    const next = joinedApart(text.slice(0, place.at), settled.text, text.slice(place.at + edit.old.length));
-    if (reachesMedia(text, next, place.at)) return { ok: false, error: edits.length > 1 ? `第 ${i + 1} 個修改：${REACHES}（全部都沒有改）` : REACHES };
+    const around = { before: text.slice(0, place.at), after: text.slice(place.at + edit.old.length) };
+    const settled = settleNew(edit.new, edit.old, rules, around);
+    const next = joinedApart(around.before, settled.text, around.after);
+    if (reachesMedia(text, next, place.at, settled.text)) return { ok: false, error: edits.length > 1 ? `第 ${i + 1} 個修改：${REACHES}（全部都沒有改）` : REACHES };
     text = next;
     notes = add(notes, settled.notes);
   }
@@ -115,7 +116,6 @@ export function applyEdits(body: string, edits: readonly { old: string; new: str
  */
 export function insertText(body: string, text: string, after: string | undefined, rules: PatchRules): PatchResult {
   if (!text.trim()) return { ok: false, error: "text 是空的。" };
-  const settled = settleNew(text.trim(), "", rules);
   let at = body.length;
   if (after) {
     const place = placeOf(body, after);
@@ -125,6 +125,7 @@ export function insertText(body: string, text: string, after: string | undefined
   }
   const head = body.slice(0, at).replace(/\s+$/, "");
   const tail = body.slice(at).replace(/^\s+/, "");
+  const settled = settleNew(text.trim(), "", rules, { before: head && `${head}\n\n`, after: tail && `\n\n${tail}` });
   const joined = [head, settled.text, tail].filter((s) => s !== "").join("\n\n");
   if (reachesMedia(body, joined, 0)) return { ok: false, error: REACHES };
   return { ok: true, body: tail ? joined : `${joined}\n`, notes: settled.notes };

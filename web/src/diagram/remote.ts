@@ -24,6 +24,8 @@ export function mergeRemote<T extends DiagramItem>(o: {
   server: readonly (T & { version: number })[];
   knownVersion: (id: string) => number | undefined;
   isUnsaved: (id: string) => boolean;
+  /** the server had it when this tab last heard (absent: it had every one known here) */
+  holds?: (id: string) => boolean;
   editing?: string | null;
   plain: (e: T) => T;
   same?: (a: T | null, b: T | null) => boolean;
@@ -52,6 +54,8 @@ export function mergeRemote<T extends DiagramItem>(o: {
     const known = o.knownVersion(here.id);
     // one this tab added and has not saved yet is not the server's to remove
     if (onServer.has(here.id) || known === undefined) continue;
+    // nor is one put back here after its delete was saved
+    if (!here.deleted && o.holds?.(here.id) === false) continue;
     if (here.id === o.editing) { out.behind = here.id; continue; }
     if (!here.deleted) {
       if (o.isUnsaved(here.id)) out.conflicts++;

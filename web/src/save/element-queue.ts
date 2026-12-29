@@ -38,10 +38,12 @@ export interface ElementQueue<T> {
    */
   adopt(elements: readonly { el: T; serverVersion: number }[]): void;
   /**
-   * the elements as the server has them now: one that is what this tab sent in a save whose answer never came is this
+   * all the board's elements as the server has them now: one that is what this tab sent in a save whose answer never came is this
    * tab's own, saved, and later edits are based on it
    */
   recognise(server: readonly StoredElement[]): void;
+  /** the server has this element, as far as this tab knows */
+  holds(id: string): boolean;
   /** a save's answer never came, and whether the server wrote it is not known yet */
   awaitsAnswer(): boolean;
   /** this element has changes here the server does not have yet, or that it refused */
@@ -134,6 +136,8 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
   let timer: unknown = null;
   /** when the changes now waiting for the timer began to wait */
   let waitingSince: number | null = null;
+  /** a save of this tab's was known again since it was last asked: what changed after it can go out at once */
+  let recognisedInPass = false;
   let inFlight: Promise<void> | null = null;
   let failures = 0;
   /** after a 400/413 on a batch, send one element per request to find the culprit */
@@ -208,7 +212,8 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
     }
   }
 
-  function recognise(server: readonly StoredElement[]) {
+  /** `whole`: these are all the board's elements, so one this tab deleted that is not among them was deleted by it */
+  function recognise(server: readonly StoredElement[], whole = false) {
     let settled = 0;
     for (const s of server) {
       const mine = unanswered.get(s.id);
@@ -222,24 +227,40 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
       conflicted.delete(s.id);
       settled++;
     }
-    if (settled) opts.onRecognised?.();
+    if (whole) {
+      const there = new Set(server.map((s) => s.id));
+      for (const [id, sent] of unanswered) {
+        if (there.has(id) || !saved.has(id) || !sent.some((m) => m.content === null)) continue;
+        settleDeleted(id, (serverVersion.get(id) ?? 0) + 1);
+        settled++;
+      }
+    }
+    if (settled) recognisedInPass = true;
+    return settled > 0;
+  }
+
+  /** this tab's delete was written: the element is not on the server (one put back here since is a new one there) */
+  function settleDeleted(id: string, version: number) {
+    unanswered.delete(id);
+    conflicted.delete(id);
+    serverVersion.set(id, version);
+    saved.delete(id);
   }
 
   /** which of these conflicts are with this tab's own save whose answer never came; those are settled */
   async function withoutOwn(conflicts: SaveResult["conflicts"]): Promise<SaveResult["conflicts"]> {
     const doubtful = conflicts.filter((c) => unanswered.has(c.id));
     if (!doubtful.length) return conflicts;
-    let gone = 0;
+    let own = false;
     for (const c of doubtful) {
       if (!c.deleted || !unanswered.get(c.id)!.some((m) => m.content === null)) continue;
-      unanswered.delete(c.id);
-      serverVersion.set(c.id, c.version);
-      saved.delete(c.id);
-      gone++;
+      settleDeleted(c.id, c.version);
+      own = recognisedInPass = true;
     }
-    if (gone) opts.onRecognised?.();
     const there = doubtful.filter((c) => !c.deleted).map((c) => c.id);
-    if (there.length && opts.readBack) recognise(await opts.readBack(there));
+    if (there.length && opts.readBack && recognise(await opts.readBack(there))) own = true;
+    // one save held them all: the board's revision moved on by one
+    if (own) opts.onRecognised?.();
     return conflicts.filter((c) => !doubtful.includes(c) || unanswered.has(c.id));
   }
 
@@ -394,9 +415,16 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
       if (timer !== null) { opts.clearTimer(timer); timer = null; }
       if (inFlight) await inFlight;
       if (timer !== null) { opts.clearTimer(timer); timer = null; }
+      recognisedInPass = false;
       await attempt(keepalive);
       // a rejected batch switches to one-by-one; finish that pass now too
-      if (timer !== null && isolating) { opts.clearTimer(timer); timer = null; await attempt(keepalive); }
+      // (as does one that found this tab's own save, whose answer was lost: what was typed after it goes now)
+      for (let i = 0; i < 3 && timer !== null && (isolating || recognisedInPass); i++) {
+        recognisedInPass = false;
+        opts.clearTimer(timer);
+        timer = null;
+        await attempt(keepalive);
+      }
     },
 
     adopt(elements) {
@@ -415,7 +443,8 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
       }
     },
 
-    recognise,
+    recognise(server) { recognise(server, true); },
+    holds: (id) => saved.has(id),
     awaitsAnswer: () => unanswered.size > 0,
 
     isUnsaved(id) {

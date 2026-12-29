@@ -60,13 +60,14 @@ export function StickyEditor(props: {
   const latestRead = useRef({ read, onChange: props.onChange, synced: !!props.onSync });
   latestRead.current = { read, onChange: props.onChange, synced: !!props.onSync };
   const onTyped = useRef(() => {});
+  const composingTitle = useRef(false);
   useEffect(() => {
     if (!editor) return;
     let timer: number | undefined;
     const sync = () => {
       timer = undefined;
       // not in the middle of a word being picked in an input method
-      if (editor.view.composing) { timer = window.setTimeout(sync, SYNC_MS); return; }
+      if (editor.view.composing || composingTitle.current) { timer = window.setTimeout(sync, SYNC_MS); return; }
       editingCard.syncActive();
     };
     const changed = () => {
@@ -109,7 +110,8 @@ export function StickyEditor(props: {
     <div ref={wrap} className={`card-editor${withTitle ? " titled" : ""}`} {...keyboardIsolation} {...escape}>
       {withTitle && (
         <input ref={titleInput} className="card-title-input" defaultValue={initialTitle} maxLength={CARD_TITLE_MAX}
-          placeholder={t("cards.stickyTitlePlaceholder")} aria-label={t("cards.stickyTitle")} onKeyDown={onTitleKey} onInput={() => onTyped.current()} />
+          placeholder={t("cards.stickyTitlePlaceholder")} aria-label={t("cards.stickyTitle")} onKeyDown={onTitleKey} onInput={() => onTyped.current()}
+          onCompositionStart={() => { composingTitle.current = true; }} onCompositionEnd={() => { composingTitle.current = false; }} />
       )}
       <div className="card-editor-body" onKeyDownCapture={onBodyKey}>
         <EditorContent editor={editor} />

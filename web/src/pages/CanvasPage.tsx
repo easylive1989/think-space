@@ -383,6 +383,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
 
   /** before leaving through the app (← or the ribbon): conflicts are not dropped unasked, and what is typed is sent */
   const mayLeaveCanvas = async (why: Leaving = "leave") => {
+    const lostBefore = queue?.lostChanges() ?? 0;
     if (queue && !(await confirmLosingConflicts(queue))) return false;
     if (queue && (queue.hasUnsaved() || editingCard.get() !== null)) {
       await flushAll(false);
@@ -390,6 +391,8 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
         ? t("diagram.logoutUnsaved")
         : t("diagram.leaveUnsaved"), t(why === "logout" ? "pages.logout" : "ui.leave")))) return false;
     }
+    // the save just made may be the first to find that something was changed elsewhere
+    if (queue && queue.lostChanges() > lostBefore && !(await confirmLosingConflicts(queue))) return false;
     return !queue || confirmLosingRefused(queue);
   };
   const leaveRef = useRef(mayLeaveCanvas);

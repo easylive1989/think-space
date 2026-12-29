@@ -23,7 +23,7 @@ describe("text from elsewhere is read in linear time", () => {
     ["a long run of spaces in a PDF", () => pdfBody([`a${" ".repeat(300_000)}b`])],
     ["an article's excerpt", () => articleExcerpt({ body: "{{red|[[a|".repeat(30_000) })],
     ...["![", "![a](", "![a](((", "![a](()", "![a[b", "![a\\", "`a ", "``a`", "<b ", "<b \"", "[a]:", "```\n"].map((bit): [string, () => unknown] =>
-      [`outside media: ${JSON.stringify(bit)} over and over`, () => { const s = bit.repeat(10_000); withoutOutsideMedia(s); reachesMedia(s, `${s}x`, s.length); }]),
+      [`outside media: ${JSON.stringify(bit)} over and over`, () => { const s = bit.repeat(10_000); withoutOutsideMedia(s); withoutOutsideMedia(s, { was: s, before: `${s}\n\n` }); reachesMedia(s, `${s}x`, s.length); }]),
   ])("%s", (_name, run) => {
     expect(time(run)).toBeLessThan(500);
   });

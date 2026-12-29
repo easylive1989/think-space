@@ -34,7 +34,7 @@ export interface BoardSyncOptions<T extends DiagramItem> {
   /** this diagram brought up to the server's elements (diagram/remote.ts) */
   merge(o: {
     local: readonly Local<T>[]; server: readonly ElementRecord[]; knownVersion: (id: string) => number | undefined;
-    isUnsaved: (id: string) => boolean; editing: string | null;
+    isUnsaved: (id: string) => boolean; holds: (id: string) => boolean; editing: string | null;
   }): RemoteMerge<T>;
   /** the element being typed in, if any: a merge leaves it alone, leaving warns */
   editing(): string | null;
@@ -221,7 +221,7 @@ export function useBoardSync<T extends DiagramItem>(options: BoardSyncOptions<T>
     const known = (id: string) => (queue ? queue.knownVersion(id) : seen.get(id));
     const merge = o.merge({
       local: doc.all(), server: fresh.elements, knownVersion: known,
-      isUnsaved: (id) => !!queue?.isUnsaved(id), editing: o.editing(),
+      isUnsaved: (id) => !!queue?.isUnsaved(id), holds: (id) => queue?.holds(id) ?? true, editing: o.editing(),
     });
     if (merge.behind) behind.current.add(merge.behind);
     if (merge.changes.length) doc.replace(merge.changes);
@@ -236,14 +236,20 @@ export function useBoardSync<T extends DiagramItem>(options: BoardSyncOptions<T>
 
   // ---- leaving
   const mayLeave = async (why: Leaving = "leave") => {
-    const lost = queue?.lostChanges() ?? 0;
-    if (lost > 0 && !(await confirmFirst(latest.current.lostConfirm(lost), t("ui.leave")))) return false;
+    const mayLose = async () => {
+      const lost = queue?.lostChanges() ?? 0;
+      return lost === 0 || (await confirmFirst(latest.current.lostConfirm(lost), t("ui.leave")));
+    };
+    const lostBefore = queue?.lostChanges() ?? 0;
+    if (!(await mayLose())) return false;
     if (queue && (queue.hasUnsaved() || latest.current.editing())) {
       await flushAll(false);
       if (queue.hasUnsaved() && !(await confirmFirst(why === "logout"
         ? t("diagram.logoutUnsaved")
         : t("diagram.leaveUnsaved"), t(why === "logout" ? "pages.logout" : "ui.leave")))) return false;
     }
+    // the save just made may be the first to find that something was changed elsewhere
+    if (queue && queue.lostChanges() > lostBefore && !(await mayLose())) return false;
     return !queue || confirmLosingRefused(queue);
   };
   const leaveRef = useRef(mayLeave);

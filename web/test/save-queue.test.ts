@@ -258,6 +258,35 @@ describe("save queue", () => {
     expect(server.has.get("a").text).toBe("hello");
   });
 
+  it("sends what was typed after a lost answer in the same flush", async () => {
+    const server = serverOf([1]);
+    const onRecognised = vi.fn();
+    const q = makeQueue([card("a", "0", 1)], { serverVersions: { a: 1 }, save: server.save, readBack: server.readBack, onRecognised });
+    q.observe([card("a", "hel", 2)]); await q.flushNow();
+    q.observe([card("a", "hello", 3)]); await q.flushNow({ keepalive: true });
+    expect([server.has.get("a").text, q.hasUnsaved()]).toEqual(["hello", false]);
+    expect(onRecognised).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an element put back after a delete whose answer was lost", async () => {
+    const { mergeRemote } = await import("../src/diagram/remote");
+    let lose = true;
+    const q = makeQueue([card("a", "甲", 1)], { serverVersions: { a: 1 }, save: async () => {
+      if (lose) throw new ApiError(0, "network", null);
+      return { savedAt: 1, versions: { a: 3 }, conflicts: [], revision: 3 };
+    } });
+    q.observe([{ ...card("a", "甲", 2), isDeleted: true }]); await q.flushNow();
+    q.observe([card("a", "甲", 3)]);
+    lose = false;
+    // the board read before it is sent again: the delete was written
+    q.recognise([]);
+    const local = [{ id: "a", kind: "node", text: "甲", data: {} }] as any;
+    expect(mergeRemote({ local, server: [], knownVersion: q.knownVersion, isUnsaved: q.isUnsaved, holds: q.holds, plain: (e: any) => e }))
+      .toEqual({ changes: [], adopt: [], conflicts: 0 });
+    await timers.runAll();
+    expect([q.holds("a"), q.hasUnsaved()]).toEqual([true, false]);
+  });
+
   it("tries again later when what the server has cannot be read back", async () => {
     const server = serverOf([1]);
     let reads = 0;
