@@ -81,12 +81,14 @@ describe("the agent's loop", () => {
     expect((await run(model)).end.ok).toBe(true);
   });
 
-  it("at the last step asks, without tools, how far it got", async () => {
+  it("at the last step asks how far it got, its tools named and none of them to be called", async () => {
     const model = scripted([call("a", "echo", { say: "1" }), call("b", "echo", { say: "2" }), { text: "做到第二步", calls: [], stop: "end" }]);
     const { end } = await run(model, { maxSteps: 2 });
     expect(end).toEqual({ ok: true, text: "做到第二步", limited: true });
     const last = model.asked.at(-1)!;
-    expect(last.tools).toEqual([]);
+    expect(last.tools).toEqual(model.asked[0]!.tools);
+    expect(last.wordsOnly).toBe(true);
+    expect(model.asked[0]!.wordsOnly).toBeUndefined();
     expect(last.turns.at(-1)).toEqual({ role: "user", text: OUT_OF_STEPS });
   });
 

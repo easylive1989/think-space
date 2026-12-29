@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb } from "../../src/db/open";
@@ -37,6 +37,16 @@ describe("files backed up to R2", () => {
     expect((await local.objectsOf({ kind: "book", id: "b1", queuedAt: 0, attempts: 0 }))?.map((o) => o.key)).toEqual(["files/books/b1.epub"]);
     expect(await local.objectsOf({ kind: "image", id: "file000000000000000002", queuedAt: 0, attempts: 0 })).toBeUndefined();
     expect(await local.objectsOf({ kind: "book", id: "nobook", queuedAt: 0, attempts: 0 })).toBeUndefined();
+  });
+
+  it("never sends a file that is not as long as its row says (a power cut), nor an empty one", async () => {
+    const { db, dir, files, bookFiles, local } = setup();
+    db.prepare(`INSERT INTO books (id, title, format, bytes, sha256, version, created_at, updated_at) VALUES ('b1', 't', 'epub', 3, 'x', 1, 1, 1)`).run();
+    await bookFiles.save("b1", "epub", new Uint8Array(0));
+    await expect(local.objectsOf({ kind: "book", id: "b1", queuedAt: 0, attempts: 0 })).rejects.toThrow("files/books/b1.epub 是 0 bytes，應該是 3");
+    await files.save({ display: Buffer.from("d"), thumb: Buffer.from("t"), width: 2, height: 1, sha256: "x" });
+    writeFileSync(join(dir, `${ID}.thumb.webp`), "");
+    await expect(local.objectsOf({ kind: "image", id: ID, queuedAt: 0, attempts: 0 })).rejects.toThrow("thumb");
   });
 
   it("brings a lost image and book back from R2 without queueing them again", async () => {

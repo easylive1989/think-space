@@ -85,6 +85,8 @@ interface Run {
   promise: Promise<void>;
   /** gives the line back (while it has it) */
   release?: () => void;
+  /** standing in the line again after a wait: once, however many pieces wait for it */
+  returning?: Promise<void>;
 }
 
 class Failed extends Error {
@@ -228,9 +230,27 @@ export function createTranscriptionService(deps: {
     } finally {
       if (--run.waiting === 0) {
         delete run.waitingUntil;
-        if (!run.controller.signal.aborted) run.release = await line.take(run.controller.signal);
       }
     }
+    await backInLine(run);
+  }
+
+  /**
+   * Another piece may be told to wait while this one stands in the line, and be done waiting before its turn comes: a
+   * run that stood there twice would wait for itself, and everyone behind it too
+   */
+  function backInLine(run: Run): Promise<void> | undefined {
+    if (run.waiting > 0 || run.release) return undefined;
+    const { signal } = run.controller;
+    return run.returning ??= line.take(signal).then((release) => {
+      run.returning = undefined;
+      // stopped as the turn came, or others wait again: the last of them takes it
+      if (signal.aborted || run.waiting > 0) release();
+      else run.release = release;
+    }, (err: unknown) => {
+      run.returning = undefined;
+      throw err;
+    });
   }
 
   async function hear(piece: Awaited<ReturnType<AudioSource["open"]>>["pieces"][number], s: SpeechSettings, run: Run): Promise<Heard[]> {

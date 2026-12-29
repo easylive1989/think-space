@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { readFile, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { writeWhole } from "./disk";
@@ -34,7 +34,6 @@ export function createAgentAttachments(db: Database.Database, dir: string, objec
   return {
     async keep(jobId, files, now) {
       if (!files.length) return;
-      await mkdir(dir, { recursive: true });
       const kept: { id: string; f: WriteAttachment }[] = [];
       for (const f of files) {
         const id = randomUUID();
@@ -73,8 +72,7 @@ export function createAgentAttachments(db: Database.Database, dir: string, objec
         if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
         data = await objects?.get(fileObjectKeys({ kind: "attachment", id: file.id })[0]!).catch(() => undefined);
         if (!data) return undefined;
-        await mkdir(dir, { recursive: true });
-        await writeFile(path(file.id), data).catch(() => undefined);
+        await writeWhole(path(file.id), data).catch(() => undefined);
       }
       if (file.kind === "text") return { kind: "text", name: file.name, text: Buffer.from(data).toString("utf8") };
       const base64 = Buffer.from(data).toString("base64");

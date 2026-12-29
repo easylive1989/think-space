@@ -3,7 +3,7 @@ import { AgentModelError, type AgentCall, type AgentModel, type AgentResult, typ
 
 /**
  * AI 生成's loop (docs/superpowers/specs/2026-11-25-ai-agent-design.md): ask the model, run the tools it calls, give it
- * their results, and again, until it calls none. Limits: MAX_STEPS steps (then it is asked, without tools, to say in a
+ * their results, and again, until it calls none. Limits: MAX_STEPS steps (then it is asked, with no tool to call, to say in a
  * sentence how far it got: the owner can say 繼續), and a tool that fails BAD_CALLS_IN_A_ROW times running ends it.
  */
 
@@ -77,7 +77,7 @@ export async function runAgentLoop(opts: {
       if (signal.aborted) throw signal.reason;
       opts.onAsk?.();
       const answer = await model.step({
-        system: opts.system, turns, tools: last ? [] : specs, maxTokens: STEP_MAX_TOKENS, ...(opts.webSearch && !last ? { webSearch: true } : {}),
+        system: opts.system, turns, tools: specs, maxTokens: STEP_MAX_TOKENS, ...(opts.webSearch ? { webSearch: true } : {}), ...(last ? { wordsOnly: true } : {}),
       }, config, signal, onText);
       if (answer.usage) opts.onUsage?.(answer.usage);
       for (const query of answer.searches ?? []) opts.onStep({ tool: "web_search", summary: `搜尋了網路：${query}`, ok: true });

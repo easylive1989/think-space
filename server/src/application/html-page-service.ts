@@ -40,7 +40,7 @@ export function createHtmlPageService(deps: { store: HtmlPageStore; files: HtmlP
       if (problem) throw new HtmlPageError(problem);
       const sha256 = createHash("sha256").update(data).digest("hex");
       const known = store.bySha(sha256);
-      if (known && (await files.read(known.id)) !== undefined) return { page: known, existing: true };
+      if (known && (await files.read(known.id))?.length === known.bytes) return { page: known, existing: true };
       const page: HtmlPage = known ?? { id: deps.newId(), title: htmlPageTitle(data, title), bytes: data.length, sha256, createdAt: deps.now() };
       // the file first: a row never points at nothing
       await files.save(page.id, data);
