@@ -1,0 +1,123 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600&display=block" rel="stylesheet">
+<style>
+:root{--blue:#2557d6;--note:#fde047;--fold:#eab308;--ink:#0b1a3b;--text:#14213d;--muted:#4b5a75}
+*{box-sizing:border-box;margin:0}
+body{width:1920px;height:1080px;overflow:hidden;background:var(--blue);font-family:"Noto Sans TC";color:var(--text);line-height:1.5}
+#view{position:absolute;inset:0;overflow:hidden}
+#grid{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.27) 2.4px,transparent 2.7px)}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#world>*,#fix>*,#ink>*,#end>*{position:absolute;left:0;top:0;transform-origin:0 0}
+.serif{font-family:"Noto Serif TC";font-weight:600}
+.big{font-weight:900;letter-spacing:-.045em;line-height:1.2;color:#fff;white-space:nowrap}
+.big .l{display:block;overflow:hidden;padding:.02em .1em .06em 0}.big .l>i{display:block;font-style:normal}
+.sub{font-size:42px;font-weight:500;color:#fff;white-space:nowrap;line-height:1.6}
+.chip{padding:22px 34px;background:#fff;border-radius:14px;font-size:42px;font-weight:700;white-space:nowrap;box-shadow:0 22px 40px -22px rgba(5,16,48,.8);transform-origin:50% 50%!important}
+.paper{background:#fff;border-radius:20px;box-shadow:0 44px 80px -40px rgba(5,16,48,.85)}
+.row{position:absolute;left:36px;width:828px;height:158px;padding:26px 34px;border-radius:14px;background:#eef3fb}
+.row b{display:block;font-size:40px;line-height:1.35;white-space:nowrap}.row small,.src{font-size:31px;color:var(--muted);white-space:nowrap}
+.card{padding:32px 38px;background:#fff;border-radius:16px;font-size:44px;box-shadow:0 30px 54px -28px rgba(5,16,48,.85)}
+.slip{display:inline-block;position:relative;margin-left:.1em;padding:0 .26em .02em .12em;line-height:1.16;color:var(--ink);background:linear-gradient(315deg,transparent .2em,var(--note) .21em)}
+.slip::after,#note::after{content:"";position:absolute;right:0;bottom:0;width:.29em;height:.29em;background:var(--fold);clip-path:polygon(0 0,100% 0,0 100%)}
+#note{width:640px;height:300px;padding:46px 48px;white-space:pre-line;font-size:52px;font-weight:700;line-height:1.5;color:var(--ink);background:linear-gradient(315deg,transparent 48px,var(--note) 49px)}
+#note::after{width:68px;height:68px}
+svg{overflow:visible}
+#ink{position:absolute;inset:0;background:var(--ink);color:#fff}
+.hit{width:1500px;height:150px;padding:24px 40px;border-radius:16px;background:#fff;color:var(--text);display:flex;flex-direction:column;justify-content:center}
+.hit b{font-size:42px;line-height:1.35}.hit mark{background:#fde68a;color:inherit}
+#end{position:absolute;inset:0;background:var(--note);color:var(--ink)}
+#end>*{width:1920px;text-align:center}
+</style></head><body>
+<div id="view"><div id="grid"></div><div id="world">
+  <div id="hA" class="big" style="font-size:196px;text-align:center;width:1920px"><span class="l"><i>讀了很多，</i></span><span class="l"><i>卻總是找不回來？</i></span></div>
+  <div id="hB" class="big" style="font-size:150px"><span class="l"><i>先收進來，</i></span><span class="l"><i>再慢慢讀</i></span></div>
+  <div id="sB" class="sub">網站、電子報、podcast，<br>每天自動送進收件匣</div>
+  <div id="inbox" class="paper" style="width:900px;height:900px"><div style="position:absolute;left:46px;top:34px;font-size:50px;font-weight:900">收件匣</div></div>
+  <div id="hC" class="big" style="font-size:118px"><span class="l"><i>讀到好句子，</i></span><span class="l"><i>畫下來</i></span></div>
+  <div id="hC2" class="big" style="font-size:118px"><span class="l"><i>點一下，</i></span><span class="l"><i>回到原文</i></span></div>
+  <div id="sheet" class="paper" style="overflow:hidden;background:#fff"><div id="tint" style="position:absolute;inset:0;background:#eef3fb"></div>
+    <b id="title" style="position:absolute;white-space:nowrap;line-height:1.35">為什麼我們總是高估自己？</b><span id="meta" class="src" style="position:absolute">心理學電子報，今天</span>
+    <div id="bodyt" class="serif" style="position:absolute;left:76px;top:266px;width:940px;font-size:46px;line-height:1.95">系統一很快，靠直覺自動運作。<br>系統二很慢，需要刻意思考。<br><span id="sent" style="position:relative;display:inline-block;line-height:1.5"><span id="hl" style="position:absolute;left:-4px;top:2px;bottom:2px;background:#fde68a"></span><span style="position:relative">注意力是有限的資源</span></span>，用掉了就要休息，<br>所以系統二能不出手就不出手。<br>知道這件事，才曉得什麼時候該放慢。</div></div>
+  <div id="hD" class="big" style="font-size:150px;width:1920px;text-align:center"><span class="l" style="overflow:visible"><i>在白板上<span class="slip" id="slip">長成想法</span></i></span></div>
+  <svg id="arrows" width="10" height="10"><defs><marker id="tip" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 2l8 4-8 4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs></svg>
+  <div id="cBook" class="card" style="width:656px;border-top:12px solid #4ade80"><span class="serif">「習慣是自我改善的複利。」</span><br><span class="src">原子習慣，第 18 頁</span></div>
+  <div id="cPod" class="card" style="width:560px"><span class="src">Podcast 逐字稿，12:41</span><br>系統一先給了答案</div>
+  <div id="note"></div>
+  <div id="quote" class="card" style="width:560px;border-top:12px solid #fbbf24"><span class="serif">注意力是有限的資源</span><br><span class="src">為什麼我們總是高估自己？</span></div>
+</div>
+<div id="ink"><div id="hS" class="big" style="font-size:88px"><span class="l"><i>要用的時候，搜一下就有</i></span></div>
+  <div id="q" class="big" style="font-size:230px;color:var(--note)"></div><div id="qline" style="height:8px;background:#fff"></div></div>
+<div id="end"><div id="eL" style="top:0"><svg width="170" height="170" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2557d6"/><g transform="rotate(-6 32 32)"><path d="M15 14h34v24L37 50H15z" fill="#fde047"/><path d="M49 38H37v12z" fill="#eab308"/><path d="M21 23h22M21 30h16" stroke="#0b1a3b" stroke-width="3.5" stroke-linecap="round"/></g></svg></div>
+  <div id="e1" class="big" style="font-size:270px;color:var(--ink)"><span class="l" style="padding-bottom:.16em"><i>Think Space</i></span></div>
+  <div id="e2" style="font-size:54px;font-weight:500">無需登入，免費試試</div><div id="e3" style="font-size:76px;font-weight:900;letter-spacing:-.02em">thinkspace.page</div></div>
+<div id="fix"><svg id="cur" width="62" height="74" viewBox="0 0 24 29"><path d="M2 2l18 11-8 2-4 8z" fill="#0b1a3b" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div></div>
+<script>
+const $=i=>document.getElementById(i),cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const out=x=>1-Math.pow(1-x,4),io=x=>x<.5?8*x**4:1-Math.pow(-2*x+2,4)/2;
+const p=(t,a,b,e=out)=>e(cl((t-a)/(b-a))),mix=(a,b,k)=>a+(b-a)*k;
+const put=(e,x,y,s=1,r=0,o=1)=>{e.style.transform=`translate(${x}px,${y}px) rotate(${r}deg) scale(${s})`;e.style.opacity=o;e.style.visibility=o<=0?'hidden':'visible'};
+// a headline's lines rise out of their own line, and leave upward
+const lines=(id,t,a,z=1e9,gap=.14)=>{[...$(id).querySelectorAll('.l>i')].forEach((l,i)=>{const n=p(t,a+i*gap,a+i*gap+.6),m=p(t,z,z+.35,x=>x*x);l.style.transform=`translateY(${(1-n)*115-m*115}%)`});$(id).style.visibility=t<a||t>z+.4?'hidden':'visible'};
+const A=0,B=2500,C=5000,D=7700;
+const chips=[['瀏覽器分頁 ×27',110,110,-4],['紙本書的畫線',760,80,2],['影片看到一半',1430,130,4],['稍後閱讀',70,480,3],['截圖',1690,470,-5],['Podcast',150,850,-3],['書籤資料夾',830,900,3],['電子書 App',1440,840,-2]].map(([s,x,y,r])=>{const e=document.createElement('div');e.className='chip';e.textContent=s;$('world').insertBefore(e,$('inbox'));return{e,x,y,r}});
+const IX=B+930,IY=90;
+const rows=[['AI 助理正在改變我們讀文章的方式','科技新知，今天'],['為什麼我們總是高估自己？','心理學電子報，今天'],['注意力經濟裡的慢思考','Podcast，42 分鐘'],['直覺與偏誤：作者訪談','YouTube，18 分鐘']].map(([a,b],i)=>{const e=document.createElement('div');e.className='row';e.style.top=142+i*182+'px';e.innerHTML=`<b>${a}</b><small>${b}</small>`;$('inbox').append(e);return e});
+const hits=[['快思慢想讀書會','白板，裡面有 3 張提到<mark>注意力</mark>的卡片'],['<mark>注意力</mark>是有限的資源','畫線，為什麼我們總是高估自己？'],['<mark>注意力</mark>經濟裡的慢思考','Podcast，42 分鐘']].map(([a,b])=>{const e=document.createElement('div');e.className='hit';e.innerHTML=`<b>${a}</b><span class="src">${b}</span>`;$('ink').append(e);return e});
+const NX=D+990,NY=560,Q={x:D+150,y:310},BK={x:D+90,y:545},PD={x:D+190,y:790};
+const arr=[[D+722,400,D+900,420,NX-18,NY+60],[D+762,640,D+880,630,NX-20,NY+140],[D+766,880,D+900,880,NX-18,NY+230]].map(a=>{const e=document.createElementNS('http://www.w3.org/2000/svg','path');e.setAttribute('d',`M${a[0]} ${a[1]}Q${a[2]} ${a[3]} ${a[4]} ${a[5]}`);e.setAttribute('pathLength',1);e.setAttribute('fill','none');e.setAttribute('stroke','#fff');e.setAttribute('stroke-width',6);e.setAttribute('stroke-linecap','round');$('arrows').append(e);return e});
+const idea='先把環境安排好，\n就不用一直靠意志力。';
+const SX=C+76,SY=90+266+2*89.7+8;             // the sentence, in the world
+window.DUR=32.6;window.TYPED=idea+'注意力';
+window.render=t=>{
+  // camera
+  let cx=mix(A,B,p(t,3.7,5,io));cx=mix(cx,C-80,p(t,7.55,8.8,io));cx=mix(cx,D,p(t,12.95,14.3,io));
+  let cy=0,z=1;
+  if(t>21){cx=C-80}
+  if(t>26.7){const k=p(t,26.7,27.8,io);cx=mix(C-80,D,k);}
+  if(t>27.6){const k=p(t,27.6,28.5,x=>x*x*x);z=Math.exp(mix(0,Math.log(16),k));const fx=mix(D+960,NX+300,cl(k*2.2)),fy=mix(540,NY+120,cl(k*2.2));cx=fx-960/z;cy=fy-540/z}
+  $('world').style.transform=`scale(${z}) translate(${-cx}px,${-cy}px)`;
+  const g=52*z;$('grid').style.backgroundSize=`${g}px ${g}px`;$('grid').style.backgroundPosition=`${-cx*z}px ${-cy*z}px`;
+  // A: everything you read, everywhere
+  put($('hA'),A,300);lines('hA',t,.35,1e9,.55);
+  chips.forEach((c,i)=>{const n=p(t,-.5+i*.07,.75+i*.07),k=p(t,3.35+i*.1,4.75+i*.13,io),drift=Math.sin(t*.9+i)*7*(1-k);
+    put(c.e,mix(c.x,IX+250,k),mix(c.y,IY+160+(i%4)*182,k)-Math.sin(k*Math.PI)*160-(1-n)*420+drift,mix(1,.7,k),c.r*(1-k),k>=1?0:1)});
+  // B: the inbox
+  put($('hB'),B+90,290);lines('hB',t,4.75);put($('sB'),B+96,700,1,0,1);$('sB').style.opacity=p(t,5.3,5.8);
+  put($('inbox'),IX,IY);
+  rows.forEach((r,i)=>{const n=p(t,4.7+i*.22,5.2+i*.22);r.style.transform=`translateY(${(1-n)*46}px)`;r.style.opacity=n;if(i===1&&t>=7.5)r.style.opacity=0});
+  // the row that becomes its article
+  const s=p(t,7.5,8.75,io),sh=$('sheet'),rx=IX+36,ry=IY+142+182;
+  sh.style.visibility=t<7.5?'hidden':'visible';put(sh,mix(rx,C,s),mix(ry,90,s));if(t<7.5)sh.style.visibility='hidden';
+  sh.style.width=mix(828,1060,s)+'px';sh.style.height=mix(158,900,s)+'px';sh.style.borderRadius=mix(14,20,s)+'px';$('tint').style.opacity=1-s;
+  const T=$('title').style;T.left=mix(34,76,s)+'px';T.top=mix(26,70,s)+'px';T.fontSize=mix(40,66,s)+'px';
+  $('meta').style.left=mix(34,78,s)+'px';$('meta').style.top=mix(82,172,s)+'px';$('bodyt').style.opacity=p(t,8.35,8.9);
+  // C: a sentence is kept
+  put($('hC'),C+1130,330);lines('hC',t,8.75,20.5);
+  const hl=p(t,10.05,11,io);$('hl').style.width=`calc(${hl*100}% + ${hl*8}px)`;
+  const fl=t>24.45?1-p(t,25.3,26.1):0;$('hl').style.boxShadow=`0 0 0 ${9*fl*p(t,24.45,24.7)}px #2557d6`;
+  put($('hC2'),C+1130,330);lines('hC2',t,24.45);
+  const lift=p(t,11.35,11.9),fly=p(t,12.8,14.25,io),q=$('quote');
+  put(q,mix(mix(SX-42,SX+130,lift),Q.x,fly),mix(mix(SY-40,SY+70,lift),Q.y,fly)-Math.sin(fly*Math.PI)*110,mix(.96,1,lift),mix(-2*lift,0,fly),t<11.35||(t>21&&t<26.6)?0:cl((t-11.35)/.12));
+  // D: the board
+  put($('cBook'),BK.x,BK.y);put($('cPod'),PD.x,PD.y);
+  put($('hD'),D,70);lines('hD',t,14.0);const sl=p(t,14.75,15.25);$('slip').style.transform=`rotate(-2deg) translateY(${(1-sl)*-70}px)`;$('slip').style.opacity=cl(sl*3);
+  arr.forEach((a,i)=>{const n=p(t,15.7+i*.22,16.4+i*.22,io);a.style.strokeDasharray='1';a.style.strokeDashoffset=1-n;a.style.opacity=n>0?1:0;n>.97?a.setAttribute('marker-end','url(#tip)'):a.removeAttribute('marker-end')});
+  const nn=p(t,15.2,15.75);put($('note'),NX,NY-(1-nn)*120,1,0,cl(nn*3));
+  $('note').textContent=idea.slice(0,Math.floor(cl((t-16.5)/1.7)*idea.length));
+  $('note').style.color=`rgba(11,26,59,${1-p(t,27.65,28.05,x=>x)})`;
+  // search
+  const op=p(t,19.6,20.35,io)-p(t,23.75,24.45,io),I=$('ink');I.style.visibility=op<=0?'hidden':'visible';I.style.clipPath=`circle(${op*1300}px at ${t<22?'50% 100%':'50% 56%'})`;
+  put($('hS'),210,90);lines('hS',t,20.15);
+  put($('q'),205,215);const typed='注意力'.slice(0,Math.floor(cl((t-20.6)/.75)*3+.001));$('q').textContent=typed;
+  put($('qline'),210+(typed.length*230*.955)+16,268);$('qline').style.width='10px';$('qline').style.height='180px';$('qline').style.opacity=t<21.4||Math.floor(t*2)%2?1:0;
+  hits.forEach((h,i)=>{const n=p(t,21.45+i*.12,21.95+i*.12);put(h,210,540+i*172+(1-n)*60,1,0,n);h.style.boxShadow=i===1&&t>22.95?'0 0 0 9px #fde047':'none'});
+  // cursor, on the screen
+  const path=[[5.9,1500,1150],[6.95,IX-B+520,ry+70],[7.6,IX-B+520,ry+70],[9,900,1150],[9.9,SX-C+80-2,SY+34],[10.05,SX-C+80-2,SY+34],[11,SX-C+80+420,SY+34],[11.4,SX-C+80+420,SY+34],[12.6,1000,1180],[21.7,1500,1150],[22.8,1240,790],[23.8,1240,790],[24.6,1240,1180]];
+  let c=[0,-200];for(let i=1;i<path.length;i++){const[a,x0,y0]=path[i-1],[b,x1,y1]=path[i];if(t>=a&&t<=b){const k=p(t,a,b,io);c=[mix(x0,x1,k),mix(y0,y1,k)]}}
+  const press=[7.2,23.4].reduce((m,a)=>Math.max(m,t>a&&t<a+.24?Math.sin((t-a)/.24*Math.PI):0),0);put($('cur'),c[0],c[1],1-press*.24);
+  // the note is the last page
+  const en=$('end');en.style.visibility=t>=28.45?'visible':'hidden';
+  put($('eL'),0,150+(1-p(t,28.5,29))*50);put($('e1'),0,335);lines('e1',t,28.6);put($('e3'),0,725,1,0,p(t,29.2,29.6));put($('e2'),0,850,1,0,p(t,29.5,29.9));
+  if(t<28.45)for(const e of en.querySelectorAll('*'))e.style.visibility='hidden';else for(const e of en.querySelectorAll('*'))e.style.visibility='visible';
+};
+</script></body></html>

@@ -15,6 +15,10 @@
 
 頁首、頁尾與「自己架一份」區塊（`#self-host`）連到公開的 repo。區塊裡的指令和 [README 的「自架」](../README.md#自架)一樣，README 改了指令或標題，這裡要一起改（「自架說明」連到 README 的 `#自架`）。
 
+## 介紹影片
+
+`promo.mp4`（33 秒、1080p、沒有聲音）與封面 `promo-poster.jpg` 是錄下來的網頁動畫：`scripts/landing-film/film.html`，每一格只由時間決定（`render(秒)`）。改了之後跑 `node scripts/landing-film/record.mjs` 重錄（要 Chrome、ffmpeg 與網路），兩個檔案一起 commit。
+
 ## 聯絡的信箱
 
 `invite@thinkspace.page`：Cloudflare Email Routing 轉寄到 Paul 的 Gmail（thinkspace.page 的 Email → Routing rules）。
