@@ -11,6 +11,7 @@ package thinkShared where
 lean_lib Shared where
   srcDir := "src"
   roots := #[
+    `«block-pick.types», `«block-pick.spec», `«block-pick.def», `«block-pick.proof»,
     `«ways»,
     `«mind-declined.spec», `«mind-declined.def», `«mind-declined.proof»,
     `«mind-parents.spec», `«mind-parents.def», `«mind-parents.proof»]
