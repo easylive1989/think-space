@@ -247,6 +247,8 @@ export function ArticleEditor(props: {
     const s = state.current;
     if (s.saving) { s.again = true; return s.saving; }
     if (!dirty()) return Promise.resolve();
+    // on this device before it is sent: a save that fails as the tab dies loses nothing
+    keepDraft();
     const sent = { title: s.title.trim() ? s.title : undefined, body: body() };
     const patch = { base: s.base, ...sent };
     const keepalive = opts.keepalive && new TextEncoder().encode(JSON.stringify(patch)).length <= KEEPALIVE_MAX_BYTES;
