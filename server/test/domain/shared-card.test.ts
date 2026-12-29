@@ -3,8 +3,7 @@ import { buildCard, buildEmbed, sameSharedContent, type ElementInput } from "@th
 import { planSave, type StoredVersion } from "../../src/domain/canvas";
 import { DomainError } from "../../src/domain/errors";
 import {
-  copiesLeavingOnRestore, copyInPlaceOf, elementSeenBy, placementsSeenBy, planCopyUpdates, planPlacement as plan, planUnshare, revisionsSeenBy,
-  sharedCardsSeenBy, spacesShowingUpdates, type CardCopy,
+  copiesLeavingOnRestore, planCopyUpdates, planPlacement as plan, planUnshare, spacesShowingUpdates, type CardCopy,
 } from "../../src/domain/shared-card";
 
 const note = (text: string, patch: Record<string, unknown> = {}): ElementInput => {
@@ -174,41 +173,6 @@ describe("planUnshare", () => {
     expect(() => planUnshare(undefined, "s1", [])).toThrowError(new DomainError("card_not_found"));
     expect(() => planUnshare(gone, "s4", [a, b, gone])).toThrowError(new DomainError("card_not_found"));
     expect(() => planUnshare(b, "s1", [a, b])).toThrowError(new DomainError("card_not_found"));
-  });
-});
-
-describe("copyInPlaceOf", () => {
-  const first = { id: "a" };
-  const second = { id: "b" };
-
-  it("is the card's first live copy, to the owner only", () => {
-    expect(copyInPlaceOf("owner", [first, second])).toBe(first);
-    expect(copyInPlaceOf("owner", [])).toBeUndefined();
-    expect(copyInPlaceOf("visitor", [first, second])).toBeUndefined();
-  });
-});
-
-describe("what a viewer is told about shared cards", () => {
-  it("tells a visitor neither which card an element is a copy of nor that another space rewrote it", () => {
-    const el = { id: "b", text: "t", cardId: "a" };
-    expect(elementSeenBy("owner", el)).toEqual(el);
-    expect(elementSeenBy("visitor", el)).toEqual({ id: "b", text: "t" });
-    expect(elementSeenBy("visitor", { id: "c", text: "t" })).toEqual({ id: "c", text: "t" });
-    // to a visitor, a card rewritten from another space is one more change to this one
-    expect(revisionsSeenBy("owner", { revision: 5, cardRevision: 2 })).toEqual({ revision: 5, cardRevision: 2 });
-    expect(revisionsSeenBy("visitor", { revision: 5, cardRevision: 2 })).toEqual({ revision: 7, cardRevision: 0 });
-  });
-
-  it("tells a visitor nothing of the other spaces a card is in, public ones too, but the copy a mention opens", () => {
-    const here = { id: "a", spaceId: "s1", spaceName: "公開 A" };
-    const there = { id: "c", spaceId: "s3", spaceName: "公開 C" };
-    expect(sharedCardsSeenBy("owner", () => ({ a: [there] }))).toEqual({ a: [there] });
-    expect(sharedCardsSeenBy("visitor", () => { throw new Error("not even worked out"); })).toEqual({});
-    expect(placementsSeenBy("owner", () => [here, there])).toEqual([here, there]);
-    expect(placementsSeenBy("visitor", () => [here, there])).toEqual([]);
-    // a mention of a deleted copy opens the copy standing in for it, and names that one alone
-    expect(placementsSeenBy("visitor", () => [here, there], there)).toEqual([there]);
-    expect(placementsSeenBy("owner", () => [here, there], there)).toEqual([here, there]);
   });
 });
 

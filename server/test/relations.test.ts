@@ -27,51 +27,36 @@ beforeEach(() => {
 });
 
 describe("relations reader", () => {
-  it("hides a private mention inside a table without breaking the table", () => {
-    const redacted = r.redactForViewer("| 卡 |\n| --- |\n| [[h1\\|秘密卡]] [[p2\\|第二張]] |", "visitor");
-    expect(redacted).toBe("| 卡 |\n| --- |\n| [[h1\\|]] [[p2\\|]] |");
-  });
-
-  it("summarizes for the owner and hides every target from visitors", () => {
-    expect(r.lookup(["h1", "p2", "gone", "nope"], "owner")).toEqual([
+  it("summarizes what is there, and says what is gone or never was", () => {
+    expect(r.lookup(["h1", "p2", "gone", "nope"])).toEqual([
       { status: "ok", id: "h1", spaceId: "hid", spaceName: "隱藏書", kind: "sticky", label: "秘密卡" },
       { status: "ok", id: "p2", spaceId: "pub", spaceName: "公開書", kind: "sticky", label: "第二張" },
       { status: "deleted", id: "gone" }, { status: "deleted", id: "nope" }]);
-    expect(r.lookup(["h1", "gone", "p2"], "visitor")).toEqual([
-      { status: "private", id: "h1" }, { status: "private", id: "gone" }, { status: "private", id: "p2" }]);
   });
 
   it("labels colored cards without the color markers", () => {
     services.canvas.save("pub", { upserts: [sticky("c1", "{{red|股票市場}}表現")], deletes: [] });
-    expect(r.lookup(["c1"], "owner")[0]).toMatchObject({ label: "股票市場表現" });
+    expect(r.lookup(["c1"])[0]).toMatchObject({ label: "股票市場表現" });
   });
 
   it("lists the three kinds of relations", () => {
-    const rel = r.relations("p1", "owner")!;
+    const rel = r.relations("p1")!;
     expect(rel.element).toMatchObject({ status: "ok", id: "p1", label: "公開卡" });
     expect(rel.mentions.map((s) => s.id)).toEqual(["h1", "p2"]);
     expect(rel.mentionedBy).toEqual([]);
     expect(rel.arrows.map((s) => s.id)).toEqual(["p2"]);
-    const rel2 = r.relations("p2", "owner")!;
+    const rel2 = r.relations("p2")!;
     expect(rel2.mentionedBy.map((s) => s.id)).toEqual(["p1"]);
     expect(rel2.arrows.map((s) => s.id)).toEqual(["p1"]);
   });
 
-  it("never tells visitors anything", () => {
-    expect(r.relations("p1", "visitor")).toBeUndefined();
-    expect(r.relations("h1", "visitor")).toBeUndefined();
-    expect(r.relations("gone", "owner")).toBeUndefined();
+  it("answers nothing for a deleted element", () => {
+    expect(r.relations("gone")).toBeUndefined();
   });
 
   it("builds labels from mention names", () => {
     services.canvas.save("pub", { upserts: [sticky("p3", "前言 [[h1|秘密卡]] 後記")], deletes: [] });
-    expect(r.lookup(["p3"], "owner")[0]).toMatchObject({ label: "前言 秘密卡 後記" });
-  });
-
-  it("redacts labels of mentions the viewer may not see", () => {
-    expect(r.redactForViewer("看 [[h1|秘密卡]] 和 [[p2|第二張]] 與 [[gone|舊]]", "visitor"))
-      .toBe("看 [[h1|]] 和 [[p2|]] 與 [[gone|]]");
-    expect(r.redactForViewer("看 [[h1|秘密卡]]", "owner")).toBe("看 [[h1|秘密卡]]");
+    expect(r.lookup(["p3"])[0]).toMatchObject({ label: "前言 秘密卡 後記" });
   });
 
   it("finds mention targets across spaces, current space first, without shapes", () => {
@@ -96,19 +81,19 @@ describe("relations reader", () => {
     services.canvas.save("pub", { upserts: [{ ...embed, id: "em", data: { ...(embed.data as object), id: "em" } }], deletes: [] });
     expect(r.searchTargets("深度工作", { limit: 50 })).toEqual([]);
     expect(r.searchTargets("", { limit: 50 }).map((s) => s.id)).not.toContain("em");
-    expect(r.lookup(["em"], "owner")[0]).toMatchObject({ status: "ok", kind: "embed", spaceId: "pub" });
+    expect(r.lookup(["em"])[0]).toMatchObject({ status: "ok", kind: "embed", spaceId: "pub" });
   });
 
   it("treats elements in a deleted space as deleted", () => {
     services.spaces.delete("hid");
-    expect(r.lookup(["h1"], "owner")).toEqual([{ status: "deleted", id: "h1" }]);
+    expect(r.lookup(["h1"])).toEqual([{ status: "deleted", id: "h1" }]);
   });
 
   it("brings back a target restored after deletion", () => {
     services.canvas.save("pub", { upserts: [], deletes: ["p2"] });
-    expect(r.lookup(["p2"], "owner")[0]!.status).toBe("deleted");
+    expect(r.lookup(["p2"])[0]!.status).toBe("deleted");
     services.canvas.save("pub", { upserts: [sticky("p2", "第二張")], deletes: [] });
-    expect(r.lookup(["p2"], "owner")[0]!.status).toBe("ok");
+    expect(r.lookup(["p2"])[0]!.status).toBe("ok");
   });
 });
 
@@ -119,22 +104,16 @@ describe("mentions of whole spaces", () => {
   });
 
   it("summarizes a space as a target", () => {
-    expect(r.lookup(["hid", "pub"], "owner")).toEqual([
+    expect(r.lookup(["hid", "pub"])).toEqual([
       { status: "ok", id: "hid", spaceId: "hid", spaceName: "隱藏書", kind: "space", label: "隱藏書" },
       { status: "ok", id: "pub", spaceId: "pub", spaceName: "公開書", kind: "space", label: "公開書" }]);
-    expect(r.lookup(["hid", "pub"], "visitor")).toEqual([{ status: "private", id: "hid" }, { status: "private", id: "pub" }]);
   });
 
   it("shows the space's current name and treats a deleted space as deleted", () => {
     services.spaces.update("pub", { name: "新書名" });
-    expect(r.lookup(["pub"], "owner")[0]).toMatchObject({ label: "新書名", spaceName: "新書名" });
+    expect(r.lookup(["pub"])[0]).toMatchObject({ label: "新書名", spaceName: "新書名" });
     services.spaces.delete("hid");
-    expect(r.lookup(["hid"], "owner")).toEqual([{ status: "deleted", id: "hid" }]);
-    expect(r.lookup(["hid"], "visitor")).toEqual([{ status: "private", id: "hid" }]);
-  });
-
-  it("redacts mentions of spaces for visitors", () => {
-    expect(r.redactForViewer("讀完 [[hid|隱藏書]] 再讀 [[pub|公開書]]", "visitor")).toBe("讀完 [[hid|]] 再讀 [[pub|]]");
+    expect(r.lookup(["hid"])).toEqual([{ status: "deleted", id: "hid" }]);
   });
 
   it("offers spaces by name before elements, the current space last", () => {
@@ -150,25 +129,23 @@ describe("mentions of whole spaces", () => {
     expect(r.searchTargets("隱藏", { limit: 10 }).some((s) => s.id === "hid")).toBe(false);
   });
 
-  it("lists cards that mention a space, to the owner only", () => {
-    expect(r.mentionedBy("pub", "owner")!.map((s) => s.id)).toEqual(["hs", "ps"]);
-    expect(r.mentionedBy("pub", "visitor")).toBeUndefined();
+  it("lists cards that mention a space", () => {
+    expect(r.mentionedBy("pub")!.map((s) => s.id)).toEqual(["hs", "ps"]);
   });
 
-  it("answers no backlinks for spaces the viewer may not see", () => {
-    expect(r.mentionedBy("hid", "visitor")).toBeUndefined();
-    expect(r.mentionedBy("nope", "owner")).toBeUndefined();
-    expect(r.mentionedBy("hid", "owner")!.map((s) => s.id)).toEqual(["ps"]);
+  it("answers no backlinks for a space that is not there", () => {
+    expect(r.mentionedBy("nope")).toBeUndefined();
+    expect(r.mentionedBy("hid")!.map((s) => s.id)).toEqual(["ps"]);
     services.canvas.save("pub", { upserts: [], deletes: ["ps"] });
-    expect(r.mentionedBy("hid", "owner")).toEqual([]);
+    expect(r.mentionedBy("hid")).toEqual([]);
   });
 
   it("drops mentions from cards whose space was deleted", () => {
     services.spaces.delete("hid");
-    expect(r.mentionedBy("pub", "owner")!.map((s) => s.id)).toEqual(["ps"]);
+    expect(r.mentionedBy("pub")!.map((s) => s.id)).toEqual(["ps"]);
   });
 
   it("has no element relations for a space id", () => {
-    expect(r.relations("pub", "owner")).toBeUndefined();
+    expect(r.relations("pub")).toBeUndefined();
   });
 });

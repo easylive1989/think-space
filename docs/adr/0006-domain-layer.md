@@ -1,6 +1,6 @@
 # 0006. 伺服器用 DDD 分層
 
-- 狀態：採用
+- 狀態：採用（隱私政策的部分由 [0129](0129-no-visitor-branches.md) 拿掉）
 - 日期：2026-10-29
 - 相關：設計文件 [2026-10-29-domain-layer-design.md](../superpowers/specs/2026-10-29-domain-layer-design.md)（[#27](https://github.com/easylive1989/think-space/pull/27)，2026-10-29）
 

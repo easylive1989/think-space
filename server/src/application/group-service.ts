@@ -1,12 +1,10 @@
 import type { SpaceGroupRepository, SpaceRepository } from "../domain/repositories";
 import { newGroup, renameGroup, type SpaceGroup } from "../domain/space-group";
-import type { Viewer } from "../domain/viewer";
 import type { UnitOfWork } from "./unit-of-work";
 
 /** Use cases on the bookshelf's groups. Writes are the owner's (the HTTP layer checks who is asking). */
 export interface GroupService {
-  /** owner: every group; visitor: none */
-  list(viewer: Viewer): SpaceGroup[];
+  list(): SpaceGroup[];
   create(name: string): SpaceGroup;
   /** undefined for a missing or deleted group */
   rename(id: string, name: string): SpaceGroup | undefined;
@@ -23,7 +21,7 @@ export function createGroupService(deps: {
 }): GroupService {
   const { uow, groups } = deps;
   return {
-    list: (viewer) => (viewer === "owner" ? groups.list() : []),
+    list: () => groups.list(),
 
     create(name) {
       const group = newGroup(deps.newId(), name, deps.now());

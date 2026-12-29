@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { changeSpace, listedSpace, newSpace, spaceSeenBy } from "../../src/domain/space";
-import { canSeeSpace } from "../../src/domain/viewer";
+import { changeSpace, listedSpace, newSpace } from "../../src/domain/space";
 
 const space = newSpace("s1", "思考的藝術", 1000);
 
@@ -36,19 +35,5 @@ describe("on the bookshelf", () => {
     expect(listedSpace(space, 3000)).toEqual({ ...space, editedAt: 3000 });
     expect(listedSpace(space, 1500).editedAt).toBe(2000);
     expect(listedSpace(space).editedAt).toBe(2000);
-  });
-});
-
-describe("viewer policy", () => {
-  it("shows spaces to the owner only", () => {
-    expect(canSeeSpace("owner")).toBe(true);
-    expect(canSeeSpace("visitor")).toBe(false);
-  });
-
-  it("shows a visitor the space alone, without where it sits on the owner's bookshelf", () => {
-    const grouped = { ...space, groupId: "g1", coverFileId: "AAAA" };
-    expect(spaceSeenBy("owner", grouped)).toEqual(grouped);
-    const { groupId: _, ...seen } = grouped;
-    expect(spaceSeenBy("visitor", grouped)).toEqual(seen);
   });
 });

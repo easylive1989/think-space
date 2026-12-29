@@ -224,6 +224,11 @@ export interface EbookRepository {
   save(book: Ebook): void;
   /** soft delete; false when missing or already deleted */
   remove(id: string, now: number): boolean;
+  /**
+   * lets go of the files (file_drops says which to remove) and the cover of the books deleted before this; their rows
+   * stay, for the names of their highlights. How many
+   */
+  dropFiles(deletedBefore: number, now: number): number;
 }
 
 export interface HighlightRepository {
@@ -530,7 +535,7 @@ export interface TrashEntry {
 /** a file that went for good with what used it: its disk copy and R2's are removed after */
 export type DroppedFile =
   | { kind: "image"; id: string } | { kind: "page"; id: string } | { kind: "pdf"; id: string } | { kind: "attachment"; id: string }
-  | { kind: "video"; id: string; format: string };
+  | { kind: "video"; id: string; format: string } | { kind: "book"; id: string; format: string };
 
 export interface TrashRepository {
   /** newest deleted first */

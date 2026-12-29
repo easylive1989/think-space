@@ -2,13 +2,12 @@ import { DELETED_SOURCE, type ElementSummary } from "@think/shared";
 import type { MentionView } from "./mention-html";
 import { t } from "../i18n";
 
-/** how mentions read inside `spaceId`: current names, other spaces named, deleted and private ones marked */
+/** how mentions read inside `spaceId`: current names, other spaces named, deleted ones marked */
 export function summaryView(summaries: Map<string, ElementSummary>, spaceId: string): MentionView {
   return (target, stored) => {
     const s = summaries.get(target);
     if (!s) return { label: stored || "…", className: "mention" };
     if (s.status === "deleted") return { label: t("cards.deletedContent"), className: "mention mention-deleted" };
-    if (s.status === "private") return { label: t("cards.privateContent"), className: "mention mention-private" };
     if (s.kind === "space") return { label: s.label, className: "mention mention-space" };
     if (s.kind === "article") return { label: s.label, className: "mention mention-article", ...(s.folderPath ? { title: s.folderPath } : {}) };
     if (s.kind === "book") return { label: s.label, className: "mention mention-book" };

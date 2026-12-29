@@ -105,7 +105,7 @@ export const json = (body: unknown, cookie?: string) => ({
 });
 
 /** a space's live elements, as the owner opens its canvas ([] for a missing or deleted space) */
-export const liveElements = (services: Services, spaceId: string) => services.canvas.open("owner", spaceId)?.elements ?? [];
+export const liveElements = (services: Services, spaceId: string) => services.canvas.open(spaceId)?.elements ?? [];
 
 /** Claude's apps' callback, where the Claude connector's codes go */
 export const CALLBACK = "https://claude.ai/api/mcp/auth_callback";

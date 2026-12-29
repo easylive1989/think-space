@@ -1,6 +1,6 @@
 # 0012. 畫線（highlight）與畫線卡
 
-- 狀態：採用
+- 狀態：採用（訪客的分支由 [0129](0129-no-visitor-branches.md) 拿掉）
 - 日期：2026-10-31
 - 相關：設計文件 [2026-10-31-highlights-design.md](../superpowers/specs/2026-10-31-highlights-design.md)（[`3bc1bd23`](https://github.com/easylive1989/think-space/commit/3bc1bd23)，2026-10-31）
 

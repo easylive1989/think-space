@@ -90,14 +90,6 @@ describe("CardView for a highlight's card", () => {
     rerender(view({ kind: "quote", text: "舊的字\n\n— [[h3|舊書 p.1]]", color: "yellow", sourced: true }, "c3"));
     expect(container.querySelector(".quote-source a.mention-deleted")!.textContent).toBe("已刪除");
   });
-
-  it("leaves out the source line a visitor may not read", () => {
-    fake.answers.set("h1", { status: "private", id: "h1" });
-    const { container } = render(view({ kind: "quote", text: "系統一運作快速\n\n— [[h1|]]", color: "yellow", sourced: true }));
-    expect(container.querySelector(".quote-text")!.textContent).toBe("系統一運作快速");
-    expect(container.querySelector(".quote-source")).toBeNull();
-    expect(container.textContent).not.toContain("私人內容");
-  });
 });
 
 describe("CardSettingsPanel for a highlight's card", () => {

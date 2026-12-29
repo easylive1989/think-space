@@ -35,7 +35,7 @@ export const fail = (content: string, summary: string): ToolOutcome => ({ conten
 const inputOf = (r: ElementRecord): ElementInput => ({ id: r.id, kind: r.kind, text: r.text, data: r.data });
 
 export function opened(deps: BoardDeps, spaceId: string) {
-  const o = deps.canvas.open("owner", spaceId);
+  const o = deps.canvas.open(spaceId);
   if (!o) throw new DomainError("space_not_found");
   return o;
 }
@@ -266,7 +266,7 @@ export function undoBoard(
     for (const [id, v] of Object.entries(s.after)) after.set(id, v);
   }
   deps.uow.run(() => {
-    const o = deps.canvas.open("owner", spaceId);
+    const o = deps.canvas.open(spaceId);
     if (!o) throw new DomainError("space_not_found");
     // an element changed since stays as it is (its save would conflict): the rest is the plan
     const now = new Map(o.elements.map((e) => [e.id, e.version]));

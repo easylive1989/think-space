@@ -12,7 +12,6 @@ export type InfoTab = "card" | "space";
 
 function Item({ summary, onOpen }: { summary: ElementSummary; onOpen(s: ElementSummary): void }) {
   if (summary.status === "deleted") return <li className="relation muted">{t("canvas.deletedContent")}</li>;
-  if (summary.status === "private") return <li className="relation muted">{t("canvas.privateContent")}</li>;
   return (
     <li className="relation">
       <button className="link" onClick={() => onOpen(summary)}>{summary.label}</button>

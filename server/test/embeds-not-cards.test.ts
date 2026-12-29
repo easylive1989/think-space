@@ -11,7 +11,7 @@ const embedIn = (id: string, title: string): ElementInput => {
   return { ...e, id, data: { ...(e.data as object), id } };
 };
 const textOf = (services: Services, space: string, id: string) =>
-  services.canvas.open("owner", space)!.elements.find((e) => e.id === id)!.text;
+  services.canvas.open(space)!.elements.find((e) => e.id === id)!.text;
 
 let db: Database.Database; let services: Services;
 beforeEach(() => {
@@ -25,7 +25,7 @@ beforeEach(() => {
 describe("embeds are not cards", () => {
   it("cannot be put into another board", () => {
     expect(() => services.canvas.place("s2", "e1")).toThrow("card_not_found");
-    expect(services.canvas.open("owner", "s2")!.elements).toEqual([]);
+    expect(services.canvas.open("s2")!.elements).toEqual([]);
   });
 
   it("splits an embed shared before 2026-12-10 when the database opens: each board's changes stay its own", () => {
@@ -33,7 +33,7 @@ describe("embeds are not cards", () => {
     db.prepare("UPDATE elements SET card_id = 'old-card' WHERE id IN ('e1', 'e2')").run();
     migrate(db);
     expect(db.prepare("SELECT card_id FROM elements WHERE id IN ('e1', 'e2')").pluck().all()).toEqual([null, null]);
-    expect(services.canvas.open("owner", "s1")!.sharedCards).toEqual({});
+    expect(services.canvas.open("s1")!.sharedCards).toEqual({});
     const edited = embedIn("e1", "改過的標題");
     const saved = services.canvas.save("s1", { upserts: [{ ...edited, base: 1 } as ElementInput], deletes: [] });
     expect(saved.conflicts).toEqual([]);
@@ -46,6 +46,6 @@ describe("embeds are not cards", () => {
     services.canvas.save("s1", { upserts: [{ id: "n1", kind: "sticky", text: "想法", data: { type: "embeddable" } }], deletes: [] });
     services.canvas.place("s2", "n1");
     migrate(db);
-    expect(Object.keys(services.canvas.open("owner", "s1")!.sharedCards)).toEqual(["n1"]);
+    expect(Object.keys(services.canvas.open("s1")!.sharedCards)).toEqual(["n1"]);
   });
 });

@@ -21,7 +21,7 @@ type State = "idle" | "checking" | "live" | "missing";
 /**
  * A 互動頁卡 (page card): nothing is framed until it is started, so a space with many pages opens as fast as one
  * without (P1). Its cover (an image the owner chose, shown small) or an icon, its name, 開始 and 開新分頁. Starting
- * first asks whether the page is there: one gone, or one a visitor may not see, reads 找不到這個互動頁 alike.
+ * first asks whether the page is there: one gone reads 找不到這個互動頁.
  */
 function PageCardViewInner({ page, title, cover }: { page: string; title: string; cover?: string }) {
   const [state, setState] = useState<State>("idle");

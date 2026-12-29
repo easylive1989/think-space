@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import type { EbookFormat, EbookProgress } from "@think/shared";
 import type { EbookRepository } from "../../domain/repositories";
 import type { Ebook } from "../../domain/ebook";
+import { droppedId } from "./backup-store";
 import { reindexHighlightsOf } from "./highlight-repository";
 
 export interface EbookRow {
@@ -42,6 +43,11 @@ export function createSqliteEbookRepository(db: Database.Database): EbookReposit
   const update = db.prepare(`UPDATE books SET title = ?, author = ?, cover_file_id = ?, progress = ?, read_at = ?, version = ?,
     updated_at = ?, category = ? WHERE id = ?`);
   const softDelete = db.prepare("UPDATE books SET deleted = 1, updated_at = ? WHERE id = ? AND deleted = 0");
+  // bytes 0: a deleted book whose files went
+  const due = db.prepare<[number], { id: string; format: EbookFormat }>("SELECT id, format FROM books WHERE deleted = 1 AND bytes > 0 AND updated_at < ?");
+  const emptied = db.prepare("UPDATE books SET bytes = 0, cover_file_id = NULL WHERE id = ?");
+  const unqueue = db.prepare("DELETE FROM file_backups WHERE kind = 'book' AND id = ?");
+  const dropped = db.prepare("INSERT INTO file_drops (kind, id, dropped_at) VALUES ('book', ?, ?) ON CONFLICT (kind, id) DO NOTHING");
   const titleOf = db.prepare<[string], { title: string }>("SELECT title FROM books WHERE id = ?");
   const progressJson = (b: Ebook) => (b.progress ? JSON.stringify(b.progress) : null);
 
@@ -74,6 +80,16 @@ export function createSqliteEbookRepository(db: Database.Database): EbookReposit
       if (softDelete.run(now, id).changes === 0) return false;
       reindexHighlightsOf(db, id);
       return true;
+    },
+
+    dropFiles(deletedBefore, now) {
+      const books = due.all(deletedBefore);
+      for (const { id, format } of books) {
+        emptied.run(id);
+        unqueue.run(id);
+        dropped.run(droppedId({ kind: "book", id, format }), now);
+      }
+      return books.length;
     },
   };
 }

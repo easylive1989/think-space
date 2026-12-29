@@ -46,7 +46,7 @@ describe("shared cards API", () => {
     const { element } = await (await place(app, "s2", { from: card.id }, cookie)).json();
     const res = await unshare(app, "s2", element.id, cookie);
     expect(res.status).toBe(200);
-    expect(services.canvas.open("owner", "s2")!.elements[0]!.cardId).toBeUndefined();
+    expect(services.canvas.open("s2")!.elements[0]!.cardId).toBeUndefined();
     expect((await unshare(app, "s1", element.id, cookie)).status).toBe(404);
   });
 

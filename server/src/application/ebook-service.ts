@@ -4,6 +4,7 @@ import {
 } from "../domain/ebook";
 import { DomainError } from "../domain/errors";
 import type { EbookRepository } from "../domain/repositories";
+import { trashDueBefore } from "../domain/trash";
 import type { UnitOfWork } from "./unit-of-work";
 import { EbookError, type EbookFiles, type ByteRange, type CoverImages } from "./ebook-files";
 
@@ -23,7 +24,7 @@ interface EbookUploaded {
 
 /**
  * Use cases of the 書庫: e-books (their highlights: application/highlight-service). Only the owner reaches them (the HTTP layer answers everyone
- * else with the same 401), so nothing here takes a viewer. Nothing is parsed here: the browser reads the book, the
+ * else with the same 401). Nothing is parsed here: the browser reads the book, the
  * server only looks at the first bytes to know what it is.
  */
 export interface EbookService {
@@ -43,8 +44,10 @@ export interface EbookService {
   setCover(id: string, image: Uint8Array): Promise<Ebook | undefined>;
   /** false for a missing book; throws DomainError "locator_mismatch" for a place of the other format */
   recordProgress(id: string, progress: EbookProgress): boolean;
-  /** false when missing or already deleted; its file stays on disk */
+  /** false when missing or already deleted; its files stay 30 days (expireFiles) */
   delete(id: string): boolean;
+  /** removes for good the files of the books deleted more than 30 days ago; how many books */
+  expireFiles(): number;
   /** the size of the book's file; undefined when it is not on disk */
   fileSize(book: Ebook): Promise<number | undefined>;
   readFile(book: Ebook, range?: ByteRange): ReadableStream<Uint8Array>;
@@ -57,6 +60,8 @@ export function createEbookService(deps: {
   covers: CoverImages;
   now: () => number;
   newId: () => string;
+  /** removes from disk the files that went (in the background) */
+  sweep?: () => Promise<void>;
 }): EbookService {
   const { uow, books, files, covers } = deps;
 
@@ -138,6 +143,13 @@ export function createEbookService(deps: {
     delete(id) {
       const now = deps.now();
       return uow.run(() => books.remove(id, now));
+    },
+
+    expireFiles() {
+      const now = deps.now();
+      const n = uow.run(() => books.dropFiles(trashDueBefore(now), now));
+      if (n > 0) deps.sweep?.().catch((err) => console.error("e-books: could not remove a file:", err instanceof Error ? err.message : err));
+      return n;
     },
 
     fileSize: (book) => files.size(book.id, book.format),

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createTrialDb, StaleGeneration, type Saved, type TrialStore } from "../src/trial-db";
 import { memoryFiles } from "../src/trial-files";
 import { UnreadableImage, type ImageMaker } from "../src/images";
@@ -128,5 +128,20 @@ describe("the trial's books", () => {
     const again = createTrialDb({ sqlite, store, files, images: fakeMaker });
     expect((await again.handle(req(`/api/books/${book.id}`))).status).toBe(200);
     expect([...files.map.keys()]).toEqual([`book/${book.id}.pdf`]);
+  });
+
+  it("lets go of a deleted book's file once thirty days have passed, not before", async () => {
+    const files = memoryFiles();
+    const store = memoryStore();
+    const t = createTrialDb({ sqlite, store, files, images: fakeMaker });
+    const { book } = await (await shelve(t)).json();
+    expect((await t.handle(req(`/api/books/${book.id}`, { method: "DELETE" }))).status).toBe(204);
+    const open = async () => (await createTrialDb({ sqlite, store, files, images: fakeMaker }).handle(req("/api/spaces"))).status;
+    expect(await open()).toBe(200);
+    expect([...files.map.keys()]).toEqual([`book/${book.id}.pdf`]);
+    const days = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31 * 24 * 3600_000);
+    expect(await open()).toBe(200);
+    days.mockRestore();
+    expect([...files.map.keys()]).toEqual([]);
   });
 });

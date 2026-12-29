@@ -23,29 +23,22 @@ beforeEach(() => {
 const articleSummary = { status: "ok", id: "art", kind: "article", label: "快思慢想筆記", folderPath: "讀書 / 心理學" };
 
 describe("relations with articles", () => {
-  it("summarizes an article for the owner only; to visitors it is just private", () => {
-    expect(r.lookup(["art", "art2"], "owner")).toEqual([
+  it("summarizes an article", () => {
+    expect(r.lookup(["art", "art2"])).toEqual([
       articleSummary, { status: "ok", id: "art2", kind: "article", label: "另一篇", folderPath: "" }]);
-    expect(r.lookup(["art", "nope"], "visitor")).toEqual([{ status: "private", id: "art" }, { status: "private", id: "nope" }]);
   });
 
   it("treats a deleted article as deleted", () => {
     services.reading.deleteArticle("art");
-    expect(r.lookup(["art"], "owner")).toEqual([{ status: "deleted", id: "art" }]);
-  });
-
-  it("redacts article mentions for visitors", () => {
-    expect(r.redactForViewer("看 [[art|快思慢想筆記]]", "visitor")).toBe("看 [[art|]]");
-    expect(r.redactForViewer("看 [[art|快思慢想筆記]]", "owner")).toBe("看 [[art|快思慢想筆記]]");
+    expect(r.lookup(["art"])).toEqual([{ status: "deleted", id: "art" }]);
   });
 
   it("counts articles among what mentions a card or a space", () => {
-    expect(r.relations("p1", "owner")!.mentionedBy).toEqual([articleSummary]);
-    expect(r.relations("p1", "visitor")).toBeUndefined();
-    expect(r.mentionedBy("pub", "owner")).toEqual([articleSummary]);
+    expect(r.relations("p1")!.mentionedBy).toEqual([articleSummary]);
+    expect(r.mentionedBy("pub")).toEqual([articleSummary]);
     // and drops them once the article is deleted
     services.reading.deleteArticle("art");
-    expect(r.mentionedBy("pub", "owner")).toEqual([]);
+    expect(r.mentionedBy("pub")).toEqual([]);
   });
 
   it("gives an article's own links and backlinks", () => {
@@ -64,7 +57,7 @@ describe("relations with articles", () => {
   });
 
   it("has no element relations for an article id", () => {
-    expect(r.relations("art", "owner")).toBeUndefined();
+    expect(r.relations("art")).toBeUndefined();
   });
 
   it("offers articles as mention targets by title, after spaces and before cards", () => {

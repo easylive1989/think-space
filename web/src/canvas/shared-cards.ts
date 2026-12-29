@@ -1,7 +1,7 @@
 import type { CardPlacement } from "@think/shared";
 
 /**
- * For each shared card in this space (by its element id here), its copies in other spaces the viewer can see.
+ * For each shared card in this space (by its element id here), its copies in other spaces.
  * Badges subscribe to their own card, so a change re-renders one badge, never every card (P1).
  */
 export interface SharedCards {

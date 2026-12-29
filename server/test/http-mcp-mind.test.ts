@@ -19,7 +19,7 @@ async function call(app: App, token: string, name: string, args: Record<string, 
 const setup = () => makeApp({ apiToken: API_TOKEN });
 type Services = ReturnType<typeof setup>["services"];
 const outline = (services: Services, id: string) =>
-  mindOutline(mindTree(services.canvas.open("owner", id)!.elements.map((e) => ({ id: e.id, text: e.text, data: e.data as MindNodeData }) as MindNode))!);
+  mindOutline(mindTree(services.canvas.open(id)!.elements.map((e) => ({ id: e.id, text: e.text, data: e.data as MindNodeData }) as MindNode))!);
 
 describe("/mcp: mind maps", () => {
   it("makes a mind map, its centre the board's name, and reads it as a tree", async () => {
@@ -27,7 +27,7 @@ describe("/mcp: mind maps", () => {
     const made = (await call(app, API_TOKEN, "create_space", { name: "讀書計畫", kind: "mindmap" })).value;
     expect(made).toMatchObject({ name: "讀書計畫", kind: "mindmap" });
     expect(made.url).toMatch(new RegExp(`/s/${made.id}$`));
-    expect(services.spaces.list("owner")[0]).toMatchObject({ id: made.id, kind: "mindmap" });
+    expect(services.spaces.list()[0]).toMatchObject({ id: made.id, kind: "mindmap" });
     const read = (await call(app, API_TOKEN, "read_space", { space: "讀書計畫" })).value;
     expect(read).toMatchObject({ space: { id: made.id, name: "讀書計畫", kind: "mindmap" }, root: { text: "讀書計畫", version: 1 } });
     expect(read).not.toHaveProperty("elements");
@@ -63,7 +63,7 @@ describe("/mcp: mind maps", () => {
     expect(updated.isError, updated.text).toBe(false);
     expect(updated.value.updated.map((u: any) => u.id)).toEqual([a1!.id, b!.id, read.root.id]);
     expect(outline(services, map.id)).toBe("- 讀書\n  - 甲\n    - 甲零\n  - 乙\n    - 第一章\n");
-    const nodes = services.canvas.open("owner", map.id)!.elements;
+    const nodes = services.canvas.open(map.id)!.elements;
     expect(nodes.find((n) => n.id === b!.id)!.data).toMatchObject({ color: "green", folded: true });
     expect(nodes.find((n) => n.id === read.root.id)!.data).toMatchObject({ layout: "radial" });
   });
@@ -103,13 +103,13 @@ describe("/mcp: mind maps", () => {
     const onBoard = await call(app, API_TOKEN, "add_to_mindmap", { space: board.id, parent: "x", nodes: [{ text: "x" }] });
     expect(onBoard.isError).toBe(true);
     expect(onBoard.text).toContain("add_to_space");
-    expect(services.canvas.open("owner", board.id)!.elements).toEqual([]);
+    expect(services.canvas.open(board.id)!.elements).toEqual([]);
   });
 
   it("refuses a connection allowed to read only, changing nothing", async () => {
     const { app, services } = setup();
     const map = services.spaces.create("讀書", "mindmap");
-    const root = services.canvas.open("owner", map.id)!.elements[0]!;
+    const root = services.canvas.open(map.id)!.elements[0]!;
     const { tokens } = await connect(app);
     for (const [name, args] of [
       ["create_space", { name: "新心智圖", kind: "mindmap" }],
@@ -120,7 +120,7 @@ describe("/mcp: mind maps", () => {
       expect(r.isError, name).toBe(true);
       expect(r.text).toContain("只能讀");
     }
-    expect(services.spaces.list("owner").map((s) => s.name)).toEqual(["讀書"]);
+    expect(services.spaces.list().map((s) => s.name)).toEqual(["讀書"]);
     expect(outline(services, map.id)).toBe("- 讀書\n");
   });
 });

@@ -1,6 +1,6 @@
 # 0011. 書庫與電子書閱讀器（PDF、EPUB）
 
-- 狀態：採用
+- 狀態：採用（訪客的分支由 [0129](0129-no-visitor-branches.md) 拿掉）
 - 日期：2026-10-31
 - 相關：設計文件 [2026-10-31-ebook-reader-design.md](../superpowers/specs/2026-10-31-ebook-reader-design.md)（[`347adb54`](https://github.com/easylive1989/think-space/commit/347adb54)，2026-10-31）
 

@@ -197,7 +197,7 @@ function RelationLine({ title, items, onOpen, here }: { title: string; items: El
       <span className="muted">{title}</span>
       {items.map((s) => s.status === "ok"
         ? <TargetLink key={s.id} target={summaryTarget(s, here)} onOpen={onOpen}>{s.label}</TargetLink>
-        : <span key={s.id} className="muted">{s.status === "deleted" ? t("search.deletedContent") : t("search.privateContent")}</span>)}
+        : <span key={s.id} className="muted">{t("search.deletedContent")}</span>)}
     </div>
   );
 }

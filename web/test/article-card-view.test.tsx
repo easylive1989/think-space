@@ -7,7 +7,7 @@ import { createMentionResolver } from "../src/cards/mention-resolver";
 afterEach(cleanup);
 const flush = () => act(() => new Promise((r) => setTimeout(r, 5)));
 const resolverOf = (answers: Record<string, ElementSummary>) =>
-  createMentionResolver({ lookup: async (ids) => ids.map((id) => answers[id] ?? { status: "private", id }), setTimer: (fn) => setTimeout(fn, 0) });
+  createMentionResolver({ lookup: async (ids) => ids.map((id) => answers[id] ?? { status: "deleted", id }), setTimer: (fn) => setTimeout(fn, 0) });
 const article = (id: string, label: string, folderPath = "", excerpt?: string): ElementSummary =>
   ({ status: "ok", id, kind: "article", label, folderPath, ...(excerpt ? { excerpt } : {}) });
 
@@ -34,13 +34,5 @@ describe("ArticleCardView (文章卡)", () => {
     await flush();
     expect(screen.getByText("已刪除的文章")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it("reads 找不到這篇文章 for one it cannot see, just like one that never was", async () => {
-    const { container: a } = render(<ArticleCardView articleId="a1" onOpen={() => {}} resolver={resolverOf({ a1: { status: "private", id: "a1" } })} />);
-    const { container: b } = render(<ArticleCardView articleId="a2" onOpen={() => {}} resolver={resolverOf({})} />);
-    await flush();
-    expect(screen.getAllByText("找不到這篇文章")).toHaveLength(2);
-    expect(a.innerHTML).toBe(b.innerHTML);
   });
 });

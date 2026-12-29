@@ -5,14 +5,13 @@ import type { Ebook } from "../../domain/ebook";
 import { DomainError } from "../../domain/errors";
 import { findInBook, readBook } from "../book-reading";
 import { BookTextError } from "../book-texts";
-import type { Viewer } from "../../domain/viewer";
 import type { AgentTool, ToolOutcome } from "../agent-loop";
 import type { CanvasService } from "../canvas-service";
 
 /** what AI 生成 reads the rest of the site with: the owner's own use cases, as the connector's read tools do */
 export interface AgentSiteReaders {
-  search(q: string, viewer: Viewer, opts: { limit: number }): SearchResult;
-  lookup(ids: string[], viewer: Viewer): unknown[];
+  search(q: string, opts: { limit: number }): SearchResult;
+  lookup(ids: string[]): unknown[];
   /** an article of the owner's documents, or one in the inbox */
   article(id: string): { id: string; title: string; body: string; format?: string } | undefined;
   /** an article of the owner's documents only (問 AI reads the inbox only when the question names the article) */
@@ -100,7 +99,7 @@ export function createAgentSiteTools(readers: AgentSiteReaders) {
           async run(input) {
             const query = (input as { query?: unknown } | null)?.query;
             if (typeof query !== "string" || !query.trim()) return fail("query 要是不空的字串。", "搜尋失敗");
-            const found = readers.search(query.trim().slice(0, 200), "owner", { limit: scope ? 40 : 15 });
+            const found = readers.search(query.trim().slice(0, 200), { limit: scope ? 40 : 15 });
             // 問 AI: only what its scope holds (searched wider, so a narrow scope still finds 15)
             const r = scope ? {
               spaces: found.spaces.filter((s) => scope.space(s.id)).slice(0, 15),
@@ -130,7 +129,7 @@ export function createAgentSiteTools(readers: AgentSiteReaders) {
           async run(input) {
             const ids = (input as { ids?: unknown } | null)?.ids;
             if (!Array.isArray(ids) || !ids.length || !ids.every((x) => typeof x === "string")) return fail("ids 要是 id 的清單。", "查提及失敗");
-            const found = readers.lookup((ids as string[]).slice(0, 50), "owner");
+            const found = readers.lookup((ids as string[]).slice(0, 50));
             return { content: json(scope ? found.map((s) => (inScope(scope, s) ? s : { id: (s as { id?: unknown }).id, status: "outside" })) : found), summary: `查了 ${ids.length} 個提及` };
           },
         },
@@ -172,7 +171,7 @@ export function createAgentSiteTools(readers: AgentSiteReaders) {
             const id = (input as { id?: unknown } | null)?.id;
             if (typeof id !== "string") return fail("id 要是白板的 id。", "讀白板失敗");
             if (scope && !scope.space(id)) return fail(OUTSIDE, "不在範圍裡");
-            const opened = readers.canvas.open("owner", id);
+            const opened = readers.canvas.open(id);
             if (!opened) return fail(`找不到白板「${id}」（用 search 找 id）。`, "找不到白板");
             return {
               content: json({ id: opened.space.id, name: opened.space.name, bounds: spaceBounds(opened.elements), elements: describeElements(opened.elements, false, opened.sharedCards) }),

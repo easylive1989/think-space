@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 const note = (text: string, x = 0): ElementInput => buildCard({ kind: "sticky", text, x, y: 0, index: "a0" });
-const elementsOf = (spaceId: string) => services.canvas.open("owner", spaceId)!.elements;
+const elementsOf = (spaceId: string) => services.canvas.open(spaceId)!.elements;
 const one = (spaceId: string, id: string) => elementsOf(spaceId).find((e) => e.id === id)!;
 const inputOf = (e: ElementRecord): ElementInput => ({ id: e.id, kind: e.kind, text: e.text, data: e.data });
 const cardRevision = (spaceId: string) =>
@@ -43,7 +43,7 @@ describe("putting a card into another space", () => {
   it("makes a copy there, and both copies share the card", () => {
     const source = note("想法");
     services.canvas.save("s1", { upserts: [source], deletes: [] });
-    const before = services.spaces.revision("owner", "s2")!;
+    const before = services.spaces.revision("s2")!;
     const placed = services.canvas.place("s2", source.id);
     expect(placed.element).toMatchObject({ spaceId: "s2", kind: "sticky", text: "想法", version: 1, cardId: expect.any(String) });
     expect(placed.element.id).not.toBe(source.id);
@@ -70,7 +70,7 @@ describe("putting a card into another space", () => {
   it("indexes the copy for search", () => {
     const { b } = shared("獨特的句子在這裡");
     const searcher = createSearcher(db, createRelationsReader(db));
-    const [hit] = searcher.search("獨特的句子", "owner", { limit: 20 }).elements;
+    const [hit] = searcher.search("獨特的句子", { limit: 20 }).elements;
     expect(hit!.element).toMatchObject({ placements: [expect.anything(), expect.objectContaining({ id: b.id })] });
     expect(db.prepare("SELECT 1 FROM search_docs WHERE element_id = ?").get(b.id)).toBeDefined();
   });
@@ -109,12 +109,12 @@ describe("writing to a shared card", () => {
 
   it("tells the other spaces their cards changed, without moving their revision", () => {
     const { a } = shared();
-    const revB = services.spaces.revision("owner", "s2")!;
+    const revB = services.spaces.revision("s2")!;
     const cardsB = cardRevision("s2");
-    const revA = services.spaces.revision("owner", "s1")!;
+    const revA = services.spaces.revision("s1")!;
     const result = services.canvas.save("s1", { upserts: [{ ...inputOf(a), text: "改" }], deletes: [] });
     expect(result.revision).toBe(revA + 1);
-    expect(services.spaces.revision("owner", "s2")).toBe(revB);
+    expect(services.spaces.revision("s2")).toBe(revB);
     expect(cardRevision("s2")).toBe(cardsB + 1);
     expect(cardRevision("s1")).toBe(0);
   });
@@ -142,15 +142,15 @@ describe("writing to a shared card", () => {
     const searcher = createSearcher(db, createRelationsReader(db));
     const norm = db.prepare<[string], string>("SELECT norm FROM search_docs WHERE element_id = ?").pluck();
     expect(norm.get(b.id)).toBe(norm.get(a.id));
-    expect(searcher.search("別的說法", "owner", { limit: 20 }).elements).toHaveLength(1);
-    expect(searcher.search("原本的文字", "owner", { limit: 20 }).elements).toEqual([]);
+    expect(searcher.search("別的說法", { limit: 20 }).elements).toHaveLength(1);
+    expect(searcher.search("原本的文字", { limit: 20 }).elements).toEqual([]);
   });
 
   it("records the copies' new mentions", () => {
     const { a, b } = shared();
     services.canvas.save("s1", { upserts: [{ ...inputOf(a), text: "見 [[s3|C]]" }], deletes: [] });
     const relations = createRelationsReader(db);
-    const from = relations.mentionedBy("s3", "owner")!.map((m) => m.id);
+    const from = relations.mentionedBy("s3")!.map((m) => m.id);
     expect(from).toEqual(expect.arrayContaining([expect.stringMatching(new RegExp(`^(${a.id}|${b.id})$`))]));
     const links = db.prepare<[string], string>("SELECT to_id FROM element_links WHERE from_id = ?").pluck().all(b.id);
     expect(links).toEqual(["s3"]);
@@ -213,11 +213,11 @@ describe("unsharing a copy", () => {
   it("takes this copy out of the card, keeping its text and version, while the rest stay shared", () => {
     const { a, b } = shared();
     const c = services.canvas.place("s3", a.id).element;
-    const revB = services.spaces.revision("owner", "s2")!;
+    const revB = services.spaces.revision("s2")!;
     services.canvas.unshare("s2", b.id);
     expect(one("s2", b.id)).toMatchObject({ version: 1, text: a.text });
     expect(one("s2", b.id).cardId).toBeUndefined();
-    expect(services.spaces.revision("owner", "s2")).toBe(revB);
+    expect(services.spaces.revision("s2")).toBe(revB);
     services.canvas.save("s1", { upserts: [{ ...inputOf(a), text: "只到 C" }], deletes: [] });
     expect(one("s2", b.id).text).toBe(a.text);
     expect(one("s3", c.id).text).toBe("只到 C");
@@ -236,9 +236,9 @@ describe("unsharing a copy", () => {
     services.canvas.save("s2", { upserts: [{ ...inputOf(d), text: "新的這張改了" }], deletes: [] });
     expect([one("s1", a.id).text, one("s2", b.id).text, one("s3", c.id).text]).toEqual(["新的這張改了", "第一張", "第一張"]);
     // and search tells the two cards apart
-    const hits = createSearcher(db, createRelationsReader(db)).search("第一張", "owner", { limit: 20 }).elements;
+    const hits = createSearcher(db, createRelationsReader(db)).search("第一張", { limit: 20 }).elements;
     expect(hits.map((h) => h.element.placements?.map((p) => p.id))).toEqual([[b.id, c.id]]);
-    expect(createSearcher(db, createRelationsReader(db)).search("新的這張改了", "owner", { limit: 20 }).elements
+    expect(createSearcher(db, createRelationsReader(db)).search("新的這張改了", { limit: 20 }).elements
       .map((h) => h.element.placements?.map((p) => p.id))).toEqual([[a.id, d.id]]);
   });
 

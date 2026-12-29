@@ -106,7 +106,7 @@ export function registerWriteTools(server: McpServer, { services, site, canWrite
   };
   /** the boards, as the tools below read and save them: with `proposes`, as proposed, and a save is a proposal */
   const canvas = {
-    open: (_: "owner", id: string) => (proposes === undefined ? services.canvas.open("owner", id) : services.outside.board(id)),
+    open: (id: string) => (proposes === undefined ? services.canvas.open(id) : services.outside.board(id)),
     topIndex: (id: string) => services.canvas.topIndex(id),
     save(id: string, batch: SaveBatch): Pick<SaveResult, "versions" | "conflicts" | "revision"> {
       if (proposes === undefined) return services.canvas.save(id, batch);
@@ -336,7 +336,7 @@ export function registerWriteTools(server: McpServer, { services, site, canWrite
   const draftOf = (spaceRef: string) => {
     const found = findSpace(services, spaceRef);
     if (!found.space) return { error: found.error! };
-    const opened = canvas.open("owner", found.space.id);
+    const opened = canvas.open(found.space.id);
     if (!opened) return { error: `找不到白板「${spaceRef}」` };
     // a mind map or a loop diagram is not drawn on: each has its own tools
     if (opened.space.kind) return { error: kindRefusal(opened.space.kind) };
@@ -409,7 +409,7 @@ export function registerWriteTools(server: McpServer, { services, site, canWrite
   const mindOf = (spaceRef: string) => {
     const found = findSpace(services, spaceRef);
     if (!found.space) return { error: found.error! };
-    const opened = canvas.open("owner", found.space.id);
+    const opened = canvas.open(found.space.id);
     if (!opened) return { error: `找不到白板「${spaceRef}」` };
     if (opened.space.kind !== "mindmap") return { error: kindRefusal(opened.space.kind) };
     return { draft: new MindDraft(opened.elements), spaceId: opened.space.id };
@@ -464,7 +464,7 @@ export function registerWriteTools(server: McpServer, { services, site, canWrite
   const loopsOf = (spaceRef: string) => {
     const found = findSpace(services, spaceRef);
     if (!found.space) return { error: found.error! };
-    const opened = canvas.open("owner", found.space.id);
+    const opened = canvas.open(found.space.id);
     if (!opened) return { error: `找不到白板「${spaceRef}」` };
     if (opened.space.kind !== "loops") return { error: kindRefusal(opened.space.kind) };
     return { draft: new LoopDraft(opened.elements), spaceId: opened.space.id };

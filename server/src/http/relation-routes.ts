@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppDeps, AppEnv } from "./app";
 import { requireOwner } from "./space-routes";
-import { viewerOf } from "../domain/viewer";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_LOOKUP = 200;
@@ -23,7 +22,7 @@ export function relationRoutes({ relations }: AppDeps) {
       return c.json({ error: "invalid_body" }, 400);
     }
     // with articles' excerpts: a canvas draws its 文章卡 from them
-    return c.json(relations.lookup(ids, viewerOf(c.get("owner")), { excerpts: true }));
+    return c.json(relations.lookup(ids, { excerpts: true }));
   });
 
   routes.get("/search", requireOwner, (c) => {
@@ -33,9 +32,9 @@ export function relationRoutes({ relations }: AppDeps) {
     return c.json(relations.searchTargets(q, { spaceId, limit }));
   });
 
-  // the owner's alone, as the space list is: a visitor's canvas shows no relations
+  // the owner's alone, as the space list is
   routes.get("/:id/relations", requireOwner, (c) => {
-    const result = relations.relations(c.req.param("id"), viewerOf(c.get("owner")));
+    const result = relations.relations(c.req.param("id"));
     // missing and deleted answer alike
     return result ? c.json(result) : c.json({ error: "not_found" }, 404);
   });

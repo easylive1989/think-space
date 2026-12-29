@@ -195,7 +195,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route("/api/article-history", articleHistoryRoutes(deps));
   app.route("/api/articles", briefRoutes(deps));
   app.route("/api/articles", agentRoutes(deps, "article", (d, id) => d.services.reading.readArticle(id) !== undefined));
-  app.route("/api/spaces", agentRoutes(deps, "space", (d, id) => d.services.canvas.open("owner", id) !== undefined));
+  app.route("/api/spaces", agentRoutes(deps, "space", (d, id) => d.services.canvas.open(id) !== undefined));
   app.route("/api/ask", askRoutes(deps));
   app.route("/api/ai", aiThreadRoutes(deps));
   app.route("/api/bookmarks", bookmarkRoutes(deps));

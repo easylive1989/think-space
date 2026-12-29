@@ -77,9 +77,9 @@ bash deploy/test-image.sh                   # build Docker image 並檢查（需
 - 吃 CPU 的解析（抓網頁、Defuddle、RSS、HTML 清理、讀書的內容、音檔切段）一律在 `parse-worker.ts` 的 worker thread 跑，所有帳號共用有限的 slot；抓外部網址一律走 `safe-fetch.ts`（連線時檢查 IP、限制大小與時間）。
 
 **伺服器分層（DDD）：**
-- `server/src/domain/`：純 TypeScript，不 import SQLite、Hono。aggregate、隱私政策（`viewer.ts`、`mention-policy.ts`、`*SeenBy`）、repository 介面（`repositories.ts`）、`DomainError`。業務規則寫在這裡，用 `test/domain/` 的單元測試直接測。
+- `server/src/domain/`：純 TypeScript，不 import SQLite、Hono。aggregate、repository 介面（`repositories.ts`）、`DomainError`。業務規則寫在這裡，用 `test/domain/` 的單元測試直接測。
 - `server/src/application/`：use case（`*Service`），負責流程與 transaction（`UnitOfWork`），不寫 SQL；外部的東西（AI、抓網頁、R2、檔案）只透過這裡定義的介面。
-- `server/src/infrastructure/`：repository 實作（`sqlite/`）、AI 供應商（`ai/`）、抓網頁（`web/`）、檔案、備份。跨表的讀取（提及、搜尋、卡片牆）留在 SQL，只呼叫 domain 的隱私政策。
+- `server/src/infrastructure/`：repository 實作（`sqlite/`）、AI 供應商（`ai/`）、抓網頁（`web/`）、檔案、備份。跨表的讀取（提及、搜尋、卡片牆）留在 SQL。domain 與 application 不分是誰在問：擋訪客的是 `http/` 每條 route 的 `requireOwner`（`server/test/http-every-route.test.ts` 逐條檢查）。
 - `server/src/services.ts`、`workspace.ts` 是組裝的地方；`http/` 只解析輸入、呼叫 use case、把結果轉成 HTTP；`mcp/` 是 Claude connector 的工具，直接呼叫 application service。
 - 試用版用到的伺服器模組不能 import Node 的東西（`trial/test/browser-safe.test.ts`）。
 

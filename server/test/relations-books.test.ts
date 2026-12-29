@@ -39,27 +39,20 @@ const passageSummary = {
 };
 
 describe("relations with books", () => {
-  it("summarizes a book and a highlight of it for the owner only; to visitors both are just private", () => {
-    expect(r.lookup(["book", "pas"], "owner")).toEqual([bookSummary, passageSummary]);
-    expect(r.lookup(["book", "pas", "nope"], "visitor")).toEqual([
-      { status: "private", id: "book" }, { status: "private", id: "pas" }, { status: "private", id: "nope" }]);
+  it("summarizes a book and a highlight of it", () => {
+    expect(r.lookup(["book", "pas"])).toEqual([bookSummary, passageSummary]);
   });
 
   it("names a highlight after its book as the book is called now", () => {
     services.books.rename("book", "快思慢想（新版）", 1);
-    expect(r.lookup(["pas"], "owner")).toEqual([{ ...passageSummary, label: "快思慢想（新版） p.12" }]);
+    expect(r.lookup(["pas"])).toEqual([{ ...passageSummary, label: "快思慢想（新版） p.12" }]);
   });
 
   it("treats a deleted book as deleted, and keeps its highlights, named 已刪除", () => {
     services.books.delete("book");
-    expect(r.lookup(["book", "pas"], "owner")).toEqual([
+    expect(r.lookup(["book", "pas"])).toEqual([
       { status: "deleted", id: "book" }, { status: "ok", id: "pas", kind: "highlight", label: "已刪除", color: "yellow", quote: "系統一", placements: [] },
     ]);
-    expect(r.lookup(["book", "pas"], "visitor")).toEqual([{ status: "private", id: "book" }, { status: "private", id: "pas" }]);
-  });
-
-  it("redacts book and highlight mentions for visitors", () => {
-    expect(r.redactForViewer("[[book|快思慢想]] [[pas|快思慢想 p.12]]", "visitor")).toBe("[[book|]] [[pas|]]");
   });
 
   it("lists what mentions a book or any highlight of it", () => {
@@ -77,8 +70,7 @@ describe("relations with books", () => {
   });
 
   it("counts a book among what a card mentions", () => {
-    expect(r.relations("p1", "owner")!.mentions).toEqual([passageSummary]);
-    expect(r.relations("p1", "visitor")).toBeUndefined();
+    expect(r.relations("p1")!.mentions).toEqual([passageSummary]);
   });
 
   it("offers books by title as mention targets, after articles and before highlights and cards", () => {
@@ -93,15 +85,14 @@ describe("relations with books", () => {
 });
 
 describe("search with books", () => {
-  it("finds books by title and by author, for the owner only", () => {
-    expect(search.search("快思", "owner", { limit: 10 }).books).toEqual([{ book: bookSummary, author: "康納曼" }]);
-    expect(search.search("james", "owner", { limit: 10 }).books.map((h) => h.book.id)).toEqual(["book2"]);
-    expect(search.search("快思", "visitor", { limit: 10 }).books).toEqual([]);
+  it("finds books by title and by author", () => {
+    expect(search.search("快思", { limit: 10 }).books).toEqual([{ book: bookSummary, author: "康納曼" }]);
+    expect(search.search("james", { limit: 10 }).books.map((h) => h.book.id)).toEqual(["book2"]);
   });
 
   it("does not find a deleted book, nor a book by its contents", () => {
-    expect(search.search("系統", "owner", { limit: 10 }).books).toEqual([]);
+    expect(search.search("系統", { limit: 10 }).books).toEqual([]);
     services.books.delete("book");
-    expect(search.search("快思", "owner", { limit: 10 }).books).toEqual([]);
+    expect(search.search("快思", { limit: 10 }).books).toEqual([]);
   });
 });

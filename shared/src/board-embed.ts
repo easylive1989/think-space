@@ -5,8 +5,7 @@
  *
  *   > [!BOARD] [[<space id>|]]
  *
- * so the board's 被提到 lists the article, a visitor is told of it exactly as of any mention (its summary, or
- * `private`), and the article reads well wherever it goes (a quote naming the board). Its name and kind are looked up
+ * so the board's 被提到 lists the article, and the article reads well wherever it goes (a quote naming the board). Its name and kind are looked up
  * as it is drawn, so a renamed board needs no rewrite. A quote that is not exactly this is an ordinary quote.
  */
 
