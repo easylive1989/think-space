@@ -1700,7 +1700,7 @@ export const en: Messages = {
   "trial.usesNote": "; the packages used are in the ",
 
   "privacy.title": "Think Space privacy policy",
-  "privacy.updated": "Last updated: December 26, 2026",
+  "privacy.updated": "Last updated: December 29, 2026",
   "privacy.intro": "Think Space is a reading and thinking workspace run by an individual. Each site has one owner, with its own address and its own data; the owner is set on the server by the person who hosts the site (the site admin), and there is no sign-up and no invitation. This page explains what data the site takes from you, how it's used and where it goes.",
   "privacy.googleHead": "Data received when you log in with Google",
   "privacy.googleScopes": "The site asks Google only for the three basic permissions openid, email and profile, and gets from them:",

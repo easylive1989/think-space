@@ -1717,7 +1717,7 @@ export const zhHant = {
 
   // privacy
   "privacy.title": "Think Space 隱私權政策",
-  "privacy.updated": "最後更新：2026 年 12 月 26 日",
+  "privacy.updated": "最後更新：2026 年 12 月 29 日",
   "privacy.intro": "Think Space 是個人經營的閱讀與思考工作區。每個網站只有一個擁有者，有自己的網址與自己的資料；擁有者是架這個網站的人（網站管理者）在伺服器上設定的，沒有註冊、也沒有邀請。這頁說明網站拿了你哪些資料、怎麼用、會送到哪裡。",
   "privacy.googleHead": "用 Google 登入時拿到的資料",
   "privacy.googleScopes": "網站只向 Google 要求 openid、email、profile 這三個基本權限，從中拿到：",
