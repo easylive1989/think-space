@@ -29,6 +29,15 @@ describe("a board proposal looked at on the diagram", () => {
     expect(reopened(proposal, ["n", "gone"], "gone")).toEqual(["n"]);
   });
 
+  it("leaves out, and takes back, a mind map's move that would go round through a node not touched", () => {
+    const mind = (id: string, parent: string | null): ElementInput => ({ id, kind: "node", text: id, data: { type: "mind", parent, order: "a0" } });
+    // r ─ a ─ b ─ c; proposed: c under r, a under c
+    const moves = { before: { a: mind("a", "r"), c: mind("c", "b") }, after: { a: mind("a", "c"), c: mind("c", "r") } };
+    const board = [mind("r", null), mind("a", "r"), mind("b", "a"), mind("c", "b")];
+    expect(reviewSteps(moves, ["c"], board).filter((s) => s.declined).map((s) => s.id).sort()).toEqual(["a", "c"]);
+    expect(reopened(moves, ["c"], "a", board)).toEqual([]);
+  });
+
   it("marks each change with a colour and a sign, and never writes an id it cannot trust into the style sheet", () => {
     const css = reviewCss(reviewSteps(proposal, ["gone"]), "n");
     expect(css).toContain('[data-node="n"]');

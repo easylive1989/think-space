@@ -1,4 +1,4 @@
-import { boardChanges, declinedWith, type BoardChange, type BoardProposalView, type ElementInput, type ElementRecord } from "@think/shared";
+import { boardChanges, declinedWith, type BoardChange, type BoardPlace, type BoardProposalView, type ElementInput, type ElementRecord } from "@think/shared";
 import type { DiagramItem, Local } from "./element-doc";
 
 /**
@@ -25,15 +25,18 @@ export function reviewItems<T extends DiagramItem>(
   return [...out.values()];
 }
 
-/** a proposal's changes in the order they are stepped through, each with whether it is left out */
-export function reviewSteps(p: Pick<BoardProposalView, "before" | "after">, declined: Iterable<string>): ReviewStep[] {
-  const out = declinedWith(p, declined);
+/** a proposal's changes in the order they are stepped through, each with whether it is left out. `board`: what the board has */
+export function reviewSteps(p: Pick<BoardProposalView, "before" | "after">, declined: Iterable<string>, board: readonly BoardPlace[] = []): ReviewStep[] {
+  const out = declinedWith(p, declined, board);
   return boardChanges(p).map((c) => ({ ...c, declined: out.has(c.id) }));
 }
 
 /** what the owner said to leave out, without what made `id` left out (itself, or one it cannot be without) */
-export function reopened(p: Pick<BoardProposalView, "before" | "after">, declined: readonly string[], id: string): string[] {
-  return declined.filter((d) => !declinedWith(p, [d]).has(id));
+export function reopened(p: Pick<BoardProposalView, "before" | "after">, declined: readonly string[], id: string, board: readonly BoardPlace[] = []): string[] {
+  let left = declined.filter((d) => !declinedWith(p, [d], board).has(id));
+  // (some leave it out only together: the last ones said are let go until it is back)
+  while (left.length && declinedWith(p, left, board).has(id)) left = left.slice(0, -1);
+  return left;
 }
 
 const SAFE_ID = /^[\w-]+$/;

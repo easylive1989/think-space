@@ -207,6 +207,30 @@ describe("AI 生成 on a mind map", () => {
     expect(outline(m, map.id)).toBe("- 讀書\n  - 甲\n    - 我改的\n  - 乙\n");
   });
 
+  it("applied without one of its moves, never leaves nodes going round in a ring", async () => {
+    const m = await setup();
+    const map = mindMap(m);
+    // 讀書 ─ 甲 ─ 甲一 ─ 深; proposed: 深 under 讀書, 甲 under 深 (甲一 is not touched)
+    const d = new MindDraft(live(m, map.id));
+    const [deep] = d.add(map.a1, [{ text: "深" }]) as [string];
+    m.services.canvas.save(map.id, d.batch());
+    const was = outline(m, map.id);
+    const job = await said(m, map.id, { text: script(
+      { name: "read_mindmap", input: {} },
+      { name: "update_nodes", input: { changes: [{ id: deep, version: versionOf(m, map.id, deep), parent: map.root, after: null }] } },
+      { name: "update_nodes", input: { changes: [{ id: map.a, version: versionOf(m, map.id, map.a), parent: deep, after: null }] } },
+    ) }, true);
+    const path = `/api/spaces/${map.id}/ai/proposals/${job.proposal!.id}`;
+    const got = (await (await call(m, "GET", path)).json()) as { updatedAt: number; after: Record<string, unknown> };
+    expect(Object.keys(got.after).sort()).toEqual([deep, map.a].sort());
+    const res = await call(m, "POST", `${path}/apply`, { only: { declined: [deep] }, seen: got.updatedAt });
+    expect(res.status).toBe(200);
+    // 甲 cannot go under 深 while 深 is under it: nothing is left to write, and the map is as it was
+    expect(((await res.json()) as { proposal: { status: string } }).proposal.status).toBe("rejected");
+    expect(outline(m, map.id)).toBe(was);
+    expect((live(m, map.id).find((e) => e.id === map.a)!.data as MindNodeData).parent).toBe(map.root);
+  });
+
   it("does not apply a proposal on a node changed since, and writes nothing when it is rejected", async () => {
     const m = await setup();
     const map = mindMap(m);

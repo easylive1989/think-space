@@ -11,4 +11,6 @@ package thinkShared where
 lean_lib Shared where
   srcDir := "src"
   roots := #[
+    `«ways»,
+    `«mind-declined.spec», `«mind-declined.def», `«mind-declined.proof»,
     `«mind-parents.spec», `«mind-parents.def», `«mind-parents.proof»]
