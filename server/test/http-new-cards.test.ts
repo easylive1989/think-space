@@ -83,12 +83,12 @@ describe("a card made outside any board", () => {
     expect(summary.placements.map((p: any) => p.spaceId)).toEqual(["s1"]);
 
     // written on the board: the wall and the mention follow
-    const copy = services.canvas.open("owner", "s1")!.elements.find((e: any) => e.id === element.id)!;
+    const copy = services.canvas.open("s1")!.elements.find((e: any) => e.id === element.id)!;
     services.canvas.save("s1", { upserts: [{ id: copy.id, kind: copy.kind, text: "白板上改的", data: copy.data }], deletes: [], base: { [copy.id]: copy.version } });
     expect((await (await get(app, `/api/cards/${made.elementId}`, cookie)).json()).text).toBe("白板上改的");
 
     // the board's copy deleted: the card is still on the wall, in no board
-    const now = services.canvas.open("owner", "s1")!.elements.find((e: any) => e.id === element.id)!;
+    const now = services.canvas.open("s1")!.elements.find((e: any) => e.id === element.id)!;
     services.canvas.save("s1", { upserts: [], deletes: [now.id], base: { [now.id]: now.version } });
     expect(await (await get(app, `/api/cards/${made.elementId}`, cookie)).json()).toMatchObject({ text: "白板上改的", placements: [] });
   });

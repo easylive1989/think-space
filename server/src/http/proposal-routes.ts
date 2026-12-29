@@ -13,7 +13,7 @@ export function proposalRoutes({ services: { agents, reading, spaces } }: AppDep
   const routes = new Hono<AppEnv>();
   routes.get("/", requireOwner, (c) => {
     c.header("Cache-Control", "no-store");
-    const boards = new Map(spaces.list("owner").map((s) => [s.id, s]));
+    const boards = new Map(spaces.list().map((s) => [s.id, s]));
     const waiting = agents.waitingAll().flatMap((p): WaitingProposal[] => {
       const about = { id: p.id, scopeId: p.scopeId, places: p.places, updatedAt: p.updatedAt, ...(p.source ? { source: p.source } : {}) };
       if (p.scope === "article") {

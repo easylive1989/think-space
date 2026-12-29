@@ -36,13 +36,13 @@ async function said(m: Made, id: string, body: Record<string, unknown>, wait = f
 /** a whiteboard with one sticky 甲 at (0, 0) */
 function board(m: Made) {
   const space = m.services.spaces.create("白板");
-  const o = m.services.canvas.open("owner", space.id)!;
+  const o = m.services.canvas.open(space.id)!;
   const d = new SpaceDraft(o.space, o.elements, o.revision);
   const sticky = d.addCard("sticky", { text: "甲", x: 0, y: 0 });
   m.services.canvas.save(space.id, d.batch());
   return { id: space.id, sticky };
 }
-const live = (m: Made, id: string) => m.services.canvas.open("owner", id)!.elements;
+const live = (m: Made, id: string) => m.services.canvas.open(id)!.elements;
 const result = (job: AgentJob) => JSON.parse(job.reply.slice(FAKE_AGENT_DONE.length));
 
 describe("AI 生成 on a whiteboard", () => {
@@ -105,7 +105,7 @@ describe("AI 生成 on a whiteboard", () => {
   it("draws what it adds above the elements deleted from the whiteboard (an open canvas still holds them)", async () => {
     const m = await setup();
     const b = board(m);
-    const o = m.services.canvas.open("owner", b.id)!;
+    const o = m.services.canvas.open(b.id)!;
     const d = new SpaceDraft(o.space, o.elements, o.revision);
     const gone = d.addCard("sticky", { text: "刪掉的", x: 0, y: 300 });
     const goneIndex = (d.get(gone).data as { index: string }).index;
@@ -166,7 +166,7 @@ describe("AI 生成 on a whiteboard", () => {
       ),
     });
     // the owner changes the sticky after the agent did
-    const o = m.services.canvas.open("owner", b.id)!;
+    const o = m.services.canvas.open(b.id)!;
     const d = new SpaceDraft(o.space, o.elements, o.revision);
     d.update(b.sticky, { text: "我改的" });
     m.services.canvas.save(b.id, d.batch());
@@ -174,7 +174,7 @@ describe("AI 生成 on a whiteboard", () => {
     expect(live(m, b.id).map((e) => e.text)).toEqual(["我改的"]);
 
     const again = await said(m, b.id, { text: script({ name: "update_elements", input: { changes: [{ id: b.sticky, version: version + 2, text: "再改" }] } }) });
-    const o2 = m.services.canvas.open("owner", b.id)!;
+    const o2 = m.services.canvas.open(b.id)!;
     const d2 = new SpaceDraft(o2.space, o2.elements, o2.revision);
     d2.update(b.sticky, { text: "又被我改" });
     m.services.canvas.save(b.id, d2.batch());
@@ -184,14 +184,14 @@ describe("AI 生成 on a whiteboard", () => {
   });
 
   const ownerAdds = (m: Made, id: string, text: string) => {
-    const o = m.services.canvas.open("owner", id)!;
+    const o = m.services.canvas.open(id)!;
     const d = new SpaceDraft(o.space, o.elements, o.revision);
     const added = d.addCard("sticky", { text, x: 0, y: 600 });
     m.services.canvas.save(id, d.batch());
     return added;
   };
   const ownerSays = (m: Made, id: string, element: string, text: string) => {
-    const o = m.services.canvas.open("owner", id)!;
+    const o = m.services.canvas.open(id)!;
     const d = new SpaceDraft(o.space, o.elements, o.revision);
     d.update(element, { text });
     m.services.canvas.save(id, d.batch());
@@ -242,7 +242,7 @@ describe("AI 生成 on a whiteboard", () => {
     const m = await setup();
     const b = board(m);
     const version = live(m, b.id)[0]!.version;
-    const revision = m.services.canvas.open("owner", b.id)!.revision;
+    const revision = m.services.canvas.open(b.id)!.revision;
     const job = await said(m, b.id, {
       text: script(
         { name: "add_to_space", input: { items: [{ type: "sticky", ref: "a", text: "乙", x: 400, y: 0 }] } },
@@ -253,7 +253,7 @@ describe("AI 生成 on a whiteboard", () => {
     expect(job.status, job.reply).toBe("done");
     // nothing was written; the agent read what it proposed
     expect(live(m, b.id).map((e) => [e.text, e.version])).toEqual([["甲", version]]);
-    expect(m.services.canvas.open("owner", b.id)!.revision).toBe(revision);
+    expect(m.services.canvas.open(b.id)!.revision).toBe(revision);
     expect(job.changes).toEqual([]);
     expect(job.proposal).toMatchObject({ status: "pending", places: 2 });
     expect(JSON.stringify(result(job))).toContain("甲甲");

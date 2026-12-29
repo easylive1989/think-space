@@ -103,7 +103,7 @@ describe("a highlight put on a board", () => {
     const space = m.services.spaces.create("讀書白板");
     const placed = await tool(m, "add_to_space", { space: space.id, items: [{ type: "highlight", highlight: h.id, x: 0, y: 0 }] });
     expect(placed.value).toMatchObject({ proposed: true });
-    expect(m.services.canvas.open("owner", space.id)!.elements).toEqual([]);
+    expect(m.services.canvas.open(space.id)!.elements).toEqual([]);
 
     const read = await tool(m, "read_space", { space: space.id });
     expect(read.value.elements).toMatchObject([{ kind: "quote" }]);
@@ -111,7 +111,7 @@ describe("a highlight put on a board", () => {
 
     const [p] = ((await (await owner(m, "GET", "/api/proposals")).json()) as { waiting: WaitingProposal[] }).waiting;
     expect((await owner(m, "POST", `/api/spaces/${space.id}/ai/proposals/${p!.id}/apply`)).status).toBe(200);
-    const [card] = m.services.canvas.open("owner", space.id)!.elements;
+    const [card] = m.services.canvas.open(space.id)!.elements;
     expect(card).toMatchObject({ kind: "quote", cardId: h.id, text: expect.stringContaining("標記2") });
     expect((card!.data as { customData: Record<string, unknown> }).customData.highlight).toBeUndefined();
     expect(m.services.highlights.get(h.id)!.placements).toMatchObject([{ spaceId: space.id }]);

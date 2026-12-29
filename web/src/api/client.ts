@@ -228,7 +228,7 @@ export const api = {
   createGroup: (name: string) => request<SpaceGroupRecord>("POST", "/api/groups", { name }),
   updateGroup: (id: string, patch: { name: string }) => request<SpaceGroupRecord>("PATCH", groupPath(id), patch),
   deleteGroup: (id: string) => request<void>("DELETE", groupPath(id)),
-  /** sharedCards: for each shared card here (by element id), its copies in other spaces; always `{}` for a visitor */
+  /** sharedCards: for each shared card here (by element id), its copies in other spaces */
   getElements: (spaceId: string) =>
     request<{
       space: SpaceRecord; elements: ElementRecord[]; revision: number; cardRevision: number; sharedCards: Record<string, CardPlacement[]>;

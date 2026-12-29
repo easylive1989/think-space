@@ -16,7 +16,7 @@ const patch = (app: any, id: string, body: unknown, cookie?: string) =>
   app.request(`/api/cards/${id}`, { method: "PATCH", ...json(body, cookie) });
 const remove = (app: any, id: string, base: number | undefined, cookie?: string) =>
   app.request(`/api/cards/${id}${base === undefined ? "" : `?base=${base}`}`, { method: "DELETE", headers: cookie ? { cookie } : {} });
-const live = (services: any, space: string) => services.canvas.open("owner", space)!.elements;
+const live = (services: any, space: string) => services.canvas.open(space)!.elements;
 
 describe("editing cards from the card wall", () => {
   it("hands each card its latest copy's element and version", async () => {
@@ -46,11 +46,11 @@ describe("editing cards from the card wall", () => {
   it("changes every copy of a shared card, and their spaces see it", async () => {
     const { app, cookie, card, services } = await setup();
     const placed = services.canvas.place("s2", card.id);
-    const before = services.canvas.open("owner", "s2")!.cardRevision;
+    const before = services.canvas.open("s2")!.cardRevision;
     const res = await patch(app, card.id, { base: 1, text: "大家都變" }, cookie);
     expect(res.status).toBe(200);
     expect(live(services, "s2").find((e: any) => e.id === placed.element.id).text).toBe("大家都變");
-    expect(services.canvas.open("owner", "s2")!.cardRevision).toBeGreaterThan(before);
+    expect(services.canvas.open("s2")!.cardRevision).toBeGreaterThan(before);
     expect((await res.json()).card.placements).toHaveLength(2);
   });
 
@@ -109,12 +109,12 @@ describe("editing cards from the card wall", () => {
   it("deletes a card from every space it is in", async () => {
     const { app, cookie, card, services } = await setup();
     services.canvas.place("s2", card.id);
-    const revision = services.canvas.open("owner", "s1")!.revision;
+    const revision = services.canvas.open("s1")!.revision;
     const res = await remove(app, card.id, 1, cookie);
     expect(res.status).toBe(204);
     expect(live(services, "s1").some((e: any) => e.id === card.id)).toBe(false);
     expect(live(services, "s2")).toHaveLength(0);
-    expect(services.canvas.open("owner", "s1")!.revision).toBeGreaterThan(revision);
+    expect(services.canvas.open("s1")!.revision).toBeGreaterThan(revision);
     const { cards } = await (await app.request("/api/cards", { headers: { cookie } })).json();
     expect(cards.some((c: any) => c.id === card.id)).toBe(false);
     expect((await remove(app, card.id, 1, cookie)).status).toBe(404);

@@ -221,7 +221,7 @@ export function createTrialApp(trialDb: TrialDatabase, options: TrialAppOptions 
   const services = {
     spaces: createSpaceService({ uow, spaces, elements, groups, now, newId }),
     canvas: createCanvasService({
-      uow, spaces, elements, redactMentions: relations.redactForViewer, now, newId,
+      uow, spaces, elements, now, newId,
       quoteSources: (ids) => new Map([...highlights.getMany(ids)].map(([id, h]) => [id, naming.source(h)])),
     }),
     groups: createGroupService({ uow, groups, spaces, now, newId }),

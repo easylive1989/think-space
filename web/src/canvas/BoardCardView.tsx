@@ -9,8 +9,7 @@ import { BoardIcon, KIND_ICONS } from "../ui/board-icons";
 /**
  * A 白板卡 (board card): another space, by its name and cover, looked up as it is drawn (with mentions, in one
  * lookup), so a rename or a new cover shows without rewriting the card. Its name opens the space; anywhere else it
- * drags like any card. A deleted space reads 已刪除的白板 to the owner; one a visitor cannot see reads exactly like
- * one that never was.
+ * drags like any card. A deleted space reads 已刪除的白板.
  */
 function BoardCardViewInner({ spaceId, onOpen, resolver = mentionResolver }: {
   spaceId: string; onOpen: (spaceId: string) => void; resolver?: MentionResolver;

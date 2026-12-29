@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { appendToArticle, articleTitle, editArticle, moveArticle, newArticle, setArticleAudio, setArticleSource } from "../../src/domain/article";
-import { canSeeArticle } from "../../src/domain/viewer";
 
 describe("articles", () => {
   it("are created at version 1, unfiled unless given a folder", () => {
@@ -47,13 +46,6 @@ describe("articles", () => {
     const a = newArticle("a1", { title: "T", body: "x" }, 5);
     expect(setArticleSource(a, "https://example.com/a")).toEqual({ ...a, sourceUrl: "https://example.com/a" });
     expect(setArticleSource({ ...a, sourceUrl: "https://example.com/a" }, null)).toEqual(a);
-  });
-
-  it("are seen by the owner only", () => {
-    const a = newArticle("a1", { title: "T", body: "x" }, 5);
-    expect(canSeeArticle("owner")).toBe(true);
-    expect(canSeeArticle("visitor")).toBe(false);
-    expect(a).not.toHaveProperty("isPublic");
   });
 });
 

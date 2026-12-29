@@ -45,7 +45,7 @@ describe("highlights in mentions", () => {
   it("summarizes a highlight with what it is from and its cards, to the owner only", () => {
     const a = services.highlights.place(space, fromBook).element;
     const b = services.highlights.place(other, fromBook).element;
-    expect(r.lookup([fromBook, fromArticle, typed], "owner")).toEqual([
+    expect(r.lookup([fromBook, fromArticle, typed])).toEqual([
       {
         status: "ok", id: fromBook, kind: "highlight", label: "快思慢想 p.4", color: "pink", quote: "系統一運作快速",
         doc: { kind: "book", id: book, format: "pdf", at: true },
@@ -57,27 +57,25 @@ describe("highlights in mentions", () => {
       },
       { status: "ok", id: typed, kind: "highlight", label: "原子習慣 p.32", color: "yellow", quote: "習慣是複利", placements: [] },
     ]);
-    expect(r.lookup([fromBook, typed], "visitor")).toEqual([{ status: "private", id: fromBook }, { status: "private", id: typed }]);
   });
 
   it("gives the whole quote, as written, to a lookup with excerpts (an article draws it as a quote)", () => {
     const long = `${"上下文決定 Agent 能力。".repeat(10)}\n第二行`;
     const id = services.highlights.create({ quote: long, doc: { kind: "book", id: book }, where: "p.9" }).highlight.id;
-    const [plain] = r.lookup([id], "owner");
+    const [plain] = r.lookup([id]);
     expect(plain).not.toHaveProperty("text");
     expect((plain as { quote: string }).quote.endsWith("…")).toBe(true);
-    expect(r.lookup([id], "owner", { excerpts: true })[0]).toMatchObject({ quote: (plain as { quote: string }).quote, text: long });
-    expect(r.lookup([id], "visitor", { excerpts: true })).toEqual([{ status: "private", id }]);
+    expect(r.lookup([id], { excerpts: true })[0]).toMatchObject({ quote: (plain as { quote: string }).quote, text: long });
   });
 
   it("opens a typed-in highlight's book where it was left, not at a place", () => {
     const manual = services.highlights.create({ quote: "紙本", doc: { kind: "book", id: book }, where: "p.9" }).highlight.id;
-    expect(r.lookup([manual], "owner")[0]).toMatchObject({ label: "快思慢想 p.9", doc: { kind: "book", id: book, at: false } });
+    expect(r.lookup([manual])[0]).toMatchObject({ label: "快思慢想 p.9", doc: { kind: "book", id: book, at: false } });
   });
 
   it("names a highlight of a deleted article 已刪除, with nothing to open there", () => {
     services.reading.deleteArticle(article);
-    const [summary] = r.lookup([fromArticle], "owner");
+    const [summary] = r.lookup([fromArticle]);
     expect(summary).toMatchObject({ status: "ok", label: "已刪除" });
     expect(summary).not.toHaveProperty("doc");
   });
@@ -101,22 +99,21 @@ describe("highlights in search", () => {
   it("finds a highlight once, by its words, its book's name or its source; never its cards", () => {
     services.highlights.place(space, fromBook);
     services.highlights.place(other, fromBook);
-    const hits = search.search("系統一", "owner", { limit: 10 });
+    const hits = search.search("系統一", { limit: 10 });
     expect(hits.highlights.map((h) => h.highlight.id)).toEqual([fromBook]);
     expect(hits.highlights[0]!.snippet.text).toBe("系統一運作快速");
     expect(hits.elements).toEqual([]);
-    expect(search.search("快思慢想", "owner", { limit: 10 }).highlights.map((h) => h.highlight.id)).toEqual([fromBook]);
-    expect(search.search("原子習慣", "owner", { limit: 10 }).highlights.map((h) => h.highlight.id)).toEqual([typed]);
-    expect(search.search("系統一", "visitor", { limit: 10 }).highlights).toEqual([]);
+    expect(search.search("快思慢想", { limit: 10 }).highlights.map((h) => h.highlight.id)).toEqual([fromBook]);
+    expect(search.search("原子習慣", { limit: 10 }).highlights.map((h) => h.highlight.id)).toEqual([typed]);
   });
 
   it("finds a book's highlights by its new name after a rename, and no longer by its name once it is deleted", () => {
     services.books.rename(book, "思考的快與慢", 1);
-    expect(search.search("思考的快與慢", "owner", { limit: 10 }).highlights.map((h) => h.highlight.id)).toEqual([fromBook]);
-    expect(search.search("快思慢想", "owner", { limit: 10 }).highlights).toEqual([]);
+    expect(search.search("思考的快與慢", { limit: 10 }).highlights.map((h) => h.highlight.id)).toEqual([fromBook]);
+    expect(search.search("快思慢想", { limit: 10 }).highlights).toEqual([]);
     services.books.delete(book);
-    expect(search.search("思考的快與慢", "owner", { limit: 10 }).highlights).toEqual([]);
-    expect(search.search("系統一", "owner", { limit: 10 }).highlights.map((h) => h.highlight.label)).toEqual(["已刪除"]);
+    expect(search.search("思考的快與慢", { limit: 10 }).highlights).toEqual([]);
+    expect(search.search("系統一", { limit: 10 }).highlights.map((h) => h.highlight.label)).toEqual(["已刪除"]);
   });
 
   it("finds only highlights, by their ids, for the highlights' own search", () => {
@@ -146,6 +143,6 @@ describe("highlights in search", () => {
 
   it("forgets a deleted highlight", () => {
     services.highlights.remove(typed);
-    expect(search.search("習慣", "owner", { limit: 10 }).highlights).toEqual([]);
+    expect(search.search("習慣", { limit: 10 }).highlights).toEqual([]);
   });
 });

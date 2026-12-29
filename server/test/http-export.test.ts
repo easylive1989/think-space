@@ -162,7 +162,7 @@ describe("exporting everything", () => {
     const cookie = await login(app);
     const article = services.reading.createArticle({ title: "原子習慣", body: "書" });
     const map = services.spaces.create("讀書計畫", "mindmap");
-    const root = services.canvas.open("owner", map.id)!.elements[0]!;
+    const root = services.canvas.open(map.id)!.elements[0]!;
     const child = buildMindNode({ text: `讀 [[${article.id}|原子習慣]]`, parent: root.id, order: "a1" });
     services.canvas.save(map.id, { upserts: [child], deletes: [] });
     services.reading.createArticle({ title: "提到圖", body: `見 [[${map.id}|讀書計畫]]` });

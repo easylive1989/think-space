@@ -7,7 +7,7 @@ import { createMentionResolver } from "../src/cards/mention-resolver";
 afterEach(cleanup);
 const flush = () => act(() => new Promise((r) => setTimeout(r, 5)));
 const resolverOf = (answers: Record<string, ElementSummary>) =>
-  createMentionResolver({ lookup: async (ids) => ids.map((id) => answers[id] ?? { status: "private", id }), setTimer: (fn) => setTimeout(fn, 0) });
+  createMentionResolver({ lookup: async (ids) => ids.map((id) => answers[id] ?? { status: "deleted", id }), setTimer: (fn) => setTimeout(fn, 0) });
 const space = (id: string, label: string, coverFileId?: string): ElementSummary =>
   ({ status: "ok", id, spaceId: id, spaceName: label, kind: "space", label, ...(coverFileId ? { coverFileId } : {}) });
 
@@ -50,14 +50,9 @@ describe("BoardCardView (白板卡)", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("reads 找不到這個白板 for a space the viewer cannot see, exactly as for one that never was", async () => {
-    const a = render(<BoardCardView spaceId="hidden1" onOpen={() => {}} resolver={resolverOf({})} />);
+  it("reads 找不到這個白板 for an id that is something else", async () => {
+    render(<BoardCardView spaceId="a1" onOpen={() => {}} resolver={resolverOf({ a1: { status: "ok", id: "a1", kind: "article", label: "一篇", folderPath: "" } })} />);
     await flush();
-    const hidden = a.container.innerHTML;
-    cleanup();
-    const b = render(<BoardCardView spaceId="nothing" onOpen={() => {}} resolver={resolverOf({})} />);
-    await flush();
-    expect(hidden).toContain("找不到這個白板");
-    expect(b.container.innerHTML).toBe(hidden);
+    expect(screen.getByText("找不到這個白板")).toBeTruthy();
   });
 });

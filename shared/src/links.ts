@@ -2,8 +2,6 @@ import type { EbookFormat, ElementInput, ElementKind, HighlightColor, HighlightD
 
 /**
  * `[[<id>|<label>]]`; the label is a snapshot, the id is what counts.
- * Anything returning element text to visitors must pass it through the server's redactForViewer,
- * which empties labels of mentions they may not see: `[[<id>|]]`.
  */
 // inside a markdown table cell the separator is written \| (a bare | would end the cell)
 // a label ends where another mention begins, so text full of ones never closed takes linear time
@@ -112,9 +110,8 @@ export interface CardPlacement { id: string; spaceId: string; spaceName: string 
 export interface SpaceTargetSummary {
   status: "ok"; id: string; spaceId: string; spaceName: string; kind: ElementKind | "space"; label: string;
   /**
-   * a shared card, to the owner: its copies, the first one made first; present when there are two or more, or when
-   * `id` is a deleted copy that one of them stands in for (spaceId is then that copy's space). A visitor is only ever
-   * given that stand-in copy (domain/shared-card placementsSeenBy).
+   * a shared card: its copies, the first one made first; present when there are two or more, or when
+   * `id` is a deleted copy that one of them stands in for (spaceId is then that copy's space)
    */
   placements?: CardPlacement[];
   /** a space (kind "space") with an uploaded cover: that file, as its 白板卡 shows it */
@@ -225,8 +222,7 @@ export type ElementSummary =
   | ArticleSummary
   | EbookSummary
   | HighlightSummary
-  | { status: "deleted"; id: string }
-  | { status: "private"; id: string };
+  | { status: "deleted"; id: string };
 
 export interface RelationsResult {
   element: ElementSummary;

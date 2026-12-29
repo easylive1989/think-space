@@ -72,7 +72,7 @@ describe("the account's own API tokens (多帳號 Task 3)", () => {
       expect(await res.json()).toEqual({ error: "read_only_token" });
     }
     expect(services.reading.getArticle(article.id)).toMatchObject({ title: "一篇", version: 1 });
-    expect(services.spaces.list("owner")).toEqual([]);
+    expect(services.spaces.list()).toEqual([]);
     // on /mcp it reads, and the write tools refuse it
     const call = async (name: string, args: Record<string, unknown>) => {
       const res = await app.request("/mcp", {

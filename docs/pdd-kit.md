@@ -34,7 +34,6 @@ curl -fsSL https://raw.githubusercontent.com/githubnext/pdd-kit/main/scripts/ins
 | 檔案 | 證明了什麼 |
 |---|---|
 | [server/src/domain/article-version-limits.ts](../server/src/domain/article-version-limits.ts) | 文章的版本歷史刪哪些版本：最新的一定留、從最舊的刪、最多 30 版與 2,000,000 bytes、不多刪 |
-| [server/src/domain/viewer.ts](../server/src/domain/viewer.ts) | 這幾個函式的回答：請求算擁有者的就是擁有者，其他都是訪客；問「看得到白板、文章、書、畫線嗎」，只有擁有者是「可以」。不包含請求算不算擁有者的判斷（登入、token），也不包含呼叫端有沒有照著做；API 擋訪客靠的是 `requireOwner`，由 e2e `privacy` 測 |
 | [server/src/domain/folder-loop.ts](../server/src/domain/folder-loop.ts) | 資料夾能不能搬到另一個底下：原本沒有循環的樹，放行的搬移之後也沒有；擋下的一定會造成循環；樹已經壞掉時也會結束。不包含 `moveFolder` 有沒有照著擋（`server/test/domain/folder.test.ts` 測），也不包含兩個搬移同時發生（都在同一個 SQLite transaction 裡讀和寫） |
 | [server/src/domain/resent-files.ts](../server/src/domain/resent-files.ts) | AI 對話重送以前的附件時送哪些：某個附件會送，若且唯若它放得下（算上新訊息的附件，以及比它新而且會送的）；只要有重送，合計最多 20 個檔、20,000,000 bytes；每個附件都有答案。新訊息自己就超過上限時不重送，上限由別處擋。不包含 `pickResent` 怎麼把答案換成附件的 id |
 | [shared/src/mind-parents.ts](../shared/src/mind-parents.ts) | 心智圖的每個節點掛在哪：每個節點往上都連得到中心，所以不會有節點不見；中心以外的節點都掛在圖裡的節點上；上層在圖裡、自己也不在循環裡的節點，照它記的上層；其他的掛到中心。不包含一個循環只剪一處（`shared/test/mind-map.test.ts` 測），也不包含 `mindTree` 怎麼選中心、怎麼排順序 |

@@ -78,11 +78,11 @@ describe("finding a sticky note by its title", () => {
   });
 
   it("is looked up by its title", () => {
-    expect(r.lookup(["t1", "n1"], "owner").map((x: any) => x.label)).toEqual(["複利效應", "沒有標題的卡"]);
+    expect(r.lookup(["t1", "n1"]).map((x: any) => x.label)).toEqual(["複利效應", "沒有標題的卡"]);
   });
 
   it("is found in search, its title before its text", () => {
-    const result = s.search("複利", "owner", { limit: 10 });
+    const result = s.search("複利", { limit: 10 });
     expect(result.elements.map((e) => e.element.id)).toEqual(["t1"]);
     expect(result.elements[0]!.snippet.text).toContain("複利效應");
   });

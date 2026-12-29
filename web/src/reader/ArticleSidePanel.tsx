@@ -31,7 +31,7 @@ export function useArticleRelations(articleId: string | undefined, refreshKey: u
   return articleId && read?.id === articleId ? read.rel : null;
 }
 
-/** links to and from a document, each with where it is; a deleted or private one says so */
+/** links to and from a document, each with where it is; a deleted one says so */
 export function SideLinkList({ items, empty, onOpen }: { items: ElementSummary[]; empty: string; onOpen(s: ElementSummary): void }) {
   if (items.length === 0) return <p className="muted">{empty}</p>;
   return (
@@ -41,7 +41,7 @@ export function SideLinkList({ items, empty, onOpen }: { items: ElementSummary[]
           {s.status === "ok"
             ? <><button type="button" className="link" onClick={() => onOpen(s)}>{s.label}</button>
               <span className="muted">{summaryPlace(s)}</span></>
-            : <span className="muted">{s.status === "deleted" ? t("reader.deletedContent") : t("reader.privateContent")}</span>}
+            : <span className="muted">{t("reader.deletedContent")}</span>}
         </li>
       ))}
     </ul>

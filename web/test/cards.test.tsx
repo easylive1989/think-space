@@ -232,13 +232,11 @@ describe("cards", () => {
     expect(container.querySelector("a.mention.mention-space")).toBeTruthy();
   });
 
-  it("shows deleted and private targets without their old names", () => {
+  it("shows a deleted target without its old name", () => {
     fake.answers.set("d", { status: "deleted", id: "d" });
-    fake.answers.set("p", { status: "private", id: "p" });
-    render(sticky({ data: { kind: "sticky", text: "[[d|舊一]] [[p|舊二]]" } }));
+    render(sticky({ data: { kind: "sticky", text: "[[d|舊一]]" } }));
     expect(screen.getByText("已刪除的內容")).toBeTruthy();
-    expect(screen.getByText("私人內容")).toBeTruthy();
-    expect(screen.queryByText("舊二")).toBeNull();
+    expect(screen.queryByText("舊一")).toBeNull();
   });
 
   it("does not re-render cards without mentions when summaries arrive", () => {

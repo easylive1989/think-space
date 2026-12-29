@@ -3,7 +3,6 @@ import type { AppDeps, AppEnv } from "./app";
 import { requireOwner } from "./space-routes";
 import { asksToPropose, elementBodyLimit, parseBody, placeCardBody, PROPOSING_CLIENT, saveBatchBody, smallBodyLimit } from "./validation";
 import { DomainError } from "../domain/errors";
-import { viewerOf } from "../domain/viewer";
 
 export function elementRoutes({ services: { spaces, canvas, outside, trash }, relations, now }: AppDeps) {
   const routes = new Hono<AppEnv>();
@@ -12,7 +11,7 @@ export function elementRoutes({ services: { spaces, canvas, outside, trash }, re
   routes.get("/:id/elements", requireOwner, (c) => {
     // (the CLI reads a board with what waits for the owner's yes: its next write goes on from it)
     const proposing = !!outside && asksToPropose(c);
-    const opened = proposing ? outside.board(c.req.param("id")) : canvas.open(viewerOf(c.get("owner")), c.req.param("id"));
+    const opened = proposing ? outside.board(c.req.param("id")) : canvas.open(c.req.param("id"));
     if (!opened) {
       // a space in the trash: the owner is told so, and can bring it back
       // (the trial has no trash)
@@ -39,13 +38,13 @@ export function elementRoutes({ services: { spaces, canvas, outside, trash }, re
 
   // cards mentioning the whole space
   routes.get("/:id/mentioned-by", requireOwner, (c) => {
-    const found = relations.mentionedBy(c.req.param("id"), viewerOf(c.get("owner")));
+    const found = relations.mentionedBy(c.req.param("id"));
     return found ? c.json(found) : c.json({ error: "not_found" }, 404);
   });
 
   // polled by open canvases: tiny, never cached
   routes.get("/:id/revision", requireOwner, (c) => {
-    const revisions = spaces.revisions(viewerOf(c.get("owner")), c.req.param("id"));
+    const revisions = spaces.revisions(c.req.param("id"));
     if (!revisions) return c.json({ error: "not_found" }, 404);
     c.header("Cache-Control", "no-store");
     return c.json(revisions);
@@ -92,7 +91,7 @@ export function elementRoutes({ services: { spaces, canvas, outside, trash }, re
         if (outside && asksToPropose(c)) {
           // not written: kept as a proposal (202), with the versions the board would have
           const r = outside.saveBoard(PROPOSING_CLIENT, c.req.param("id"), batch);
-          if (!r.ok) return c.json({ savedAt: now(), versions: {}, conflicts: r.conflicts, revision: canvas.open("owner", c.req.param("id"))?.revision ?? 0 });
+          if (!r.ok) return c.json({ savedAt: now(), versions: {}, conflicts: r.conflicts, revision: canvas.open(c.req.param("id"))?.revision ?? 0 });
           const answer = { savedAt: now(), versions: r.versions, conflicts: [], revision: r.revision };
           return r.proposal ? c.json({ ...answer, proposed: r.proposal }, 202) : c.json(answer);
         }

@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { AppDeps, AppEnv } from "./app";
 import { DomainError } from "../domain/errors";
-import { viewerOf } from "../domain/viewer";
 import { createSpaceBody, parseBody, smallBodyLimit, updateSpaceBody } from "./validation";
 
 export const requireOwner = createMiddleware<AppEnv>(async (c, next) => {
@@ -23,7 +22,7 @@ export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
 export function spaceRoutes({ services: { spaces }, files }: AppDeps) {
   const routes = new Hono<AppEnv>();
 
-  routes.get("/", requireOwner, (c) => c.json(spaces.list(viewerOf(c.get("owner")))));
+  routes.get("/", requireOwner, (c) => c.json(spaces.list()));
 
   routes.post("/", requireOwner, smallBodyLimit, async (c) => {
     const body = await parseBody(c, createSpaceBody);

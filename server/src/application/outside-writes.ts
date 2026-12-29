@@ -88,7 +88,7 @@ export function createOutsideWrites(deps: BoardDeps & { uow: UnitOfWork; article
         batch, summary: "", answer: (versions, revision) => { saved = { versions, revision }; return {}; },
       }));
       if (!saved) {
-        if (!deps.canvas.open("owner", spaceId)) throw new DomainError("space_not_found");
+        if (!deps.canvas.open(spaceId)) throw new DomainError("space_not_found");
         // (which of them is not told apart: none was written, and the caller reads again)
         void outcome;
         return { ok: false, conflicts: [...batch.upserts.map((u) => u.id), ...batch.deletes].map((id): ElementConflict => ({ id, version: 0, deleted: false })) };

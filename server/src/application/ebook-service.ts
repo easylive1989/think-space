@@ -24,7 +24,7 @@ interface EbookUploaded {
 
 /**
  * Use cases of the 書庫: e-books (their highlights: application/highlight-service). Only the owner reaches them (the HTTP layer answers everyone
- * else with the same 401), so nothing here takes a viewer. Nothing is parsed here: the browser reads the book, the
+ * else with the same 401). Nothing is parsed here: the browser reads the book, the
  * server only looks at the first bytes to know what it is.
  */
 export interface EbookService {

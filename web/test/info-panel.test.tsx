@@ -54,13 +54,12 @@ describe("InfoPanel", () => {
     expect(screen.queryByRole("button", { name: "解除共用" })).toBeNull();
   });
 
-  it("shows deleted and private items as text and opens only ok ones", async () => {
-    calls.relations.mockResolvedValue(rel({ mentions: [{ status: "deleted", id: "d" }, { status: "private", id: "p" }, ok("y", "可以點")] }));
+  it("shows deleted items as text and opens only ok ones", async () => {
+    calls.relations.mockResolvedValue(rel({ mentions: [{ status: "deleted", id: "d" }, ok("y", "可以點")] }));
     const onOpen = vi.fn();
     render(panel({ onOpen }));
     await waitFor(() => expect(screen.getByText("可以點")).toBeTruthy());
     expect(screen.getByText("已刪除的內容").closest("button")).toBeNull();
-    expect(screen.getByText("私人內容").closest("button")).toBeNull();
     fireEvent.click(screen.getByText("可以點"));
     expect(onOpen).toHaveBeenCalledWith(ok("y", "可以點"));
   });
@@ -143,7 +142,7 @@ describe("InfoPanel", () => {
   });
 
   it("lists what mentions the whole space on its tab, loading only that", async () => {
-    calls.mentionedBy.mockResolvedValue([ok("c1", "讀後感", "別本書"), { status: "private", id: "p" }]);
+    calls.mentionedBy.mockResolvedValue([ok("c1", "讀後感", "別本書"), { status: "deleted", id: "p" }]);
     const onOpen = vi.fn();
     render(panel({ tab: "space", onOpen }));
     await waitFor(() => expect(screen.getByText("讀後感")).toBeTruthy());
@@ -164,13 +163,6 @@ describe("InfoPanel", () => {
     rerender(panel({ tab: "space", refreshKey: 2 }));
     await waitFor(() => expect(screen.getByText("載入失敗，請稍後再試")).toBeTruthy());
     expect(calls.mentionedBy).toHaveBeenCalledTimes(2);
-  });
-
-  it("shows a private mention of the space as text, not a link", async () => {
-    calls.mentionedBy.mockResolvedValue([{ status: "private", id: "p" }]);
-    render(panel({ tab: "space" }));
-    await waitFor(() => expect(screen.getByText("私人內容")).toBeTruthy());
-    expect(screen.getByText("私人內容").closest("button")).toBeNull();
   });
 
   it("is a set of tabs: each controls its panel, and the arrow keys move between them", () => {

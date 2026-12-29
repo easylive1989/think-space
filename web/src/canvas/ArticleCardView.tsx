@@ -12,7 +12,7 @@ const ArticleIcon = () => (
  * A 文章卡 (article card): an article of the reading area, by its title, folder and excerpt (its summary, else the start
  * of its words), looked up as it is drawn (with mentions, in one lookup), so a rename or an edit shows without
  * rewriting the card. Its title opens the article; anywhere else it drags like any card. A deleted article reads
- * 已刪除的文章 to the owner; one a visitor cannot see reads exactly like one that never was.
+ * 已刪除的文章.
  */
 function ArticleCardViewInner({ articleId, onOpen, resolver = mentionResolver }: {
   articleId: string; onOpen: (articleId: string) => void; resolver?: MentionResolver;

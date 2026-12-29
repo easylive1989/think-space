@@ -29,9 +29,9 @@ beforeEach(async () => {
   articleId = services.reading.createArticle({ title: "深度工作", body: "專注是一種能力。" }).id;
 });
 
-const elementsOf = (spaceId: string) => services.canvas.open("owner", spaceId)!.elements;
+const elementsOf = (spaceId: string) => services.canvas.open(spaceId)!.elements;
 const inputOf = (e: ElementRecord): ElementInput => ({ id: e.id, kind: e.kind, text: e.text, data: e.data });
-const revision = (spaceId: string) => services.spaces.revision("owner", spaceId)!;
+const revision = (spaceId: string) => services.spaces.revision(spaceId)!;
 const cardRevision = (spaceId: string) =>
   db.prepare<[string], number>("SELECT card_revision FROM spaces WHERE id = ?").pluck().get(spaceId)!;
 const fromBook = (extra = {}) => services.highlights.create({

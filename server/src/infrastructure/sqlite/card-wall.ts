@@ -130,7 +130,7 @@ export function createCardWall(db: Database.Database, relations: RelationsReader
       const copies = copiesOf(page.filter((r) => r.src === "card").map((r) => r.id));
       const highlightIds = page.filter((r) => r.src === "highlight").map((r) => r.id);
       const summaries = new Map<string, HighlightSummary>();
-      for (const s of highlightIds.length ? relations.lookup(highlightIds, "owner") : []) {
+      for (const s of highlightIds.length ? relations.lookup(highlightIds) : []) {
         if (s.status === "ok" && s.kind === "highlight") summaries.set(s.id, s as HighlightSummary);
       }
 

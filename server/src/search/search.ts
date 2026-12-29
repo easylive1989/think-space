@@ -6,7 +6,6 @@ import {
   type Snippet, type SpaceHit,
 } from "@think/shared";
 import type { RelationsReader } from "../infrastructure/sqlite/relations";
-import type { Viewer } from "../domain/viewer";
 import { normalizeWithMap, queryTerms } from "./normalize";
 
 /** an element's stored drawing, or nothing when it does not read */
@@ -15,8 +14,8 @@ function readData(data: string): unknown {
 }
 
 export interface Searcher {
-  search(q: string, viewer: Viewer, opts: { limit: number }): SearchResult;
-  /** the owner's highlights matching q, best first: what search finds of them, without looking anywhere else */
+  search(q: string, opts: { limit: number }): SearchResult;
+  /** the highlights matching q, best first: what search finds of them, without looking anywhere else */
   highlightIds(q: string, limit: number): string[];
 }
 
@@ -132,13 +131,13 @@ export function createSearcher(db: Database.Database, relations: RelationsReader
       return terms.length === 0 ? [] : findHighlights(terms, limit).map((h) => h.id);
     },
 
-    search(q, viewer, { limit }) {
+    search(q, { limit }) {
       const terms = queryTerms(q);
       if (terms.length === 0) return { query: q, spaces: [], articles: [], books: [], highlights: [], elements: [] };
       const long = terms.filter(isLong);
       const short = terms.filter((t) => !isLong(t));
       // a highlight's card is found as its highlight (below)
-      const visible = `e.deleted = 0 AND s.deleted = 0 AND e.kind != 'quote'${viewer === "visitor" ? " AND 0" : ""}${ONLY_ARROW_LABELS}`;
+      const visible = `e.deleted = 0 AND s.deleted = 0 AND e.kind != 'quote'${ONLY_ARROW_LABELS}`;
       const shortFilter = short.map(() => " AND instr(d.norm, ?) > 0").join("");
 
       // FTS ranks by bm25 when it can; one- and two-character terms are checked with instr (fast: ~7ms for 10k rows)
@@ -156,15 +155,15 @@ export function createSearcher(db: Database.Database, relations: RelationsReader
             ORDER BY e.updated_at DESC, e.id LIMIT ?`).all(...short, CANDIDATES);
 
       const elements: ElementHit[] = [];
-      // a card shared by several spaces is one hit, whose element lists the copies the viewer can see
+      // a card shared by several spaces is one hit, whose element lists its copies
       const cards = new Set<string>();
       for (const row of rows) {
         if (elements.length >= limit) break;
         if (cards.has(row.card)) continue;
-        const rel = relations.relations(row.id, viewer);
+        const rel = relations.relations(row.id);
         if (!rel || rel.element.status !== "ok" || !("spaceId" in rel.element) || rel.element.kind === "space") continue;
         // a sticky note's title reads before its text
-        const text = plainText(relations.redactForViewer(row.kind === "sticky" ? cardFullText({ kind: row.kind, text: row.text, data: readData(row.data) }) : row.text, viewer));
+        const text = plainText(row.kind === "sticky" ? cardFullText({ kind: row.kind, text: row.text, data: readData(row.data) }) : row.text);
         cards.add(row.card);
         elements.push({
           element: rel.element,
@@ -175,61 +174,54 @@ export function createSearcher(db: Database.Database, relations: RelationsReader
 
       const spaces: SpaceHit[] = db.prepare<[], { id: string; name: string; kind: string | null }>(`
           SELECT id, name, kind FROM spaces
-          WHERE deleted = 0 AND ${NOT_CARD_BOX}${viewer === "visitor" ? " AND 0" : ""}
+          WHERE deleted = 0 AND ${NOT_CARD_BOX}
           ORDER BY created_at DESC, rowid DESC`).all()
         .filter((sp) => { const n = normalizeWithMap(sp.name).norm; return terms.every((t) => n.includes(t)); })
         .map((sp) => ({ id: sp.id, name: sp.name, ...(isSpaceKind(sp.kind) ? { kind: sp.kind } : {}) }));
 
-      // the reading area is the owner's alone: for a visitor it is not even queried
       const articles: ArticleHit[] = [];
-      if (viewer === "owner") {
-        const found = long.length > 0
-          ? db.prepare<unknown[], { id: string; title: string; body: string; format: string | null }>(`
-              SELECT a.id, a.title, a.body, a.format FROM search_fts f
-              JOIN search_docs d ON d.rowid = f.rowid JOIN articles a ON a.id = d.element_id
-              WHERE search_fts MATCH ? AND a.deleted = 0 AND a.inbox_since IS NULL${shortFilter}
-              ORDER BY bm25(search_fts) LIMIT ?`).all(long.map(ftsString).join(" AND "), ...short, limit)
-          : db.prepare<unknown[], { id: string; title: string; body: string; format: string | null }>(`
-              SELECT a.id, a.title, a.body, a.format FROM search_docs d JOIN articles a ON a.id = d.element_id
-              WHERE a.deleted = 0 AND a.inbox_since IS NULL${shortFilter}
-              ORDER BY a.updated_at DESC, a.id LIMIT ?`).all(...short, limit);
-        const summaries = relations.lookup(found.map((a) => a.id), "owner");
-        found.forEach((a, i) => {
-          const article = summaries[i]!;
-          if (article.status !== "ok" || article.kind !== "article") return;
-          const words = a.format === "html" ? htmlText(a.body) : a.format === "pdf" ? pdfText(a.body) : plainText(a.body);
-          const written = () => oneLine(`${plainText(a.title)}\n${words}`);
-          articles.push({ article, snippet: readableSnippet(articleText(a.title, a.body, terms[0]!, a.format), written, terms) });
-        });
-      }
+      const foundArticles = long.length > 0
+        ? db.prepare<unknown[], { id: string; title: string; body: string; format: string | null }>(`
+            SELECT a.id, a.title, a.body, a.format FROM search_fts f
+            JOIN search_docs d ON d.rowid = f.rowid JOIN articles a ON a.id = d.element_id
+            WHERE search_fts MATCH ? AND a.deleted = 0 AND a.inbox_since IS NULL${shortFilter}
+            ORDER BY bm25(search_fts) LIMIT ?`).all(long.map(ftsString).join(" AND "), ...short, limit)
+        : db.prepare<unknown[], { id: string; title: string; body: string; format: string | null }>(`
+            SELECT a.id, a.title, a.body, a.format FROM search_docs d JOIN articles a ON a.id = d.element_id
+            WHERE a.deleted = 0 AND a.inbox_since IS NULL${shortFilter}
+            ORDER BY a.updated_at DESC, a.id LIMIT ?`).all(...short, limit);
+      const articleSummaries = relations.lookup(foundArticles.map((a) => a.id));
+      foundArticles.forEach((a, i) => {
+        const article = articleSummaries[i]!;
+        if (article.status !== "ok" || article.kind !== "article") return;
+        const words = a.format === "html" ? htmlText(a.body) : a.format === "pdf" ? pdfText(a.body) : plainText(a.body);
+        const written = () => oneLine(`${plainText(a.title)}\n${words}`);
+        articles.push({ article, snippet: readableSnippet(articleText(a.title, a.body, terms[0]!, a.format), written, terms) });
+      });
 
       // the 書庫 too, by title and author (not by contents); few enough to read them all, as spaces are
       const books: EbookHit[] = [];
-      if (viewer === "owner") {
-        const found = db.prepare<[], { id: string; title: string; author: string | null }>(`
-            SELECT id, title, author FROM books WHERE deleted = 0
-            ORDER BY COALESCE(read_at, created_at) DESC, rowid DESC`).all()
-          .filter((b) => { const n = normalizeWithMap(`${b.title}\n${b.author ?? ""}`).norm; return terms.every((t) => n.includes(t)); })
-          .slice(0, limit);
-        const summaries = relations.lookup(found.map((b) => b.id), "owner");
-        found.forEach((b, i) => {
-          const book = summaries[i]!;
-          if (book.status === "ok" && book.kind === "book") books.push({ book, ...(b.author ? { author: b.author } : {}) });
-        });
-      }
+      const foundBooks = db.prepare<[], { id: string; title: string; author: string | null }>(`
+          SELECT id, title, author FROM books WHERE deleted = 0
+          ORDER BY COALESCE(read_at, created_at) DESC, rowid DESC`).all()
+        .filter((b) => { const n = normalizeWithMap(`${b.title}\n${b.author ?? ""}`).norm; return terms.every((t) => n.includes(t)); })
+        .slice(0, limit);
+      const bookSummaries = relations.lookup(foundBooks.map((b) => b.id));
+      foundBooks.forEach((b, i) => {
+        const book = bookSummaries[i]!;
+        if (book.status === "ok" && book.kind === "book") books.push({ book, ...(b.author ? { author: b.author } : {}) });
+      });
 
       // highlights, by their words, what they are from, where and source (the index holds all of that)
       const highlights: HighlightHit[] = [];
-      if (viewer === "owner") {
-        const found = findHighlights(terms, limit);
-        const summaries = relations.lookup(found.map((h) => h.id), "owner");
-        found.forEach((h, i) => {
-          const highlight = summaries[i]!;
-          if (highlight.status !== "ok" || highlight.kind !== "highlight") return;
-          const quote = oneLine(h.quote);
-          highlights.push({ highlight, snippet: readableSnippet(quote, () => `${quote} — ${highlight.label}`, terms) });
-        });
-      }
+      const foundHighlights = findHighlights(terms, limit);
+      const highlightSummaries = relations.lookup(foundHighlights.map((h) => h.id));
+      foundHighlights.forEach((h, i) => {
+        const highlight = highlightSummaries[i]!;
+        if (highlight.status !== "ok" || highlight.kind !== "highlight") return;
+        const quote = oneLine(h.quote);
+        highlights.push({ highlight, snippet: readableSnippet(quote, () => `${quote} — ${highlight.label}`, terms) });
+      });
 
       return { query: q, spaces, articles, books, highlights, elements };
     },
