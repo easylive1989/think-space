@@ -4,7 +4,8 @@ import { request as httpsRequest } from "node:https";
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import { isIP } from "node:net";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
-import type { Readable } from "node:stream";
+import { Transform, Writable, type Duplex } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { createWriteStream, type WriteStream } from "node:fs";
 import { rm } from "node:fs/promises";
 import { ImportError, pageAddress } from "../../application/page-reader";
@@ -75,16 +76,54 @@ function decoderFor(contentType: string | undefined, head: Buffer): TextDecoder 
   try { return new TextDecoder(label ?? "utf-8"); } catch { return new TextDecoder("utf-8"); }
 }
 
-/** undoes each content encoding, last applied first */
-function unpacked(res: IncomingMessage): Readable {
-  const encodings = (res.headers["content-encoding"] ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-  let body: Readable = res;
-  for (const encoding of encodings.reverse()) {
-    if (encoding === "gzip" || encoding === "x-gzip") body = body.pipe(createGunzip());
-    else if (encoding === "deflate") body = body.pipe(createInflate());
-    else if (encoding === "br") body = body.pipe(createBrotliDecompress());
-  }
-  return body;
+/** more layers than any site packs a page in: a list as long as the headers allow would cost memory for each */
+const MAX_ENCODINGS = 2;
+
+/** what undoes each content encoding, last applied first */
+function unpackers(res: IncomingMessage): Duplex[] {
+  const encodings = (res.headers["content-encoding"] ?? "").split(",").map((e) => e.trim().toLowerCase()).filter((e) => e && e !== "identity");
+  if (encodings.length > MAX_ENCODINGS) throw new ImportError("fetch_failed", "packed too many times");
+  return encodings.reverse().flatMap((encoding) => {
+    if (encoding === "gzip" || encoding === "x-gzip") return [createGunzip()];
+    if (encoding === "deflate") return [createInflate()];
+    if (encoding === "br") return [createBrotliDecompress()];
+    return [];
+  });
+}
+
+/** what an answer says: a redirect's next address, or its body (written to sink, if there is one). Throws when it is of no use */
+async function readAnswer(res: IncomingMessage, url: URL, opts: Resolved, signal: AbortSignal, sink?: WriteStream): Promise<{ next: string } | FetchedBytes> {
+  const status = res.statusCode ?? 0;
+  if (status >= 300 && status < 400 && res.headers.location) return { next: new URL(res.headers.location, url).href };
+  const header = (name: string) => {
+    const v = res.headers[name];
+    return typeof v === "string" && v ? v : undefined;
+  };
+  const meta = { contentType: header("content-type"), etag: header("etag"), lastModified: header("last-modified") };
+  if (status === 304 && !sink && Object.keys(opts.headers).length > 0) return { url: url.href, status: 304, bytes: Buffer.alloc(0), ...defined(meta) };
+  if (status < 200 || status >= 300) throw new ImportError("fetch_failed", `HTTP ${status}`);
+  const type = res.headers["content-type"];
+  if (opts.types && type && !opts.types.some((t) => type.toLowerCase().includes(t))) throw new ImportError("not_html", type);
+  const packed = !!res.headers["content-encoding"];
+  const said = packed ? NaN : Number(res.headers["content-length"]);
+  if (said > opts.maxBytes) throw new ImportError("too_large");
+
+  const chunks: Buffer[] = [];
+  let size = 0;
+  const limited = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      size += chunk.length;
+      if (size > opts.maxBytes) done(new ImportError("too_large"));
+      else done(null, chunk);
+    },
+  });
+  const kept = new Writable({ write(chunk: Buffer, _encoding, done) { chunks.push(chunk); done(); } });
+  // a pipeline, not pipe(): an error or an early end at any step (a layer that does not unpack, a connection cut off)
+  // ends them all and is thrown here, and so does the signal
+  await pipeline([res, ...unpackers(res), limited, sink ?? kept], { signal });
+  // a connection closed early is not the whole file
+  if (Number.isFinite(said) && size !== said) throw new ImportError("fetch_failed", "cut short");
+  return { url: url.href, status: 200, bytes: Buffer.concat(chunks), ...(sink ? { size } : {}), ...defined(meta) };
 }
 
 /** one request, no redirects followed: the response, or a redirect's next address */
@@ -107,63 +146,16 @@ function getOnce(url: URL, opts: Resolved, signal: AbortSignal, sink?: WriteStre
         ...opts.headers,
       },
     }, (res) => {
-      const status = res.statusCode ?? 0;
-      if (status >= 300 && status < 400 && res.headers.location) {
-        res.resume();
-        return resolve({ next: new URL(res.headers.location, url).href });
-      }
-      const header = (name: string) => {
-        const v = res.headers[name];
-        return typeof v === "string" && v ? v : undefined;
-      };
-      const meta = { contentType: header("content-type"), etag: header("etag"), lastModified: header("last-modified") };
-      if (status === 304 && Object.keys(opts.headers).length > 0) {
-        res.resume();
-        return resolve({ url: url.href, status: 304, bytes: Buffer.alloc(0), ...defined(meta) });
-      }
-      if (status < 200 || status >= 300) {
-        res.resume();
-        return reject(new ImportError("fetch_failed", `HTTP ${status}`));
-      }
-      const type = res.headers["content-type"];
-      if (opts.types && type && !opts.types.some((t) => type.toLowerCase().includes(t))) {
-        res.resume();
-        return reject(new ImportError("not_html", type));
-      }
-      if (Number(res.headers["content-length"] ?? 0) > opts.maxBytes && !res.headers["content-encoding"]) {
-        res.destroy();
-        return reject(new ImportError("too_large"));
-      }
-      const chunks: Buffer[] = [];
-      let size = 0;
-      const body = unpacked(res);
-      body.on("data", (chunk: Buffer) => {
-        size += chunk.length;
-        if (size > opts.maxBytes) {
-          res.destroy();
-          body.destroy();
-          reject(new ImportError("too_large"));
-          return;
-        }
-        if (!sink) chunks.push(chunk);
-        // a slow disk holds the download back rather than piling it up in memory
-        else if (!sink.write(chunk)) {
-          body.pause();
-          sink.once("drain", () => body.resume());
-        }
-      });
-      body.on("error", (err) => reject(err));
-      sink?.on("error", (err) => { res.destroy(); reject(err); });
-      body.on("end", () => {
-        // a connection closed early is not the whole file
-        const expected = res.headers["content-encoding"] ? NaN : Number(res.headers["content-length"]);
-        if (Number.isFinite(expected) && size !== expected) return reject(new ImportError("fetch_failed", "cut short"));
-        const done = () => resolve({ url: url.href, status: 200, bytes: Buffer.alloc(0), size, ...defined(meta) });
-        if (sink) sink.end(done);
-        else resolve({ url: url.href, status: 200, bytes: Buffer.concat(chunks), ...defined(meta) });
-      });
+      // whatever goes wrong with an answer fails this fetch: thrown in this callback, it would end the server's process
+      readAnswer(res, url, opts, signal, sink).then(resolve, reject)
+        // a body nobody reads (a redirect's, an error page's) is not downloaded to its end
+        .finally(() => res.destroy());
     });
     req.on("error", reject);
+    // a protocol switch nobody asked for: without this Node drops the connection and says nothing
+    req.on("upgrade", (_res, socket) => { socket.destroy(); reject(new ImportError("fetch_failed", "HTTP 101")); });
+    // and whatever else a connection does, the deadline ends the wait
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     req.end();
   });
 }

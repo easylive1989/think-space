@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createServer, type Server } from "node:http";
 import { gzipSync, brotliCompressSync } from "node:zlib";
+import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,6 +11,8 @@ import { ImportError } from "../src/application/page-reader";
 
 let server: Server;
 let base = "";
+/** the endless answers whose connection was closed */
+const closed: string[] = [];
 // 「中文」 in Big5
 const big5 = Buffer.concat([Buffer.from("<html><head><meta charset=big5></head><body>"), Buffer.from([0xa4, 0xa4, 0xa4, 0xe5]), Buffer.from("</body></html>")]);
 
@@ -31,7 +34,24 @@ beforeAll(async () => {
     if (path === "/slow") return setTimeout(() => html("late"), 2000);
     if (path === "/gzip") return html(gzipSync("<p>zipped</p>"), { "content-encoding": "gzip" });
     if (path === "/twice") return html(gzipSync(gzipSync("<p>twice</p>")), { "content-encoding": "gzip, gzip" });
+    if (path === "/as-is") return html(gzipSync("<p>as is</p>"), { "content-encoding": "identity, gzip, identity" });
     if (path === "/br") return html(brotliCompressSync("<p>brotli</p>"), { "content-encoding": "br" });
+    if (path === "/bad-hop") { res.writeHead(302, { location: "http://[" }); return res.end(); }
+    if (path === "/twice-broken") return html("not packed at all", { "content-encoding": "gzip, gzip" });
+    if (path === "/many-times") return html("x", { "content-encoding": Array(50).fill("gzip").join(", ") });
+    if (path === "/gzip-cut" || path === "/gzip-stalls") {
+      res.writeHead(200, { "content-type": "text/html", "content-encoding": "gzip" });
+      const packed = gzipSync(randomBytes(200_000));
+      res.write(packed.subarray(0, packed.length / 2));
+      return void (path === "/gzip-cut" && setTimeout(() => res.socket?.destroy(), 20));
+    }
+    if (path === "/endless-hop" || path === "/endless-missing") {
+      res.writeHead(path === "/endless-hop" ? 302 : 404, { location: "/page" });
+      const more = setInterval(() => res.write("x".repeat(1000)), 5);
+      return void res.on("close", () => { clearInterval(more); closed.push(path); });
+    }
+    if (path === "/switches") { res.writeHead(101, { upgrade: "x", connection: "upgrade" }); return res.end(); }
+    if (path === "/unchanged") { res.writeHead(304); return res.end(); }
     if (path === "/audio") {
       res.writeHead(200, { "content-type": "audio/mpeg", "x-encoding-asked": String(req.headers["accept-encoding"]) });
       return res.end(Buffer.alloc(300_000, 7));
@@ -54,7 +74,7 @@ beforeAll(async () => {
   await new Promise((r) => server.once("listening", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-afterAll(() => new Promise((r) => server.close(r)));
+afterAll(() => new Promise((r) => { server.close(r); server.closeAllConnections(); }));
 
 const code = async (p: Promise<unknown>) => {
   try { await p; } catch (err) { return err instanceof ImportError ? err.code : String(err); }
@@ -97,8 +117,34 @@ describe("fetchPage", () => {
     expect((await fetchPage(`${base}/gzip`, open)).html).toBe("<p>zipped</p>");
     expect((await fetchPage(`${base}/br`, open)).html).toBe("<p>brotli</p>");
     expect((await fetchPage(`${base}/twice`, open)).html).toBe("<p>twice</p>");
+    expect((await fetchPage(`${base}/as-is`, open)).html).toBe("<p>as is</p>");
     expect((await fetchPage(`${base}/big5`, open)).html).toContain("中文");
     expect((await fetchPage(`${base}/big5-header`, open)).html).toContain("中文");
+  });
+
+  // each of these once ended the server's process, or was waited for forever
+  it("fails, and nothing more, on a redirect to no address", async () => {
+    expect(await code(fetchPage(`${base}/bad-hop`, open))).toBe("fetch_failed");
+  });
+
+  it("fails, and nothing more, on an answer that is not packed as it says, in any of its layers", async () => {
+    expect(await code(fetchPage(`${base}/twice-broken`, open))).toBe("fetch_failed");
+    expect(await code(fetchPage(`${base}/many-times`, open))).toBe("fetch_failed");
+  });
+
+  it("does not wait for the rest of a compressed answer that was cut off or stalls", async () => {
+    expect(await code(fetchPage(`${base}/gzip-cut`, open))).toBe("fetch_failed");
+    expect(await code(fetchPage(`${base}/gzip-stalls`, { ...open, timeoutMs: 200 }))).toBe("timeout");
+  });
+
+  it("fails at once on an answer that switches to another protocol", async () => {
+    expect(await code(fetchPage(`${base}/switches`, open))).toBe("fetch_failed");
+  });
+
+  it("does not go on downloading an answer it has no use for", async () => {
+    expect((await fetchPage(`${base}/endless-hop`, open)).url).toBe(`${base}/page`);
+    expect(await code(fetchPage(`${base}/endless-missing`, open))).toBe("fetch_failed");
+    await expect.poll(() => closed).toEqual(["/endless-hop", "/endless-missing"]);
   });
 });
 
@@ -129,6 +175,11 @@ describe("fetchToFile", () => {
     expect(existsSync(join(dir, "f.mp3"))).toBe(false);
     expect(await code(fetchToFile(`${base}/cut-short`, join(dir, "g.mp3"), open))).toBe("fetch_failed");
     expect(existsSync(join(dir, "g.mp3"))).toBe(false);
+    expect(await code(fetchToFile(`${base}/gzip-cut`, join(dir, "i.mp3"), open))).toBe("fetch_failed");
+    expect(existsSync(join(dir, "i.mp3"))).toBe(false);
+    // nothing asked whether it changed: there is no file to keep
+    expect(await code(fetchToFile(`${base}/unchanged`, join(dir, "j.mp3"), open))).toBe("fetch_failed");
+    expect(existsSync(join(dir, "j.mp3"))).toBe(false);
   });
 
   it("follows the longer redirect chains podcast trackers make", async () => {
