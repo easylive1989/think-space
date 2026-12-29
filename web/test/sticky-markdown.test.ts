@@ -58,6 +58,33 @@ describe("markdown in a sticky note", () => {
     expect(all("{{red|# 標題}}", "h1 > .tc-red")).toEqual(["標題"]);
   });
 
+  it("never loses the words of a note written as plain text", () => {
+    for (const text of ["~~~加油~~~\n內文", "~~~ 分隔 ~~~\n第一", "```重點\n內文", "2024. 年開始", "#", ">", "```", "[見](附註)"]) {
+      expect(draw(text).textContent!.replace(/\s+/g, ""), text).toBe(text.replace(/\s+/g, ""));
+    }
+    expect(all("```\na*b*\n```", "pre code")).toEqual(["a*b*\n"]);
+    expect([...draw("1. 甲\n3. 乙\n7. 丙").querySelectorAll("li")].map((li) => li.value)).toEqual([1, 3, 7]);
+  });
+
+  it("keeps mentions and colors in any table, after an address, and in what is no link", () => {
+    expect(all("甲 | 乙\n--- | ---\n[[a|A]] | {{red|丙}}", "td")).toEqual(["A", "丙"]);
+    expect(all("> | 甲 | 乙 |\n> | --- | --- |\n> | [[a|A]] | y |", "td > a.mention")).toEqual(["A"]);
+    expect(draw("| [[a|A]] |").textContent).toBe("| A |");
+    expect(all("https://x.com/[[a|甲]]", "a")).toEqual(["https://x.com/", "甲"]);
+    expect(all("https://x.com/a=={yellow}重點==", ".tb-yellow")).toEqual(["重點"]);
+    expect(all("[見 [[a|甲]]](附註)", "a.mention")).toEqual(["甲"]);
+    expect(all("{{red|1. }}重點", ".tc-red")).toEqual(["1. "]);
+    expect(all("**重點 {{red|甲**}}", ".tc-red")).toEqual(["甲**"]);
+  });
+
+  it("draws text far too deep as it is written, at once", () => {
+    for (const text of ["1. ".repeat(6000), ">".repeat(20000), "*a ".repeat(6600)]) {
+      const at = performance.now();
+      expect(draw(text).textContent).toBe(text);
+      expect(performance.now() - at).toBeLessThan(1000);
+    }
+  });
+
   it("links to a picture instead of loading it", () => {
     const box = draw("![圖](https://example.com/a.png)");
     expect(box.querySelector("img")).toBeNull();

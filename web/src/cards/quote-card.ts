@@ -16,7 +16,7 @@ function splitQuoteCard(text: string, sourced: boolean | undefined): { quote: st
   return { quote: text.slice(0, at), ...(unnamed ? {} : { source }) };
 }
 
-/** the card's HTML: the quote as written (a sticky note's rendering: plain text, mentions linked), then its source */
+/** the card's HTML: the quote as written (plain text, mentions linked), then its source */
 export function renderQuoteCard(text: string, sourced: boolean | undefined, view: MentionView): string {
   const { quote, source } = splitQuoteCard(text, sourced);
   const html = `<div class="quote-text">${renderQuoted(quote, view)}</div>`;

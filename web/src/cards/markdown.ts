@@ -340,8 +340,10 @@ const stickyMention: TokenizerAndRendererExtension = {
 const stickyMarked = new Marked(cjkFriendly, {
   breaks: true,
   extensions: [stickyMention, textColor, textBackground],
-  // a * in a mention's name ends no bold around it
-  hooks: { emStrongMask: (src) => src.replace(MENTION_RE, (m) => "a".repeat(m.length)) },
+  // a * inside a mention's name or a colored part ends no bold around it
+  hooks: {
+    emStrongMask: (src) => [MENTION_RE, COLOR_RE, BACKGROUND_RE].reduce((s, re) => s.replace(re, (m) => "a".repeat(m.length)), src),
+  },
   tokenizer: {
     // undefined: not this token, read on as text (false would be marked's own)
     code: () => undefined,
@@ -349,6 +351,14 @@ const stickyMarked = new Marked(cjkFriendly, {
     tag: () => undefined,
     def: () => undefined,
     lheading: () => undefined,
+    // only a code block that is closed: a note that only draws a line of ~~~ keeps its words
+    fences(src) {
+      const open = /^ {0,3}(`{3,}|~{3,})([^\n]*)\n/.exec(src);
+      if (!open || open[2]!.includes(open[1]![0]!)) return undefined;
+      return new RegExp(`\\n {0,3}${open[1]!}+ *(?:\\n|$)`).test(src.slice(open[0].length - 1)) ? false : undefined;
+    },
+    // a year that begins a line (`2024. `) is no list
+    list: (src) => (/^ {0,3}\d{4}/.test(src) ? undefined : false),
     del: (src) => (src.startsWith("~~") ? false : undefined),
     url(src) {
       const url = addressAt(src);
@@ -356,9 +366,22 @@ const stickyMarked = new Marked(cjkFriendly, {
     },
   },
   renderer: {
-    // a new tab, which has no hold on this one (the sanitizer below adds that); a drag that begins on it moves the card
+    // the numbers as they were typed (`1. 3. 7.`), not counted again
+    list(token) {
+      const tag = token.ordered ? "ol" : "ul";
+      const items = token.items.map((item) => {
+        const n = token.ordered && /^\s*(\d+)/.exec(item.raw)?.[1];
+        const html = this.listitem(item);
+        return n ? html.replace(/^<li>/, `<li value="${n}">`) : html;
+      });
+      return `<${tag}>\n${items.join("")}</${tag}>\n`;
+    },
+    // opened in a new tab, which has no hold on this one (the sanitizer adds that); the browser never drags the address
     link({ href, raw, tokens }) {
-      if (!isOutsideAddress(href)) return escapeHtml(raw);
+      if (!isOutsideAddress(href)) {
+        const end = raw.lastIndexOf("](");
+        return raw[0] === "[" && end > 0 ? `[${this.parser.parseInline(tokens)}${escapeHtml(raw.slice(end))}` : escapeHtml(raw);
+      }
       return `<a class="card-link" href="${escapeHtml(href)}" draggable="false">${this.parser.parseInline(tokens)}</a>`;
     },
     image({ href, raw, text }) {
@@ -373,10 +396,32 @@ const stickyMarked = new Marked(cjkFriendly, {
  * front, or the line would be no list item
  */
 const COLORED_MARK = new RegExp(
-  `^((?:\\{\\{(?:${TEXT_COLORS.join("|")})\\||==\\{(?:${BACKGROUND_COLORS.join("|")})\\})+)( {0,3}(?:#{1,6}|[-*+]|\\d{1,9}[.)]|>) +(?:\\[[ xX]\\] +)?)`, "gm");
-/** a table's row, where the bar of a mention or a color would end the cell */
-const TABLE_ROW = /^ {0,3}\|.*$/gm;
+  `^((?:\\{\\{(?:${TEXT_COLORS.join("|")})\\||==\\{(?:${BACKGROUND_COLORS.join("|")})\\})+)( {0,3}(?:#{1,6}|[-*+]|\\d{1,9}[.)]|>) +(?:\\[[ xX]\\] +)?)(?!\\}\\}|==)(?=\\S)`, "gm");
 const BAR_IN_MARK = new RegExp(`(\\[\\[[A-Za-z0-9_-]{1,64}|\\{\\{(?:${TEXT_COLORS.join("|")}))\\|`, "g");
+/** the line under a table's header, in a quote too */
+const TABLE_RULE = /^[ >]*[|:-][ |:-]*$/;
+
+/** in a table, the bar of a mention or a color would end its cell: written `\\|`, as an article has it */
+function escapeTableBars(md: string): string {
+  if (!md.includes("|")) return md;
+  const lines = md.split("\n");
+  for (let i = 1; i < lines.length; i++) {
+    if (!TABLE_RULE.test(lines[i]!) || !lines[i]!.includes("|") || !lines[i]!.includes("-")) continue;
+    lines[i - 1] = lines[i - 1]!.replace(BAR_IN_MARK, "$1\\|");
+    for (i++; i < lines.length && lines[i]!.includes("|"); i++) lines[i] = lines[i]!.replace(BAR_IN_MARK, "$1\\|");
+  }
+  return lines.join("\n");
+}
+
+/**
+ * text no one writes as a note, which would hold the page for seconds: quotes or lists dozens deep on one line,
+ * thousands of marks. Drawn as it is written
+ */
+const TOO_DEEP = /^(?: *(?:>|[-*+] |\d{1,9}[.)] )){33}/m;
+const tooMuch = (text: string) => TOO_DEEP.test(text) || (text.length > 3000 && (text.match(/[*_~`[\]()]/g)?.length ?? 0) > 3000);
+
+/** the words or a line it draws: false for a note that is only a mark (`#`), which would be drawn blank */
+const showsSomething = (html: string) => /<(?:hr|input|li)\b/.test(html) || html.replace(/<[^>]*>/g, "").trim() !== "";
 
 /**
  * whether a text may have anything markdown reads: most notes are a few plain lines, drawn without a parser, as a
@@ -391,10 +436,12 @@ const MAY_BE_MARKED = /[\\`*_~#>[{|=&]|^[ \t]|[ \t]$|^[-+]|^\d+[.)]|^$|https?:\/
 export function renderSticky(text: string, view: MentionView = asStored, title?: string): string {
   const head = title ? `<div class="card-title">${escapeHtml(title)}</div>` : "";
   if (!MAY_BE_MARKED.test(text)) return `${head}<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`;
-  const md = text.replace(COLORED_MARK, "$2$1").replace(TABLE_ROW, (row) => row.replace(BAR_IN_MARK, "$1\\|"));
+  if (tooMuch(text)) return head + renderQuoted(text, view);
+  const md = escapeTableBars(text.replace(COLORED_MARK, "$2$1"));
   stickyView = view;
   try {
-    return head + DOMPurify.sanitize(stickyMarked.parse(md, { async: false }), SANITIZE).trim();
+    const html = DOMPurify.sanitize(stickyMarked.parse(md, { async: false }), SANITIZE).trim();
+    return head + (showsSomething(html) ? html : renderQuoted(text, view));
   } finally {
     stickyView = asStored;
   }

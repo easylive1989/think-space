@@ -25,6 +25,8 @@ export function isOutsideAddress(url: string): boolean {
 /** the address a text starts with (written on its own, without brackets), or undefined */
 export function addressAt(src: string): string | undefined {
   const m = ADDRESS.exec(src);
-  const url = m && withoutSentence(m[0]);
+  const end = m ? src.slice(0, m[0].length + 1).search(/\[\[|==\{/) : -1;
+  // a mention or a background right after it is not part of it
+  const url = m && withoutSentence(end < 0 ? m[0] : m[0].slice(0, end));
   return url && isOutsideAddress(url) ? url : undefined;
 }

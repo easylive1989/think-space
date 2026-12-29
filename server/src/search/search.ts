@@ -1,7 +1,7 @@
 import { NOT_CARD_BOX } from "../domain/card-box";
 import type Database from "better-sqlite3";
 import {
-  cardFullText,
+  cardFullText, cardTitle,
   htmlText, isSpaceKind, pdfText, markdownAsText, markdownLines, plainText, type ArticleHit, type EbookHit, type ElementHit, type HighlightHit, type SearchResult,
   type Snippet, type SpaceHit,
 } from "@think/shared";
@@ -164,12 +164,14 @@ export function createSearcher(db: Database.Database, relations: RelationsReader
         const rel = relations.relations(row.id, viewer);
         if (!rel || rel.element.status !== "ok" || !("spaceId" in rel.element) || rel.element.kind === "space") continue;
         // a sticky note's title reads before its text
-        const text = plainText(relations.redactForViewer(row.kind === "sticky" ? cardFullText({ kind: row.kind, text: row.text, data: readData(row.data) }) : row.text, viewer));
+        const seen = (t: string) => plainText(relations.redactForViewer(t, viewer));
+        const text = seen(row.kind === "sticky" ? cardFullText({ kind: row.kind, text: row.text, data: readData(row.data) }) : row.text);
         cards.add(row.card);
         elements.push({
           element: rel.element,
-          // a sticky note is markdown: its words, without the marks
-          snippet: row.kind === "sticky" ? readableSnippet(markdownAsText(text), () => text, terms) : buildSnippet(text, terms),
+          // a sticky note's text is markdown: its words, without the marks (its title is plain text)
+          snippet: row.kind === "sticky"
+            ? readableSnippet([cardTitle({ kind: row.kind, data: readData(row.data) }), markdownAsText(seen(row.text))].filter(Boolean).join("\n"), () => text, terms) : buildSnippet(text, terms),
           relations: { mentions: rel.mentions, mentionedBy: rel.mentionedBy, arrows: rel.arrows },
         });
       }
