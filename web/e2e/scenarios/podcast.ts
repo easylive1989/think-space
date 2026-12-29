@@ -167,8 +167,15 @@ async function transcribed(h: Harness, owner: Awaited<ReturnType<Harness["newPag
   await visible(read.getByRole("heading", { name: "第 48 集：沒有逐字稿", level: 1 }));
   const articleUrl = owner.url();
   const articleId = new URL(articleUrl).pathname.split("/").pop()!;
-  // nor where it is read: 產生逐字稿 says why
-  await visible(owner.getByText("有逐字稿之後才能翻譯", { exact: false }));
+  // nor where it is read: 產生逐字稿, in the bar where 翻譯 will be, says why as it is pointed at
+  const bar = owner.locator(".inbox-article-actions.top");
+  const make = bar.getByRole("button", { name: "產生逐字稿" });
+  await visible(make);
+  equal((await make.getAttribute("title"))?.includes("有逐字稿之後才能翻譯"), true, "產生逐字稿 says why there is no 翻譯");
+  equal(await owner.getByText("有逐字稿之後才能翻譯", { exact: false }).count(), 0, "no line about it over the article");
+  equal(await bar.getByRole("button").allInnerTexts(), ["AI 簡介", "產生逐字稿", "略過", "放到文件 ▾"], "the bar's buttons, in order");
+  if (SHOTS) await owner.screenshot({ path: `${SHOTS}/podcast-transcribe-bar.png` });
+  await onAPhone(h, articleUrl);
   equal(await owner.getByRole("button", { name: "翻譯", exact: true }).count(), 0, "no 翻譯 before the transcript");
   await owner.goto(`${h.baseUrl}/inbox`);
   await visible(entry.getByRole("button", { name: "已抓全文" }));
@@ -225,7 +232,8 @@ async function transcribed(h: Harness, owner: Awaited<ReturnType<Harness["newPag
   if (SHOTS) await owner.screenshot({ path: `${SHOTS}/podcast-transcribed.png` });
 
   // the transcript came in after it was translated: 翻譯 again, so the transcript is in Chinese too
-  equal(await owner.getByText("有逐字稿之後才能翻譯", { exact: false }).count(), 0, "the note goes once the transcript is in");
+  equal(await bar.getByRole("button").allInnerTexts(), ["AI 簡介", "翻譯", "略過", "放到文件 ▾"], "翻譯 takes 產生逐字稿's place once the transcript is in");
+  if (SHOTS) await owner.screenshot({ path: `${SHOTS}/podcast-translate-bar.png` });
   await owner.getByRole("button", { name: "翻譯", exact: true }).click();
   // (the fake puts 譯： before each line, its time too)
   await eventually(async () => (await body.locator("p", { hasText: "And it goes on." }).innerText()).includes("譯："), true, "the transcript is translated");
@@ -233,6 +241,23 @@ async function transcribed(h: Harness, owner: Awaited<ReturnType<Harness["newPag
   await owner.goto(`${h.baseUrl}/inbox`);
   await visible(entry.getByRole("button", { name: "已翻譯" }));
   equal(await entry.getByRole("button", { name: "翻譯", exact: true }).count(), 0, "nor from its card");
+}
+
+/** a phone's bar, at the foot of the screen: 產生逐字稿 is in it with the others, on one line, even on a narrow one */
+async function onAPhone(h: Harness, articleUrl: string) {
+  const phone = await h.newPage({ loggedIn: true, device: "phone" });
+  await phone.goto(articleUrl);
+  const buttons = phone.locator(".inbox-article-actions.top").getByRole("button");
+  await visible(buttons.filter({ hasText: "產生逐字稿" }));
+  if (SHOTS) await phone.screenshot({ path: `${SHOTS}/podcast-transcribe-bar-phone.png` });
+  for (const width of [375, 320]) {
+    await phone.setViewportSize({ width, height: 700 });
+    const boxes = await buttons.evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, height: r.height }; }));
+    equal(boxes.length, 4, `${width}: four buttons`);
+    equal(boxes.every((b, i) => b.top === boxes[0]!.top && b.height >= 44 && b.left >= (boxes[i - 1]?.right ?? 0) && b.right <= width), true,
+      `${width}: side by side, inside the screen, a finger's height`);
+  }
+  await phone.context().close();
 }
 
 async function transcribedByOpenAi(h: Harness, owner: Awaited<ReturnType<Harness["newPage"]>>, bytes: number) {

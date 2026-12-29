@@ -119,10 +119,13 @@ describe("an article read in the inbox", () => {
     expect(await screen.findByText(/已經不在收件匣了/)).toBeTruthy();
   });
 
-  it("offers a podcast's transcript", async () => {
+  it("offers a podcast's transcript in the bar, saying there why it is not translated yet", async () => {
     mocks.inboxArticle.mockResolvedValue(held({ audioUrl: "https://x.example/ep.mp3" }));
     open("/inbox/read/a1");
-    expect(await screen.findByRole("button", { name: "產生逐字稿" })).toBeTruthy();
+    const button = await screen.findByRole("button", { name: "產生逐字稿" }); // only at the top
+    expect(button.closest(".inbox-article-actions.top")).toBeTruthy();
+    expect(button.title).toContain("有逐字稿之後才能翻譯");
+    expect(screen.queryByText(/有逐字稿之後才能翻譯/)).toBeNull();
   });
 
   it("keeps a phone's whole screen: its own bar of actions instead of the tab bar", () => {
