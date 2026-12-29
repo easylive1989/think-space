@@ -117,6 +117,8 @@ jobs:
         # the site already runs it. A manual run always deploys.
         env:
           GH_TOKEN: ${{ github.token }}
+        # with pipefail (a step's own shell has none): pick-commit.sh failing must stop the deploy, not deploy this run's
+        shell: bash
         run: |
           RUNNING=$(ssh oracle-arm "docker inspect -f '{{.Config.Image}}' think-space 2>/dev/null | cut -d: -f2")
           export RUNNING

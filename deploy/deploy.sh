@@ -190,7 +190,8 @@ deploy() {
   # compose itself can fail after it took the old container away (a bad compose file, a full disk): back too
   if ! up "$tag"; then
     echo "think-space:$tag could not be started"
-    roll_back stop
+    # nothing to go back to: what runs, if anything (this same version, deployed again), is left as it is
+    roll_back
     exit 1
   fi
   if ! wait_healthy; then

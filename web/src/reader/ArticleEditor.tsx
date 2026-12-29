@@ -43,6 +43,9 @@ const STATUS_TEXT: Record<EditorStatus, string> = __TRIAL__ ? {
   conflict: t("reader.changedElsewhere"), full: t("reader.quotaFull"),
 };
 
+/** the articles open in an editor, and how a picture is put at each one's end */
+const openEditors = new Map<string, (src: string) => void>();
+
 /**
  * Edits an article's title and markdown body (the card editor's TipTap: tables, colours, `[[` mentions). Sends it to
  * the server only on 完成, on Ctrl/⌘ S and when it closes inside the site (another article, another page); typing
@@ -163,6 +166,13 @@ export function ArticleEditor(props: {
     editor.commands.focus("end");
     return stayAtEnd(editor, editor.view.dom);
   }, [editor]);
+  useEffect(() => {
+    if (!editor) return;
+    const id = props.article.id;
+    const put = (src: string) => void editor.chain().insertContentAt(editor.state.doc.content.size, { type: "image", attrs: { src, alt: "" } }).run();
+    openEditors.set(id, put);
+    return () => { if (openEditors.get(id) === put) openEditors.delete(id); };
+  }, [editor, props.article.id]);
   // the editor's handlers are made once; they reach the current addImages (which needs the editor) through this
   const addImagesRef = useRef(addImages);
   addImagesRef.current = addImages;
@@ -347,6 +357,9 @@ export function ArticleEditor(props: {
   };
   addLate.current = (src) => {
     const s = state.current;
+    // the article is open again in an editor of its own: written there, not behind its back (which would conflict)
+    const reopened = openEditors.get(props.article.id);
+    if (reopened) return reopened(src);
     // one after another, after the save made as the editor closed
     late.current = late.current.then(async () => {
       while (s.saving) await s.saving;

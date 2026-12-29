@@ -137,6 +137,15 @@ s4c() {
 }
 s4c || true
 
+# 4c'. … and when that is the version already running (deployed again), it is left running
+s4c2() {
+  scenario
+  echo "think-space:$SHA" > "$STUBS/running"
+  OUT=$(STUB_UP_FAIL_MAIN=$SHA deploy deploy) && { fail "a deploy compose could not start should fail"; return; }
+  if grep -q "compose.* down" "$STUBS/log"; then fail "the running site was taken down"; return; fi
+}
+s4c2 || true
+
 # 4d. a deploy that failed does not become, or change, what "rollback" goes back to; one that worked does
 s4d() {
   scenario

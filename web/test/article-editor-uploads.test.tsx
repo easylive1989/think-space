@@ -63,6 +63,19 @@ describe("a picture still uploading in the article's editor", () => {
     await act(async () => { sent(true); });
     await waitFor(() => expect(bodies()).toEqual(["原文\n\n![](/api/files/f1/display)\n"]));
   });
+
+  it("goes into the article's new editor when it was opened again meanwhile, so the two never conflict", async () => {
+    const first = open();
+    first.pick();
+    first.view.unmount();
+    const { onDone, finish } = open();
+    await act(async () => { sent(true); });
+    expect(mocks.update).not.toHaveBeenCalled();
+    finish();
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+    expect(mocks.update.mock.calls.map((c) => c[1].base)).toEqual([1]);
+    expect(bodies()[0]).toContain("![](/api/files/f1/display)");
+  });
 });
 
 describe("a draft this device has no room for", () => {
