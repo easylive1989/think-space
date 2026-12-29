@@ -165,7 +165,7 @@ export const LoopDiagramView = forwardRef<LoopViewHandle, LoopViewProps>(functio
   const pointer = useLinkPointer({
     viewport, toMap, boxes: () => layoutRef.current.nodes.values(), plus: "loop-plus", editable, busy: !!props.editing,
     selected, connecting: props.connecting, onSelect: props.onSelect, onConnect: props.onConnect, onConnectCancel: props.onConnectCancel,
-    onPlus: props.onAddNext, onMention: props.onMention, onEdit: props.onEdit, editLinks: false,
+    onPlus: props.onAddNext, onMention: props.onMention, onEdit: props.onEdit,
     marks: { lit: props.lit, onLight: props.onLight },
   });
   const { panning, linking } = pointer;

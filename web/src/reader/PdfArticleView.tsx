@@ -163,7 +163,7 @@ export function PdfArticleView({ article, highlights, at = null, control, lead, 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "f") return;
-      if ((e.target as Element | null)?.closest?.(".space-panel-wrap, .agent-panel, dialog")) return;
+      if ((e.target as Element | null)?.closest?.(".space-panel-wrap, dialog")) return;
       e.preventDefault();
       openFind();
     };

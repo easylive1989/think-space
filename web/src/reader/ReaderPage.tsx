@@ -483,7 +483,6 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
     }
     setDone({ text: t("reader.copied"), at: Date.now() });
   };
-  /** where it came from (null: a note). Not an edit: its version stays. An address another article has is refused */
   /** a new title for a PDF or HTML article (its words are its file's): from the version shown */
   const rename = async (article: ArticleRecord, title: string) => {
     setRenaming({ problem: null, busy: true });

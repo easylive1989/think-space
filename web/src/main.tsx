@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { DEFAULT_SIDE_WIDTH, readSideWidth, showSideWidth } from "./shell/side-width";
-import { AGENT_COLUMN, READER_SIDE_COLUMN, readEdgeWidth, showEdgeWidth } from "./shell/edge-width";
+import { READER_SIDE_COLUMN, readEdgeWidth, showEdgeWidth } from "./shell/edge-width";
 import { deviceStorage } from "./ui/device-storage";
 import { hideSplash } from "./ui/splash";
 import { showScrollBarsWhileScrolling } from "./ui/scroll-hint";
@@ -17,10 +17,8 @@ document.documentElement.lang = htmlLang();
 // the side columns' width dragged on this device, before anything is drawn
 const sideWidth = readSideWidth(deviceStorage());
 if (sideWidth !== DEFAULT_SIDE_WIDTH) showSideWidth(sideWidth);
-for (const column of [READER_SIDE_COLUMN, AGENT_COLUMN]) {
-  const width = readEdgeWidth(column, deviceStorage());
-  if (width !== column.initial) showEdgeWidth(column, width);
-}
+const edgeWidth = readEdgeWidth(READER_SIDE_COLUMN, deviceStorage());
+if (edgeWidth !== READER_SIDE_COLUMN.initial) showEdgeWidth(READER_SIDE_COLUMN, edgeWidth);
 // the article's thin scroll bar, seen only while it scrolls
 showScrollBarsWhileScrolling(document, ".reader-main");
 // opened from an iPhone's home screen: another site's page opens in Safari, not in the app's place

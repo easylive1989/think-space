@@ -179,10 +179,7 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
   const connectingRef = useRef(connecting);
   connectingRef.current = connecting;
   const ai = useDiagramAgent({
-    spaceId: space.id, owner, inPanel: !!panel, phone, pageEl, headEl,
-    infoOpen: !!infoPanel,
-    // opening it shuts 資訊 and 迴路
-    closeInfo: () => { setInfoPanelState(null); setListOpenState(false); },
+    spaceId: space.id, owner, inPanel: !!panel, pageEl, headEl,
     pull: () => sync.pull(), left: () => sync.left.current,
     took: (job) => {
       const wrote = wroteNow(job);

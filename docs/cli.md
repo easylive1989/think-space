@@ -223,7 +223,7 @@ JSON 陣列，依序執行，最後一次寫入。`ref` 是自己取的暫時名
 
 - 提及：`[[元素 id|顯示文字]]`，可跨 space。在筆記（文章）的 markdown 表格裡要自己寫成 `[[元素 id\|顯示文字]]`（變色是 `{{red\|…}}`），CLI 不會轉換。
 - 提及整個 space：把元素 id 換成 space id（`think spaces` 可查），例如 `[[<space id>|原子習慣]]`。點擊會打開那個 space；畫布上顯示為 space 名稱（虛線底線）。
-- 文字部分變色（便利貼與筆記）：`{{red|股票市場}}表現不佳`。顏色只有 `red`、`orange`、`yellow`、`green`、`teal`、`blue`、`purple`、`pink`、`brown`、`gray`，其他名稱不算標記、照原樣顯示。一個標記不能跨行、不能巢狀。搜尋會忽略標記。
+- 文字部分變色（便利貼與筆記）：`{{red|股票市場}}表現不佳`。顏色只有 `red`、`orange`、`yellow`、`green`、`teal`、`blue`、`indigo`、`purple`、`pink`、`brown`、`gray`，其他名稱不算標記、照原樣顯示。一個標記不能跨行、不能巢狀。搜尋會忽略標記。
 - 文字底色（便利貼與筆記）：`=={yellow}重點==`。顏色只有 `yellow`、`green`、`blue`、`pink`、`purple`、`gray`；可以和字色一起用：`=={yellow}{{red|重點}}==`。一個標記不能跨行，搜尋會忽略標記。
 - 文字卡（markdown 卡）2026-11-01 拿掉了：沒有新增文字卡的指令，`apply` 的 `"type": "card"` 會回錯誤。長的 markdown 用 `think article create` 存成筆記。
 - 圖片：SVG、PNG、JPEG、WebP、GIF。SVG 會轉成點陣圖，文字用 `sans-serif`，伺服器有中英文字型。

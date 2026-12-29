@@ -23,31 +23,20 @@ export interface AccountDirectory {
   active(): Account[];
   /** every account, disabled ones too, oldest first */
   all(): Account[];
-  /** a new account (an invite's); a host or Google account another account has is refused (it throws) */
-  create(account: Account, alongside?: () => void): void;
   /** a disabled account answers on no host, signs nobody in and is skipped by background work; its data stays */
   setStatus(accountId: string, status: AccountStatus): void;
-  setQuota(accountId: string, bytes: number | null): void;
-  /** its owner used it now: written at most every 10 minutes (the admin page's 上次使用) */
-  seen(accountId: string): void;
   /** its database is open, made now if it was not before (Account.dbMadeAt) */
   dbMade(accountId: string): void;
   /** reads the accounts again (after another part of the server changed them) */
   reload(): void;
 }
 
-/** an owner's use of their account is written at most this often */
-const SEEN_EVERY_MS = 10 * 60_000;
-
 /** the accounts, kept in memory: every request looks its host up here */
 export function createAccountDirectory(deps: {
   accounts: AccountRepository;
   now: () => number;
-  /** runs the writes as one (accounts.db's transaction); as they come when not given */
-  transaction?: <T>(fn: () => T) => T;
 }): AccountDirectory {
   let all: Account[] = deps.accounts.all();
-  const transaction = deps.transaction ?? (<T>(fn: () => T) => fn());
   /** PRIMARY_HOSTS' first host (the hosts are kept in no order) */
   let firstPrimaryHost: string | undefined;
   const reload = () => { all = deps.accounts.all(); };
@@ -78,32 +67,9 @@ export function createAccountDirectory(deps: {
     loginHost: (requestHost) => firstPrimaryHost ?? hostnameOf(requestHost),
     active: () => all.filter((a) => a.status === "active"),
     all: () => all,
-    create(account, alongside) {
-      try {
-        transaction(() => {
-          deps.accounts.create(account);
-          alongside?.();
-        });
-      } finally {
-        reload();
-      }
-    },
     setStatus(accountId, status) {
       deps.accounts.setStatus(accountId, status);
       reload();
-    },
-    setQuota(accountId, bytes) {
-      deps.accounts.setQuota(accountId, bytes);
-      reload();
-    },
-    seen(accountId) {
-      const account = all.find((a) => a.id === accountId);
-      const now = deps.now();
-      if (!account || (account.seenAt !== null && now - account.seenAt < SEEN_EVERY_MS)) return;
-      // in memory first, without reading every account again on a request: a write that fails (accounts.db locked) is
-      // tried again in 10 minutes, not on every request
-      all = all.map((a) => (a.id === accountId ? { ...a, seenAt: now } : a));
-      deps.accounts.markSeen(accountId, now);
     },
     dbMade(accountId) {
       if (all.find((a) => a.id === accountId)?.dbMadeAt !== null) return;

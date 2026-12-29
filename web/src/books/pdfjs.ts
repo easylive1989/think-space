@@ -4,7 +4,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 /**
  * pdf.js, set up once for this site: its worker and data files come from this site (vite-pdfjs-assets), never a CDN.
- * Only the 書庫 imports this module (lazily), so no other page downloads pdf.js.
+ * Imported lazily (a PDF opened or uploaded, in the 書庫 or 文件), so no other page downloads pdf.js.
  */
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 

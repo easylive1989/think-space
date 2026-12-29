@@ -58,9 +58,6 @@ export interface MindViewProps {
   initialFocus?: string | null;
   /** opened again, the board is where it was left (not in a panel) */
   remember?: boolean;
-  /** how much of the viewport's right and bottom a panel over it covers (AI 生成's): a node brought into view or to
-   * the middle, and the whole map fitted, go in the rest */
-  cover?: { right: number; bottom: number };
 }
 
 /** how far a mouse moves before a press on a node becomes a drag */
@@ -84,7 +81,6 @@ export const MindMapView = forwardRef<MindViewHandle, MindViewProps>(function Mi
     has: (id) => tree.byId.has(id),
     active: selected.at(-1) ?? null,
     home: () => tree.root.id,
-    cover: props.cover,
     initialFocus: props.initialFocus,
     ...(props.remember ? { remember: props.spaceId } : {}),
     onZoom: (z) => latest.current.onZoom(z),

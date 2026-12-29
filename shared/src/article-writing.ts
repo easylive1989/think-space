@@ -32,13 +32,4 @@ export function attachmentBytes(a: WriteAttachment): number {
   return a.kind === "text" ? new TextEncoder().encode(a.text).length : base64Bytes(a.base64);
 }
 
-/** the quick instructions the panel offers for a selection */
-export const REWRITE_PRESETS: readonly { label: string; instruction: string }[] = [
-  { label: "改寫", instruction: "用不同的說法改寫，意思不變。" },
-  { label: "精簡", instruction: "改得更精簡，保留重點。" },
-  { label: "擴寫", instruction: "寫得更詳細，補上說明或例子，不要加入不確定的事實。" },
-  { label: "修正文法與錯字", instruction: "只修正錯字、文法與標點，其他不改。" },
-  { label: "正式語氣", instruction: "改成較正式的書面語氣。" },
-  { label: "口語", instruction: "改成輕鬆的口語語氣。" },
-];
 

@@ -22,6 +22,3 @@ export function quoteColorOf(line: string): QuoteColor | null {
   const m = MARK_ALONE.exec(line);
   return m ? BY_MARK.get(m[1]!.toUpperCase()) ?? null : null;
 }
-
-/** a markdown line that is a quote's marker and nothing else (`> [!NOTE]`, nested quotes too) */
-export const QUOTE_MARK_RE = new RegExp(`^ {0,3}(?:>[ \\t]?)+\\[!(?:${NAMES})\\][ \\t]*$`, "gim");

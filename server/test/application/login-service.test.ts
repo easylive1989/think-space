@@ -35,7 +35,7 @@ function fakeGoogle() {
 function setup(opts: { google?: boolean; ownerEmail?: string } = {}) {
   const db = openAccountsDb(":memory:");
   const repo = createSqliteAccountRepository(db);
-  const directory = createAccountDirectory({ accounts: repo, now: () => 1000, transaction: (fn) => db.transaction(fn)() });
+  const directory = createAccountDirectory({ accounts: repo, now: () => 1000 });
   directory.ensurePrimary({ dbPath: "/d/think.db", filesDir: "/d/files", hosts: ["paul.thinkspace.page"] });
   repo.save({ id: "bob", name: "Bob", isAdmin: false, status: "active", dbPath: "/b.db", filesDir: "/b", createdAt: 2000 });
   repo.setHosts("bob", ["bob.thinkspace.page"]);

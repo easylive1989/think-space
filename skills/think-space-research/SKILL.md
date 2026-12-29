@@ -36,7 +36,7 @@ think search "<關鍵字>" [--kind space,card,article,book,highlight] [--limit <
 - 文章與筆記：`think article read <文章 id>`，全文在 `article.body`（`jq -r .article.body` 只拿內文）。
 - 卡片：搜尋結果只有片段，要全文就讀它所在的 space：`think read <spaceId> --full`，再找那個元素 id（`jq '.elements[] | select(.id == "<元素 id>")'`）。
 - 整個 space：`think read <space> --full`。框（`kind: "frame"`）的名字是分類，`frameId` 相同的卡是同一組；箭頭（`from`、`to`）是使用者畫的關係，這些常常比單張卡更能看出使用者怎麼想。
-- 畫線：`highlight.quote` 是引文開頭，`label` 是出處（書名或文章標題加位置）；`doc` 說它在哪本書（`kind: "book"`）或哪篇文章，`placements` 是放了這段畫線卡的 space。文章的畫線可以 `think article read <doc.id>` 看上下文；書的內文 CLI 讀不到。
+- 畫線：`highlight.quote` 是引文開頭，`label` 是出處（書名或文章標題加位置）；`doc` 說它在哪本書（`kind: "book"`）或哪篇文章，`placements` 是放了這段畫線卡的 space。文章的畫線可以 `think article read <doc.id>` 看上下文；有電子書檔的書用 `think book read` 讀那一頁或那一章。
 
 ## 3. 順著關聯找
 

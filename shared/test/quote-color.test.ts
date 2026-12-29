@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { QUOTE_COLORS, quoteColorOf, quoteMark, QUOTE_MARK_RE } from "../src";
+import { QUOTE_COLORS, quoteColorOf, quoteMark } from "../src";
 
 describe("quote colors", () => {
   it("are GitHub's five alerts, in the picker's order", () => {
@@ -18,10 +18,5 @@ describe("quote colors", () => {
     expect(quoteColorOf("[!INFO]")).toBeNull();
     expect(quoteColorOf("NOTE")).toBeNull();
     expect(quoteColorOf("")).toBeNull();
-  });
-
-  it("finds a quote's marker line in markdown", () => {
-    expect("> [!WARNING]\n> 小心".match(QUOTE_MARK_RE)?.[0]).toBe("> [!WARNING]");
-    expect("> 一般 [!WARNING]".match(QUOTE_MARK_RE)).toBeNull();
   });
 });

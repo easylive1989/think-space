@@ -1,6 +1,6 @@
 # 0018. 備份到 Cloudflare R2
 
-- 狀態：採用
+- 狀態：採用（刪除時也刪 R2 上的檔案：[0061](0061-trash.md)、[0089](0089-unused-images.md)）
 - 日期：2026-11-04
 - 相關：設計文件 [2026-11-04-r2-backup-design.md](../superpowers/specs/2026-11-04-r2-backup-design.md)（[`0d4c09d2`](https://github.com/easylive1989/think-space/commit/0d4c09d2)，2026-11-04）
 

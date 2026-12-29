@@ -12,8 +12,8 @@ import { leaving } from "../ui/leaving";
  * AI 生成 on a diagram's page, a mind map's or a causal loop diagram's
  * (docs/superpowers/specs/2026-11-26-mindmap-ai-connector-design.md 3.2, 2026-11-26-loop-diagram-ai-connector-design.md):
  * the agent writes the board on the server; each write (and each
- * undo) is taken in as it lands and what it wrote is shown, and with the panel shut a toast says what it did. The panel
- * and 資訊 take turns. In a panel beside what is read, narrower than a phone's layout takes (as Excalidraw's does), it is
+ * undo) is taken in as it lands and what it wrote is shown, and with the panel shut a toast says what it did.
+ * In a panel beside what is read, narrower than a phone's layout takes (as Excalidraw's does), it is
  * a drawer at the bottom; and what opens over the board starts under the title row and the tools, however many lines
  * the tools wrap to in it.
  */
@@ -39,12 +39,8 @@ export interface DiagramAgentOptions {
   owner: boolean;
   /** the page is the panel beside what is read */
   inPanel: boolean;
-  phone: boolean;
   pageEl: RefObject<HTMLDivElement | null>;
   headEl: RefObject<HTMLDivElement | null>;
-  /** 資訊 is open */
-  infoOpen: boolean;
-  closeInfo(): void;
   /** the server's copy taken in (true when it was) */
   pull(): Promise<boolean | "later">;
   /** the page is being left */

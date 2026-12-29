@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildMindNode, mindTree, type MindNode } from "@think/shared";
-import { AUTO_COLORS, BADGE, GAP, MAIN_SPACING, ROOT_GAP, SPACING, badgeAt, layoutMind } from "../src/mindmap/layout";
+import { AUTO_COLORS, BADGE, GAP, MAIN_SPACING, ROOT_GAP, SPACING, layoutMind } from "../src/mindmap/layout";
 
 const node = (id: string, parent: string | null, order: string, extra: Partial<MindNode["data"]> = {}): MindNode => {
   const n = buildMindNode({ id, text: id, parent, order });
@@ -144,8 +144,7 @@ describe("layoutMind", () => {
     expect(folded.edges.map((e) => e.to)).toEqual(["a"]);
     // the badge sits beside its outer side, and counts in the bounds
     const a = folded.nodes.get("a")!;
-    expect(badgeAt(a).x).toBeGreaterThan(a.x + a.w);
-    expect(folded.bounds.x + folded.bounds.w).toBeGreaterThanOrEqual(badgeAt(a).x + BADGE);
+    expect(folded.bounds.x + folded.bounds.w).toBeGreaterThanOrEqual(a.x + a.w + BADGE);
     const opened = layoutMind(tree, sized(), new Set(["a"]));
     expect(opened.order).toEqual(["r", "a", "a1", "x", "a2"]);
     expect(opened.nodes.get("a")!.hidden).toBeUndefined();

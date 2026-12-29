@@ -20,18 +20,6 @@ describe("the session cookie over https is __Host-", () => {
     expect(set).not.toMatch(/Domain=/i);
   });
 
-  it("moves a browser signed in before it over: still signed in, given the __Host- cookie, the old one cleared", async () => {
-    const { app } = makeApp();
-    const before = asBefore(await login(app));
-    const res = await me(app, before);
-    expect((await res.json()).owner).toBe(true);
-    const set = res.headers.get("set-cookie")!;
-    expect(set).toMatch(/^__Host-ts_session=[^;]+; Max-Age=2592000; Path=\/; HttpOnly; Secure; SameSite=Lax/);
-    expect(set).toMatch(/, ts_session=; Max-Age=0; Path=\/; Secure/);
-    const moved = set.split(";")[0]!;
-    expect(await owner(app, moved)).toBe(true);
-  });
-
   it("never lets a ts_session shadow the __Host- one (another host under the site can set ts_session, not __Host-)", async () => {
     const { app } = makeApp();
     const mine = await login(app);

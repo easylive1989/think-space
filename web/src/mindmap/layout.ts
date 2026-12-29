@@ -225,9 +225,3 @@ function treeOrder(root: Placed, nodes: Map<string, Placed>): string[] {
 }
 
 const r = (n: number) => Math.round(n * 10) / 10;
-
-/** where the fold count of a folded node is drawn: beside its outer side, centred on its line */
-export function badgeAt(p: Placed): { x: number; y: number } {
-  const y = p.depth <= 1 ? p.y + p.h / 2 : p.y + p.h;
-  return { x: p.side === -1 ? p.x - BADGE_GAP - BADGE : p.x + p.w + BADGE_GAP, y: y - BADGE / 2 };
-}

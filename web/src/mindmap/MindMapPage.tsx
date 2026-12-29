@@ -157,8 +157,7 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
   const pageEl = useRef<HTMLDivElement>(null);
   const headEl = useRef<HTMLDivElement>(null);
   const ai = useDiagramAgent({
-    spaceId: space.id, owner, inPanel: !!panel, phone, pageEl, headEl,
-    infoOpen: !!infoPanel, closeInfo: () => setInfoPanel(null),
+    spaceId: space.id, owner, inPanel: !!panel, pageEl, headEl,
     pull: () => sync.pull(), left: () => sync.left.current,
     took: (job) => {
       const tree = doc.tree();

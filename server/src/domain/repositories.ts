@@ -462,11 +462,7 @@ export interface AccountRepository {
   all(): Account[];
   /** adds the account or replaces it (its hosts, Google account, last seen and quota are kept) */
   save(account: AccountBasics): void;
-  /** a new account with its hosts and Google account; a host or Google account another account has is refused (it throws) */
-  create(account: Account): void;
   setStatus(accountId: string, status: AccountStatus): void;
-  setQuota(accountId: string, bytes: number | null): void;
-  markSeen(accountId: string, at: number): void;
   /** its database was made now (only the first time counts) */
   markDbMade(accountId: string, at: number): void;
   /** the account's hosts become these; a host another account has is refused (it throws) */

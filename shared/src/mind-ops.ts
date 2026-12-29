@@ -30,18 +30,18 @@ const ORDER_ROOM = 48;
 
 /**
  * Nodes put into the same gap again and again (Enter after the newest one, while a later sibling is there) make
- * longer and longer keys. Past ORDER_ROOM, the siblings (`kids`, without the node) get fresh short keys in the order
- * they are drawn, and the node the one at `at`: its key, and the changes to them.
+ * longer and longer keys. Past ORDER_ROOM, the siblings (`kids`, without the new ones) get fresh short keys in the
+ * order they are drawn, and the `n` new ones those at `at`: their keys, and the changes to the others.
  */
-function freshKeys(kids: readonly MindNode[], at: number): { order: string; others: Change[] } {
+function freshKeys(kids: readonly MindNode[], at: number, n: number): { orders: string[]; others: Change[] } {
   const keys: string[] = [];
   let key: string | null = null;
-  for (let i = 0; i <= kids.length; i++) keys.push((key = orderBetween(key, null)));
+  for (let i = 0; i < kids.length + n; i++) keys.push((key = orderBetween(key, null)));
   const others = kids.flatMap((k, i) => {
-    const fresh = keys[i < at ? i : i + 1]!;
+    const fresh = keys[i < at ? i : i + n]!;
     return k.data.order === fresh ? [] : [change(k, withData(k, { order: fresh }))];
   });
-  return { order: keys[at]!, others };
+  return { orders: keys.slice(at, at + n), others };
 }
 
 /**
@@ -61,14 +61,7 @@ export function keysAt(kids: readonly MindNode[], at: number, n: number): { orde
     for (let i = 0; i < n; i++) orders.push((key = orderBetween(key, next)));
   }
   if (orders.every((o) => o.length <= ORDER_ROOM)) return { orders, others: [] };
-  const keys: string[] = [];
-  let key: string | null = null;
-  for (let i = 0; i < kids.length + n; i++) keys.push((key = orderBetween(key, null)));
-  const others = kids.flatMap((k, i) => {
-    const fresh = keys[i < at ? i : i + n]!;
-    return k.data.order === fresh ? [] : [change(k, withData(k, { order: fresh }))];
-  });
-  return { orders: keys.slice(at, at + n), others };
+  return freshKeys(kids, at, n);
 }
 
 /** the parent, unfolded, when a node is put under it while it is folded */
@@ -94,7 +87,7 @@ export function addSibling(tree: Tree, id: string, newId: string, text = ""): Ch
   const next = kids.slice(kids.indexOf(n) + 1).find((k) => k.data.order > n.data.order);
   let order = orderBetween(n.data.order, next?.data.order ?? null);
   let others: Change[] = [];
-  if (order.length > ORDER_ROOM) ({ order, others } = freshKeys(kids, kids.indexOf(n) + 1));
+  if (order.length > ORDER_ROOM) ({ orders: [order], others } = freshKeys(kids, kids.indexOf(n) + 1, 1) as { orders: [string]; others: Change[] });
   const node = buildMindNode({ id: newId, text, parent, order });
   return [...others, { id: newId, before: null, after: node }];
 }
@@ -146,7 +139,7 @@ export function moveBranch(tree: Tree, id: string, parentId: string, beforeId: s
   // (siblings sharing a key, from two tabs adding at once, may still sort it next to where it was put)
   let order = orderBetween(kids[at - 1]?.data.order ?? null, kids[at]?.data.order ?? null);
   let others: Change[] = [];
-  if (order.length > ORDER_ROOM) ({ order, others } = freshKeys(kids, at));
+  if (order.length > ORDER_ROOM) ({ orders: [order], others } = freshKeys(kids, at, 1) as { orders: [string]; others: Change[] });
   return [...unfold(tree, parentId), ...others, change(n, withData(n, { parent: parentId, order }))];
 }
 

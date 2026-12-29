@@ -299,7 +299,7 @@ DOMPurify.addHook("uponSanitizeElement", (node, data) => {
   else node.setAttribute("disabled", "");
 });
 
-/** Markdown card body as HTML; sanitized because visitors see it and stored text may contain anything. */
+/** Markdown card body as HTML; sanitized because stored text may contain anything. */
 export function renderMarkdown(md: string, view: MentionView = asStored, code?: CodeHighlighter, math?: MathRenderer): string {
   let m = marked;
   if (code || math) {

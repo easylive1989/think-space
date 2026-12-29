@@ -51,7 +51,6 @@ import { useBoardReview } from "../ai/use-board-review";
 import ProposalPreview from "../canvas/ProposalPreview";
 import type { AgentJob } from "@think/shared";
 
-/** AI 生成's panel: loaded only when it is opened */
 /** a write of AI 生成 another canvas is busy with is read again this often, a few times */
 const AGENT_RETRY_MS = 3000;
 const AGENT_RETRIES = 5;
@@ -83,12 +82,9 @@ interface Loaded {
   quoteCards: Record<string, string>;
 }
 
-/** cards, and the web pages and videos EmbedView shows; one function for the canvas's lifetime (P1) */
-/** what a trial's board says when an image is dropped or pasted on it (the trial keeps no files) */
-
 /** what of the page stays in sight and reach while a proposal is looked at (styles.css hides the rest) */
-const REVIEW_SHOWN = ".canvas-preview, .diagram-review, .agent-dock, .toast, .canvas-stale, dialog";
-/** how wide the board is for the proposal's bar to stand beside the AI panel */
+const REVIEW_SHOWN = ".canvas-preview, .diagram-review, .toast, .canvas-stale, dialog";
+/** cards, and the web pages and videos EmbedView shows; one function for the canvas's lifetime (P1) */
 const validateEmbeddable = (link: string) => link.startsWith(CARD_LINK_PREFIX) || parseEmbedUrl(link) !== null;
 /** cards carry an internal thinkspace:// link; Excalidraw's link icon must not open it. Another site's, in the home-screen app, opens in Safari */
 const onLinkOpen: NonNullable<ExcalidrawProps["onLinkOpen"]> = (el, event) => {

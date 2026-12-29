@@ -26,7 +26,7 @@
 - 對外的 HTTP/HTTPS 全部走 Cloudflare Tunnel：Caddy 不對外開 80/443，也不申請 Let's Encrypt 憑證；主機對外只開 SSH 22。DNS 是橘雲 CNAME，指向 `<tunnel-id>.cfargotunnel.com`。
 - 共用 Caddyfile 的唯一來源是 [vm-ops](https://github.com/easylive1989/vm-ops) repo 的 `hosts/free-arm-vm/config/ingress/Caddyfile`。這個 repo 的 [`deploy/Caddyfile.think-space`](../deploy/Caddyfile.think-space) 只是 think 那段 site block 的參考副本。
 - 容器**不對外開 port**，只有 Caddy 進得來。登入的速率限制看 `X-Forwarded-For` 的最後一項（`compose.yml` 與 `compose.instance.yml` 設了 `TRUST_PROXY=true`，[ADR 0098](adr/0098-no-owner-defaults-trust-proxy.md)），只有流量經過 Caddy 時才正確，所以絕對不要在 `compose.yml` 加 `ports`。沒設 `TRUST_PROXY` 的伺服器不看這個 header，用連線的 IP。現在之所以正確，是靠 vm-ops Caddyfile 裡 think site block 的 `header_up X-Forwarded-For {client_ip}`：Caddy 信任 cloudflared，原本會保留原值再接上 cloudflared 的 IP，最後一項就成了所有人共用的 `172.20.0.x`。拿掉這行，所有訪客就會共用同一個限流額度。
-- image 在 Mac 上 build（和 VPS 同為 arm64），用 ssh 傳過去；VPS 上不需要原始碼或 Node。
+- image：自動部署把 commit 的原始碼傳到 VPS 的 `~/think-space/src`，在 VPS 上 build；從本機部署（`./deploy/deploy.sh`）則在 Mac 上 build（和 VPS 同為 arm64），用 ssh 傳過去。VPS 上都不需要裝 Node。
 
 ## 安全相關的設定（2026-11-01 security review 之後）
 
@@ -67,7 +67,7 @@
 
 部署經 Tailscale 連 VPS，不走公網的 SSH port：deploy job 先用 `tailscale/github-action` 加入 tailnet（臨時的 `tag:ci` 節點，job 結束就移除），再連 VPS 的 tailnet 位址（secret `VPS_TAILNET_HOST`；tailnet 以外連不到）。認證是 GitHub OIDC（workload identity federation），不需要 secret；Tailscale 那邊的 trust credential 只認這個 repo 的 `main` 分支，所以其他分支跑不了部署。tailnet 的設定與 policy 記在 vm-ops 的 `hosts/free-arm-vm/`。
 
-e2e 測試要用到 Chrome 和效能量測，所以沒有放進 GitHub Actions，仍在本機跑（`npm run e2e -w web`）。
+e2e 測試在 GitHub Actions 也跑（`.github/workflows/e2e.yml`），但只回報、不擋合併，也不擋部署（[ADR 0104](adr/0104-e2e-in-ci.md)）；合併前要通過的那次在本機跑（`npm run e2e -w web`）。
 
 ## 平常部署（從本機）
 
@@ -118,7 +118,7 @@ ssh oracle-arm docker logs -f think-space  # 即時 log
 
 - **設定或更換：** 改 VPS 的 `~/think-space/.env`，再重啟容器：`./deploy/deploy.sh restart`。換掉舊值，用舊 token 的 AI 就立刻失效。
 - **本機：** `think login --url https://<你的網址> --token-stdin`，貼上 token 後按 Ctrl-D。token 會存在 `~/.config/think-space/config.json`（權限 600）。
-- **錯誤的 token：** 和沒登入一樣：只能用連結打開公開的 space，列出 space、group 與搜尋都回 401。同一個來源錯 5 次後，一分鐘內帶 token 的請求一律回 429。
+- **錯誤的 token：** 和沒登入一樣：每一條 API 都回 401。同一個來源錯 5 次後，一分鐘內帶 token 的請求一律回 429。
 
 ## 擁有者與空間上限（`OWNER_EMAIL`、`OWNER_PASSWORD`、`QUOTA_BYTES`，2026-12-09）
 

@@ -94,10 +94,8 @@ export interface ViewportOptions {
   /** how much of the view's right and bottom a panel over it covers (AI 生成's): what is brought into view or to the
    * middle, and the whole drawing fitted, go in the rest */
   cover?: { right: number; bottom: number };
-  /** the box to show first (?focus=); absent: the whole drawing when it fits, else its (0, 0) in the middle (or, with
-   * `opening: "corner"`, its top left corner at the screen's) */
+  /** the box to show first (?focus=); absent: the whole drawing when it fits, else its (0, 0) in the middle */
   initialFocus?: string | null;
-  opening?: "middle" | "corner";
   /** the board whose view this is: opened again, it is where it was left (for as long as the site is open) */
   remember?: string;
   onZoom(zoom: number): void;
@@ -253,9 +251,7 @@ export function useViewport(o: ViewportOptions): Viewport {
       const z = left?.zoom ?? clampZoom(Math.min(1, Math.max(0.5, fz)));
       if (left) centreReq.current = { x: left.x + ((o.cover?.right ?? 0) / -2) / z, y: left.y + ((o.cover?.bottom ?? 0) / -2) / z };
       if (!centreReq.current) {
-        centreReq.current = fz >= z ? { x: b.x + b.w / 2, y: b.y + b.h / 2 }
-          : o.opening === "corner" ? { x: b.x + (clear.w / 2 - FIT_MARGIN) / z, y: b.y + (clear.h / 2 - FIT_MARGIN - HEAD) / z }
-          : { x: 0, y: 0 };
+        centreReq.current = fz >= z ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : { x: 0, y: 0 };
       }
       prevGeom.current = null;
       setZoom(z);

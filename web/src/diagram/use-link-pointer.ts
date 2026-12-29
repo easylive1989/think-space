@@ -34,8 +34,6 @@ export interface LinkPointerOptions {
   onPlus(id: string): void;
   onMention(id: string): void;
   onEdit(id: string): void;
-  /** a double click on a link opens it too */
-  editLinks: boolean;
   /** a loop diagram's marks: a click lights one, or puts the light out */
   marks?: { lit: string | null; onLight(key: string | null): void };
 }
@@ -192,8 +190,7 @@ export function useLinkPointer(o: LinkPointerOptions) {
   const onDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     if (!editable || connecting || target.closest("a.mention, button, input")) return;
-    const item = itemOf(target);
-    const id = item?.node ?? (o.editLinks ? item?.link : undefined);
+    const id = itemOf(target)?.node;
     if (id) o.onEdit(id);
   };
 

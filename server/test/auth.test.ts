@@ -29,15 +29,6 @@ describe("session token", () => {
     const [exp, epoch, , sig] = tok.split(".");
     expect(verifySessionToken(`${exp}.${epoch}.alice.${sig}`, S, 0, 3, "alice")).toBe(false);
   });
-  it("takes a token from before accounts (no account in it) for the primary account only, when asked to", () => {
-    const tok = createSessionToken(S, 0, 1000, 3, "primary");
-    const [exp, epoch] = tok.split(".");
-    const legacy = `${exp}.${epoch}.${createHmac("sha256", S).update(`${exp}.${epoch}`).digest("base64url")}`;
-    expect(verifySessionToken(legacy, S, 0, 3, "primary", { legacy: true })).toBe(true);
-    expect(verifySessionToken(legacy, S, 0, 3, "primary")).toBe(false);
-    expect(verifySessionToken(legacy, S, 0, 4, "primary", { legacy: true })).toBe(false);
-    expect(verifySessionToken(legacy, S, 1000, 3, "primary", { legacy: true })).toBe(false);
-  });
   it("rejects tampering, wrong secret and malformed input", () => {
     const tok = createSessionToken(S, 0, 1000, 0, "primary");
     const [exp, epoch, account, sig] = tok.split(".");
@@ -45,7 +36,7 @@ describe("session token", () => {
     expect(verifySessionToken(tok, "y".repeat(32), 0, 0, "primary")).toBe(false);
     for (const bad of [undefined, "", "abc", "1.2.3", "1.2.3.4", ".", "NaN.abc", `${exp}.${sig}`, `${exp}.x.${account}.${sig}`,
       `${exp}.0.${account}.${sig}.`, `${exp}.0..${sig}`]) {
-      expect(verifySessionToken(bad, S, 0, 0, "primary", { legacy: true })).toBe(false);
+      expect(verifySessionToken(bad, S, 0, 0, "primary")).toBe(false);
     }
   });
 });

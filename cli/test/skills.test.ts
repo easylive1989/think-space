@@ -18,15 +18,18 @@ function frontmatter(md: string): Record<string, string> {
   return Object.fromEntries(m[1]!.split("\n").map((l) => l.match(/^(\w+):\s*(.*)$/)).filter(Boolean).map((x) => [x![1]!, x![2]!.trim()]));
 }
 
-/** every `think <command>` a document tells an AI to run must exist */
+/** every `think <command>` a document tells an AI to run must exist, its second word too where the command has one */
 function unknownCommands(md: string): string[] {
-  const names = new Set(COMMANDS.map((c) => c.name));
+  const names = COMMANDS.map((c) => c.name);
+  const groups = new Set(names.filter((n) => n.includes(" ")).map((n) => n.split(" ")[0]!));
   const unknown: string[] = [];
-  for (const m of md.matchAll(/\bthink ((?:space|add|group|folder|article|feed|inbox|card) [a-z]+|[a-z][a-z-]*)/g)) {
-    const cmd = m[1]!;
-    // the start of a longer one (think article translation set) counts
-    const known = names.has(cmd) || names.has(cmd.split(" ")[0]!) || [...names].some((name) => name.startsWith(`${cmd} `));
-    if (!known) unknown.push(cmd);
+  for (const m of md.matchAll(/\bthink ([a-z][a-z-]*)(?: ([a-z][a-z-]*))?/g)) {
+    const [, first, second] = m as unknown as [string, string, string | undefined];
+    const known = groups.has(first) && second !== undefined
+      // the start of a longer one (think article translation set) counts
+      ? names.some((n) => n === `${first} ${second}` || n.startsWith(`${first} ${second} `))
+      : names.some((n) => n === first || n.startsWith(`${first} `));
+    if (!known) unknown.push(second && groups.has(first) ? `${first} ${second}` : first);
   }
   return unknown;
 }
