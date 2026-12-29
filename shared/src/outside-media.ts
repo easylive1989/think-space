@@ -143,15 +143,19 @@ export function withoutOutsideMedia(text: string, { was = "", before = "", after
   // then every other place one could begin
   const code = codeOf(worded);
   looks = looksCode(worded);
+  let line = { from: 0, end: 0, words: "", there: false };
   /** on a line that was there as it is, and over within it */
   const wasThere = (at: number, whole: RegExp) => {
-    if (!lines.size) return false;
-    const from = worded.lastIndexOf("\n", at) + 1;
-    const end = worded.indexOf("\n", at);
-    const line = worded.slice(from, end < 0 ? undefined : end);
-    if (!lines.has(line)) return false;
-    whole.lastIndex = at - from;
-    return whole.test(line);
+    // a line is looked up once, however many places it has
+    if (at >= line.end) {
+      const from = worded.lastIndexOf("\n", at) + 1;
+      const end = worded.indexOf("\n", at);
+      const words = worded.slice(from, end < 0 ? undefined : end);
+      line = { from, end: from + words.length, words, there: lines.has(words) };
+    }
+    if (!line.there) return false;
+    whole.lastIndex = at - line.from;
+    return whole.test(line.words);
   };
   const cleaned = worded.replace(/!(?=\[)|</g, (found, at: number) => {
     if (code(at)) return found;
