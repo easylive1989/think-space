@@ -87,6 +87,17 @@ describe("設定 › 帳號", () => {
       expect(kept()).toBe(1);
     });
 
+    it("keeps what another tab typed after the question", async () => {
+      typed("一", "二");
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      mocks.logout.mockImplementation(async () => { writeDraft(localStorage, "a1", { title: "二", body: "再打的", base: 1, at: 99 }); });
+      const at = show();
+      fireEvent.click(screen.getByRole("button", { name: "登出" }));
+      await waitFor(() => expect(at.history.at(-1)).toBe("/"));
+      expect(readDraft(localStorage, "a0")).toBeNull();
+      expect(readDraft(localStorage, "a1")?.body).toBe("再打的");
+    });
+
     it("asks once for every device, saying both", async () => {
       typed("一");
       mocks.logoutAll.mockResolvedValue(undefined);

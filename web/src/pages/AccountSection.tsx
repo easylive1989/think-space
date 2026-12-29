@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { api } from "../api/client";
-import { dropDraft, listDrafts } from "../reader/article-draft";
+import { dropDraft, listDrafts, readDraft } from "../reader/article-draft";
 import { deviceStorage } from "../ui/device-storage";
 import { sizeText } from "./backup-usage";
 import { useAuth } from "../auth/auth";
@@ -37,8 +37,11 @@ export function AccountSection() {
     } else if (everywhere && !(await confirmFirst(t("pages.logoutAllConfirm"), t("pages.logoutAll")))) return;
     if (!(await mayLeave("logout"))) return;
     await (everywhere ? logoutAll() : logout());
-    // only once signed out: a sign-out that failed loses nothing
-    for (const { articleId } of drafts) dropDraft(deviceStorage(), articleId);
+    // only once signed out (a sign-out that failed loses nothing), and only what was asked about: words typed in
+    // another tab since are kept
+    for (const { articleId, draft } of drafts) {
+      if (readDraft(deviceStorage(), articleId)?.at === draft.at) dropDraft(deviceStorage(), articleId);
+    }
     navigate("/");
   };
   return (

@@ -132,7 +132,7 @@ export function openTarget(s: SpaceTargetSummary, currentSpaceId?: string): { sp
 /** an article (or note) in the reading area; only the owner ever gets one */
 export interface ArticleSummary {
   status: "ok"; id: string; kind: "article"; label: string;
-  /** its folders from the top, joined with " / "; "" when it is in none (and always to a visitor) */
+  /** its folders from the top, joined with " / "; "" when it is in none */
   folderPath: string;
   /** looked up (not searched nor offered): its summary, else the start of its words, as its 文章卡 shows it */
   excerpt?: string;
