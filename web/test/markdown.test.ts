@@ -133,22 +133,22 @@ describe("markdown", () => {
     expect(html).toContain("<li>一</li>");
   });
 
-  it("renders sticky text as plain text with line breaks", () => {
+  it("renders sticky text with its line breaks, HTML as typed", () => {
     expect(renderSticky("第一行\n<i>第二行</i> [[a|A]]"))
-      .toBe('第一行<br>&lt;i&gt;第二行&lt;/i&gt; <a class="mention" data-mention="a">A</a>');
+      .toBe('<p>第一行<br>&lt;i&gt;第二行&lt;/i&gt; <a class="mention" data-mention="a">A</a></p>');
   });
 
   it("renders a sticky note's title first, as plain text", () => {
     expect(renderSticky("內文", undefined, "<b>複利</b> [[a|A]]"))
-      .toBe('<div class="card-title">&lt;b&gt;複利&lt;/b&gt; [[a|A]]</div>內文');
-    expect(renderSticky("內文", undefined, "")).toBe("內文");
+      .toBe('<div class="card-title">&lt;b&gt;複利&lt;/b&gt; [[a|A]]</div><p>內文</p>');
+    expect(renderSticky("內文", undefined, "")).toBe("<p>內文</p>");
   });
 
   it("renders mentions through the view", () => {
     const view: MentionView = (id) => id === "x"
       ? { label: "已刪除的內容", className: "mention mention-deleted" } : { label: "新名", className: "mention" };
     expect(renderSticky("[[a|舊名]] [[x|舊]]", view))
-      .toBe('<a class="mention" data-mention="a">新名</a> <a class="mention mention-deleted" data-mention="x">已刪除的內容</a>');
+      .toBe('<p><a class="mention" data-mention="a">新名</a> <a class="mention mention-deleted" data-mention="x">已刪除的內容</a></p>');
     expect(renderMarkdown("[[a|舊名]]", view)).toContain(">新名</a>");
   });
 
@@ -204,9 +204,9 @@ describe("markdown", () => {
     expect(renderMarkdown("`=={yellow}x==`")).toContain("<code>=={yellow}x==</code>");
     expect(renderMarkdown("=={foo}x== a == b")).not.toContain("data-background");
     expect(renderSticky("a=={gray}<b>{{red|c}}==\n=={blue}[[m|M]]=="))
-      .toBe('a<span class="tb tb-gray" data-background="gray">&lt;b&gt;</span>'
-        + '<span class="tb tb-gray" data-background="gray"><span class="tc tc-red" data-color="red">c</span></span><br>'
-        + '<span class="tb tb-blue" data-background="blue"><a class="mention" data-mention="m">M</a></span>');
+      .toBe('<p>a<span class="tb tb-gray" data-background="gray">&lt;b&gt;'
+        + '<span class="tc tc-red" data-color="red">c</span></span><br>'
+        + '<span class="tb tb-blue" data-background="blue"><a class="mention" data-mention="m">M</a></span></p>');
   });
 
   it("keeps a typed == from ending the background early", async () => {
@@ -225,7 +225,7 @@ describe("markdown", () => {
   });
 
   it("escapes sticky mention labels exactly once", () => {
-    expect(renderSticky("[[a|<x> & y]]")).toBe('<a class="mention" data-mention="a">&lt;x&gt; &amp; y</a>');
+    expect(renderSticky("[[a|<x> & y]]")).toBe('<p><a class="mention" data-mention="a">&lt;x&gt; &amp; y</a></p>');
   });
 
   it("keeps a markdown table through the editor", () => {
@@ -250,8 +250,8 @@ describe("markdown", () => {
 
   it("colors part of a sticky, mentions and escaping included", () => {
     expect(renderSticky("{{red|股票市場}}表現\n{{blue|<b> [[a|A]]}} {{foo|x}}"))
-      .toBe('<span class="tc tc-red" data-color="red">股票市場</span>表現<br>'
-        + '<span class="tc tc-blue" data-color="blue">&lt;b&gt; <a class="mention" data-mention="a">A</a></span> {{foo|x}}');
+      .toBe('<p><span class="tc tc-red" data-color="red">股票市場</span>表現<br>'
+        + '<span class="tc tc-blue" data-color="blue">&lt;b&gt; <a class="mention" data-mention="a">A</a></span> {{foo|x}}</p>');
   });
 
   it("colors part of a markdown card, markdown inside the span included", () => {
@@ -261,7 +261,7 @@ describe("markdown", () => {
   });
 
   it("marks colored spans with their color, so copying from a card keeps it", () => {
-    expect(renderSticky("{{red|x}}")).toBe('<span class="tc tc-red" data-color="red">x</span>');
+    expect(renderSticky("{{red|x}}")).toBe('<p><span class="tc tc-red" data-color="red">x</span></p>');
     expect(renderMarkdown("{{red|x}}")).toContain('data-color="red"');
   });
 

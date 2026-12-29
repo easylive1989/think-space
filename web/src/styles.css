@@ -189,6 +189,9 @@ body { background: var(--bg); }
 .card h2 { font-size: 1.143em; margin: 10px 0 4px; }
 .card h3 { font-size: 1em; margin: 8px 0 4px; }
 .card p { margin: 0 0 8px; }
+/* a sticky note's markdown ends where its last words do */
+.card.sticky > :last-child, .card.sticky > div > :last-child { margin-bottom: 0; }
+.card.sticky > :first-child, .card.sticky > div > :first-child { margin-top: 0; }
 .card ul, .card ol { margin: 0 0 8px; padding-left: 18px; }
 .card code { background: var(--gray-50); padding: 0 3px; border-radius: var(--radius-xs); font-size: 0.929em; }
 .card pre { background: var(--gray-50); padding: 6px 8px; border-radius: var(--radius-sm); overflow: auto; }
@@ -220,11 +223,11 @@ body { background: var(--bg); }
 .tb-pink { background: var(--tb-pink); }
 .tb-purple { background: var(--tb-purple); }
 .tb-gray { background: var(--tb-gray); }
-.card a.mention {
+.card :is(a.mention, a.card-link) {
   color: var(--accent); cursor: pointer; text-decoration: underline;
   text-decoration-color: var(--mention-underline); text-underline-offset: 2px;
 }
-.card a.mention:hover { text-decoration-color: currentColor; }
+.card :is(a.mention, a.card-link):hover { text-decoration-color: currentColor; }
 .card.editing { outline: 2px solid var(--accent); outline-offset: -1px; }
 /* a highlight's card: a paper of its colour (the sticky note of that colour), a quotation mark, the quote, its source under it */
 .card.quote { background: var(--hl-paper); }
@@ -1093,8 +1096,8 @@ button.link:hover:not(:disabled) { background: var(--bg-hover); color: var(--acc
 .relations-panel p { margin: 0; }
 .relation { display: flex; gap: 6px; align-items: baseline; padding: 3px 0; }
 .relation-space { color: var(--muted); font-size: var(--text-xs); }
-/* mention links answer clicks even while their card is not active (Excalidraw disables pointer events on inactive cards) */
-.card a.mention { pointer-events: auto; }
+/* mentions and links answer clicks even while their card is not active (Excalidraw disables pointer events on inactive cards) */
+.card :is(a.mention, a.card-link) { pointer-events: auto; }
 /* a card on a board: Excalidraw's box for it neither clips nor rounds it, so the card's own corners and shadow show
    (its canvas draws nothing behind a card: web/scripts/patch-excalidraw.mjs) */
 .canvas-page .excalidraw__embeddable-container .excalidraw__embeddable-container__inner { overflow: visible; border-radius: 0; }

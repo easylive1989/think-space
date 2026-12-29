@@ -1,8 +1,8 @@
 import { NOT_CARD_BOX } from "../domain/card-box";
 import type Database from "better-sqlite3";
 import {
-  cardFullText,
-  htmlText, isSpaceKind, pdfText, markdownLines, plainText, type ArticleHit, type EbookHit, type ElementHit, type HighlightHit, type SearchResult,
+  cardFullText, cardTitle,
+  htmlText, isSpaceKind, pdfText, markdownAsText, markdownLines, plainText, type ArticleHit, type EbookHit, type ElementHit, type HighlightHit, type SearchResult,
   type Snippet, type SpaceHit,
 } from "@think/shared";
 import type { RelationsReader } from "../infrastructure/sqlite/relations";
@@ -167,7 +167,9 @@ export function createSearcher(db: Database.Database, relations: RelationsReader
         cards.add(row.card);
         elements.push({
           element: rel.element,
-          snippet: buildSnippet(text, terms),
+          // a sticky note's text is markdown: its words, without the marks (its title is plain text)
+          snippet: row.kind === "sticky"
+            ? readableSnippet([cardTitle({ kind: row.kind, data: readData(row.data) }), markdownAsText(plainText(row.text))].filter(Boolean).join("\n"), () => text, terms) : buildSnippet(text, terms),
           relations: { mentions: rel.mentions, mentionedBy: rel.mentionedBy, arrows: rel.arrows },
         });
       }

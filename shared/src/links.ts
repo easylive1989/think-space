@@ -1,3 +1,4 @@
+import { markdownLines } from "./markdown-text";
 import type { EbookFormat, ElementInput, ElementKind, HighlightColor, HighlightDoc, HighlightRecord, SpaceKind } from "./model";
 
 /**
@@ -93,7 +94,8 @@ export function elementLabel(el: Pick<ElementInput, "kind" | "text"> & { data?: 
   if (el.kind === "reading") return "文章卡";
   const title = cardTitle(el);
   if (title) return title;
-  const line = firstLine(el.text.split("\n"));
+  // a sticky note is markdown (docs/adr/0128): named by the words it shows, or as written when it shows none (`---`)
+  const line = (el.kind === "sticky" ? firstLine(markdownLines(el.text)) : undefined) ?? firstLine(el.text.split("\n"));
   return line ? Array.from(line).slice(0, 100).join("") : (UNTITLED[el.kind] ?? `[${el.kind}]`);
 }
 

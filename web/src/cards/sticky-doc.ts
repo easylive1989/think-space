@@ -8,7 +8,7 @@ import { TextBackgroundMark } from "./text-background-mark";
 import { CompositionGuard } from "./composition-guard";
 
 /**
- * A sticky note is plain text, so its editor knows only lines (paragraphs, or line breaks from Shift+Enter and
+ * A sticky note is edited as the text it is stored as (its markdown is drawn when not editing), so its editor knows only lines (paragraphs, or line breaks from Shift+Enter and
  * pasted <br>), mentions, colors and backgrounds (文字底色): no markdown,
  * nothing pasted brings bold or headings along, and `*` or `#` stay as typed.
  */

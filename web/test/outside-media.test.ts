@@ -26,4 +26,4 @@ it("lets nothing load from elsewhere, whatever pieces of markdown are put togeth
     const now = joinedApart(before, put, after);
     if (!reachesMedia(`${before}舊${after}`, now, before.length, put)) expect(bad(now), JSON.stringify([before, t, after])).toBe(false);
   }
-});
+}, 20_000); // 1500 texts take a few seconds: more beside the other suites

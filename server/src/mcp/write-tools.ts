@@ -384,7 +384,7 @@ export function registerWriteTools(server: McpServer, { services, site, canWrite
     inputSchema: {
       space: z.string().min(1).describe("白板的 id 或完整名稱"), id: z.string().min(1).describe("元素的 id"),
       version: z.number().int().min(0).describe("read_space 給的 version"),
-      text: text.optional().describe("新的整段文字（便利貼與獨立文字；不改文字就不要給，read_space 沒給 full 時長的文字是截斷的）"),
+      text: text.optional().describe("新的整段文字（便利貼與獨立文字；便利貼是 markdown；不改文字就不要給，read_space 沒給 full 時長的文字是截斷的）"),
       title: cardTitleInput.optional(),
       label: nativeText.optional().describe("矩形、菱形、橢圓裡的字（空字串拿掉）"),
       color, x: coordinate.optional(), y: coordinate.optional(), ...size,
