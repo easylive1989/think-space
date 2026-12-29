@@ -362,7 +362,11 @@ function WallItem({ card, onOpen, onEdit, onPlace, onDelete, focused, itemRef }:
   return (
     <li ref={itemRef} className={`wall-card wall-${card.kind}${focused ? " focused" : ""}`} {...(focused ? { "aria-current": "true" as const } : {})}>
       {/* the face opens the card (in no board: its editor); the links below say (and open) each place it is in */}
-      <div className="wall-card-face" onClick={() => { if (href) onOpen(href); else if (card.kind === "sticky") onEdit(); }}>
+      <div className="wall-card-face" onClick={(e) => {
+        // a link in a sticky note opens its own page
+        if ((e.target as HTMLElement).closest("a.card-link")) return;
+        if (href) onOpen(href); else if (card.kind === "sticky") onEdit();
+      }}>
         <Face card={card} />
       </div>
       <div className="wall-card-foot">

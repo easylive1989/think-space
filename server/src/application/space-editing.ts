@@ -34,7 +34,7 @@ export const fill = z.enum(Object.keys(FILL_COLORS) as [string, ...string[]]).op
 export const points = z.array(z.tuple([coordinate, coordinate])).min(2).max(MAX_LINE_POINTS).describe("白板座標的點 [[x, y], …]，至少 2 點");
 export const nativeText = z.string().max(MAX_NATIVE_TEXT);
 export const ITEM = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("sticky"), ref, title: cardTitleInput.optional(), text, ...at, ...size, color, frame: inFrame }).describe("便利貼（預設 200×200）"),
+  z.object({ type: z.literal("sticky"), ref, title: cardTitleInput.optional(), text, ...at, ...size, color, frame: inFrame }).describe("便利貼（預設 200×200）；text 是 markdown（標題、清單、引用、粗體、連結），換行照樣換行"),
   z.object({ type: z.literal("frame"), ref, name: z.string().max(200), ...at, width: size.width, height: size.height }).describe("框（預設 800×600）"),
   z.object({
     type: z.literal("embed"), ref, url: z.string().min(1).max(2000), title: z.string().max(200).optional(), ...at, ...size, frame: inFrame,
