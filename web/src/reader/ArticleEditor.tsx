@@ -14,6 +14,7 @@ import { ArticleToolbar } from "./ArticleToolbar";
 import { deviceStorage } from "../ui/device-storage";
 import { dropDraft, readDraft, writeDraft } from "./article-draft";
 import { bookmarkAddress } from "@think/shared";
+import { stayAtEnd } from "./stay-at-end";
 import { isPastedLink, pasteLink, putBookmark, setBookmarkPreview } from "./bookmarks";
 import { t } from "../i18n";
 import { showSiteOnly } from "../trial/site-only";
@@ -120,7 +121,7 @@ export function ArticleEditor(props: {
     })],
     content: start.body,
     contentType: "markdown",
-    autofocus: start.body === "" ? false : "start",
+    autofocus: false,
     editorProps: {
       // the caret is kept clear of the sticky editing bar at the top (up to ~135px on a phone) and of a phone's tab bar
       // at the bottom: ProseMirror scrolls the selection into view against the window's edges, not the page's padding
@@ -143,6 +144,15 @@ export function ArticleEditor(props: {
     },
   }));
   const editor = useEditor(options);
+  useEffect(() => {
+    if (!editor || start.body === "") return;
+    // 編輯 goes on at the article's end: the caret there, and the page scrolled to it (2026-12-29, Paul's ask).
+    // The empty line under a code block or a table that ends the article is only put in with a first transaction:
+    // without one before it, the caret would land in the code
+    editor.view.dispatch(editor.state.tr);
+    editor.commands.focus("end");
+    return stayAtEnd(editor, editor.view.dom);
+  }, [editor]);
   // the editor's handlers are made once; they reach the current addImages (which needs the editor) through this
   const addImagesRef = useRef(addImages);
   addImagesRef.current = addImages;
