@@ -81,7 +81,7 @@ const MAX_ENCODINGS = 2;
 
 /** what undoes each content encoding, last applied first */
 function unpackers(res: IncomingMessage): Duplex[] {
-  const encodings = (res.headers["content-encoding"] ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const encodings = (res.headers["content-encoding"] ?? "").split(",").map((e) => e.trim().toLowerCase()).filter((e) => e && e !== "identity");
   if (encodings.length > MAX_ENCODINGS) throw new ImportError("fetch_failed", "packed too many times");
   return encodings.reverse().flatMap((encoding) => {
     if (encoding === "gzip" || encoding === "x-gzip") return [createGunzip()];
@@ -100,7 +100,7 @@ async function readAnswer(res: IncomingMessage, url: URL, opts: Resolved, signal
     return typeof v === "string" && v ? v : undefined;
   };
   const meta = { contentType: header("content-type"), etag: header("etag"), lastModified: header("last-modified") };
-  if (status === 304 && Object.keys(opts.headers).length > 0) return { url: url.href, status: 304, bytes: Buffer.alloc(0), ...defined(meta) };
+  if (status === 304 && !sink && Object.keys(opts.headers).length > 0) return { url: url.href, status: 304, bytes: Buffer.alloc(0), ...defined(meta) };
   if (status < 200 || status >= 300) throw new ImportError("fetch_failed", `HTTP ${status}`);
   const type = res.headers["content-type"];
   if (opts.types && type && !opts.types.some((t) => type.toLowerCase().includes(t))) throw new ImportError("not_html", type);
@@ -152,6 +152,10 @@ function getOnce(url: URL, opts: Resolved, signal: AbortSignal, sink?: WriteStre
         .finally(() => res.destroy());
     });
     req.on("error", reject);
+    // a protocol switch nobody asked for: without this Node drops the connection and says nothing
+    req.on("upgrade", (_res, socket) => { socket.destroy(); reject(new ImportError("fetch_failed", "HTTP 101")); });
+    // and whatever else a connection does, the deadline ends the wait
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     req.end();
   });
 }

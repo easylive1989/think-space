@@ -34,6 +34,7 @@ beforeAll(async () => {
     if (path === "/slow") return setTimeout(() => html("late"), 2000);
     if (path === "/gzip") return html(gzipSync("<p>zipped</p>"), { "content-encoding": "gzip" });
     if (path === "/twice") return html(gzipSync(gzipSync("<p>twice</p>")), { "content-encoding": "gzip, gzip" });
+    if (path === "/as-is") return html(gzipSync("<p>as is</p>"), { "content-encoding": "identity, gzip, identity" });
     if (path === "/br") return html(brotliCompressSync("<p>brotli</p>"), { "content-encoding": "br" });
     if (path === "/bad-hop") { res.writeHead(302, { location: "http://[" }); return res.end(); }
     if (path === "/twice-broken") return html("not packed at all", { "content-encoding": "gzip, gzip" });
@@ -49,6 +50,8 @@ beforeAll(async () => {
       const more = setInterval(() => res.write("x".repeat(1000)), 5);
       return void res.on("close", () => { clearInterval(more); closed.push(path); });
     }
+    if (path === "/switches") { res.writeHead(101, { upgrade: "x", connection: "upgrade" }); return res.end(); }
+    if (path === "/unchanged") { res.writeHead(304); return res.end(); }
     if (path === "/audio") {
       res.writeHead(200, { "content-type": "audio/mpeg", "x-encoding-asked": String(req.headers["accept-encoding"]) });
       return res.end(Buffer.alloc(300_000, 7));
@@ -114,6 +117,7 @@ describe("fetchPage", () => {
     expect((await fetchPage(`${base}/gzip`, open)).html).toBe("<p>zipped</p>");
     expect((await fetchPage(`${base}/br`, open)).html).toBe("<p>brotli</p>");
     expect((await fetchPage(`${base}/twice`, open)).html).toBe("<p>twice</p>");
+    expect((await fetchPage(`${base}/as-is`, open)).html).toBe("<p>as is</p>");
     expect((await fetchPage(`${base}/big5`, open)).html).toContain("中文");
     expect((await fetchPage(`${base}/big5-header`, open)).html).toContain("中文");
   });
@@ -131,6 +135,10 @@ describe("fetchPage", () => {
   it("does not wait for the rest of a compressed answer that was cut off or stalls", async () => {
     expect(await code(fetchPage(`${base}/gzip-cut`, open))).toBe("fetch_failed");
     expect(await code(fetchPage(`${base}/gzip-stalls`, { ...open, timeoutMs: 200 }))).toBe("timeout");
+  });
+
+  it("fails at once on an answer that switches to another protocol", async () => {
+    expect(await code(fetchPage(`${base}/switches`, open))).toBe("fetch_failed");
   });
 
   it("does not go on downloading an answer it has no use for", async () => {
@@ -169,6 +177,9 @@ describe("fetchToFile", () => {
     expect(existsSync(join(dir, "g.mp3"))).toBe(false);
     expect(await code(fetchToFile(`${base}/gzip-cut`, join(dir, "i.mp3"), open))).toBe("fetch_failed");
     expect(existsSync(join(dir, "i.mp3"))).toBe(false);
+    // nothing asked whether it changed: there is no file to keep
+    expect(await code(fetchToFile(`${base}/unchanged`, join(dir, "j.mp3"), open))).toBe("fetch_failed");
+    expect(existsSync(join(dir, "j.mp3"))).toBe(false);
   });
 
   it("follows the longer redirect chains podcast trackers make", async () => {
