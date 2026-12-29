@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  AGENT_MAX_SELECTED, describeMindMap, MIND_CHANGE_MAX, MindDraft, mindNodesOf, mindTree, PREVIEW, type AgentStart, type ElementRecord, type SpaceRecord,
+  AGENT_MAX_SELECTED, describeMindMap, MIND_CHANGE_MAX, MindDraft, mindNodesOf, mindTree, mindUndoKept, PREVIEW, type AgentStart, type ElementInput, type ElementRecord, type SpaceRecord,
 } from "@think/shared";
 import type { AgentContext } from "../agent-job-service";
 import type { AgentTool } from "../agent-loop";
@@ -47,31 +47,13 @@ const DELETE = z.object({ ids: z.array(z.string().min(1).max(100)).min(1).max(MI
 /**
  * What an undo on a mind map leaves as it is, looking at the map as the undo would leave it: a node it would put back
  * under itself (round a node changed since, which stays where it is now), and a node it would delete that has a node
- * under it that stays (put there since, or changed since), with what is above it.
+ * under it that stays (put there since, or changed since), with what is above it. Proved: shared/src/mind-undo.ts.
  */
 export function keepOnUndo({ deletes, restores, elements }: UndoPlan): Set<string> {
-  const kept = new Set<string>();
-  const now = new Map(mindNodesOf(elements).map((n) => [n.id, n.data.parent]));
-  const back = new Map(mindNodesOf([...restores.values()]).map((n) => [n.id, n.data.parent]));
-  const parentOf = (id: string) => (back.has(id) && !kept.has(id) ? back.get(id)! : now.get(id) ?? null);
-  // a loop: each node put back on it stays where it is now, until there is none (each round leaves one at least)
-  for (let looped = true; looped;) {
-    looped = false;
-    for (const id of back.keys()) {
-      if (kept.has(id)) continue;
-      const passed = new Set<string>();
-      for (let p = parentOf(id); p !== null && !passed.has(p); p = parentOf(p)) {
-        if (p === id) { kept.add(id); looped = true; break; }
-        passed.add(p);
-      }
-    }
-  }
-  const live = new Set([...now.keys(), ...back.keys()]);
-  for (const id of live) {
-    if (deletes.has(id)) continue;
-    for (let p = parentOf(id); p !== null && deletes.has(p) && !kept.has(p); p = parentOf(p)) kept.add(p);
-  }
-  return kept;
+  const parents = (from: readonly Pick<ElementInput, "id" | "kind" | "text" | "data">[]) => new Map(mindNodesOf(from).map((n) => [n.id, n.data.parent ?? ""]));
+  const now = parents(elements);
+  const back = parents([...restores.values()]);
+  return mindUndoKept([...new Set([...now.keys(), ...back.keys()])], now, back, deletes);
 }
 
 /**

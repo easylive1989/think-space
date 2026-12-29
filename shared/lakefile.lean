@@ -12,6 +12,7 @@ lean_lib Shared where
   srcDir := "src"
   roots := #[
     `«block-pick.types», `«block-pick.spec», `«block-pick.def», `«block-pick.proof»,
+    `«mind-undo.spec», `«mind-undo.def», `«mind-undo.proof»,
     `«ways»,
     `«mind-declined.spec», `«mind-declined.def», `«mind-declined.proof»,
     `«mind-parents.spec», `«mind-parents.def», `«mind-parents.proof»]

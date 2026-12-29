@@ -50,11 +50,10 @@ def isFine (was next : Std.HashMap String String) (out : Std.HashSet String) (x 
 /-- Of the nodes from `i` on, round and round, all but the next `toLook` are fine. -/
 def looked (nodes : Array String) (was next : Std.HashMap String String) (out : Std.HashSet String)
     (i toLook : Nat) : Prop :=
-  ∀ d, toLook ≤ d → d < nodes.size → isFine was next out nodes[(i + d) % nodes.size]!
+  roundOf nodes (isFine was next out) i toLook
 
 /-- What gets less with every node looked at, and with every one left out. -/
-def toSettle (nodes : Array String) (out : Std.HashSet String) (toLook : Nat) : Nat :=
-  notIn nodes out * (nodes.size + 1) + toLook
+def toSettle (nodes : Array String) (out : Std.HashSet String) (toLook : Nat) : Nat := toSettleIn nodes out toLook
 
 /-- The way up from `x` so far (`walkedUp`). -/
 def wentUp (was next : Std.HashMap String String) (out : Std.HashSet String) (x «at» : String) (pastTop back : Bool)
@@ -118,33 +117,19 @@ theorem leftOut_more (was next : Std.HashMap String String) (declined : Array St
     exact there y p
 
 theorem looked_start (nodes : Array String) (was next : Std.HashMap String String) (out : Std.HashSet String) (i : Nat) :
-    looked nodes was next out i nodes.size := fun d h h' => absurd h (by omega)
+    looked nodes was next out i nodes.size := roundOf_start _ _ _
 
 /-- One node on, round and round. -/
 theorem looked_step (nodes : Array String) (was next : Std.HashMap String String) (out : Std.HashSet String)
     (i toLook : Nat) (hi : i < nodes.size) (pos : 0 < toLook) (h : looked nodes was next out i toLook)
     (fine : isFine was next out nodes[i]!) :
-    looked nodes was next out (if i + 1 = nodes.size then 0 else i + 1) (toLook - 1) := by
-  intro d hd hd'
-  have on : ((if i + 1 = nodes.size then 0 else i + 1) + d) % nodes.size = (i + (d + 1)) % nodes.size := by
-    split
-    · rename_i e
-      rw [show i + (d + 1) = nodes.size + d by omega, Nat.add_mod_left, Nat.zero_add]
-    · rw [show i + 1 + d = i + (d + 1) by omega]
-  rw [on]
-  by_cases last : d + 1 = nodes.size
-  · rw [last, Nat.add_mod_right, Nat.mod_eq_of_lt hi]
-    exact fine
-  · exact h (d + 1) (by omega) (by omega)
+    looked nodes was next out (if i + 1 = nodes.size then 0 else i + 1) (toLook - 1) :=
+  roundOf_step _ _ _ _ hi pos h fine
 
 theorem looked_all (nodes : Array String) (was next : Std.HashMap String String) (out : Std.HashSet String) (i : Nat)
     (all : holdsAll nodes was next) (hi : i < nodes.size ∨ nodes.size = 0) (h : looked nodes was next out i 0) (x : String)
-    (there : settled was next out x ≠ none) : isFine was next out x := by
-  obtain ⟨k, hk, e⟩ := Array.getElem_of_mem (settled_node nodes was next out all x there)
-  have := h ((k + nodes.size - i) % nodes.size) (by omega) (Nat.mod_lt _ (by omega))
-  rw [Nat.add_mod_mod, show i + (k + nodes.size - i) = k + nodes.size by omega, Nat.add_mod_right, Nat.mod_eq_of_lt hk,
-    getElem!_pos nodes k hk, e] at this
-  exact this
+    (there : settled was next out x ≠ none) : isFine was next out x :=
+  roundOf_all _ _ i hi h x (settled_node nodes was next out all x there)
 
 theorem noRing_end (was next : Std.HashMap String String) (out : Std.HashSet String)
     (fine : ∀ x, settled was next out x ≠ none → isFine was next out x) (board : noLoop was) : noRing was next out := by
@@ -170,13 +155,8 @@ theorem whole_end (was next : Std.HashMap String String) (out : Std.HashSet Stri
   · exact absurd gone (board x p (by simpa only [settled, left, ite_true] using hp) ne)
 
 theorem toSettle_more (nodes : Array String) (out : Std.HashSet String) (toLook : Nat) (x : String) (node : x ∈ nodes)
-    (new : out.contains x = false) : toSettle nodes (out.insert x) nodes.size < toSettle nodes out toLook := by
-  have := notIn_insert nodes out x node new
-  unfold toSettle
-  have : (notIn nodes (out.insert x) + 1) * (nodes.size + 1) ≤ notIn nodes out * (nodes.size + 1) :=
-    Nat.mul_le_mul_right _ this
-  rw [Nat.add_mul] at this
-  omega
+    (new : out.contains x = false) : toSettle nodes (out.insert x) nodes.size < toSettle nodes out toLook :=
+  toSettleIn_more _ _ _ _ node new
 
 /-! One lemma for each way a node looked at can go. -/
 
@@ -265,6 +245,4 @@ theorem wentUp_top (was next : Std.HashMap String String) (out : Std.HashSet Str
     wentUp was next out x «at» true false (steps + 1) := walkedUp_top _ x «at» steps h up
 
 theorem toSettle_less (nodes : Array String) (out : Std.HashSet String) (toLook : Nat) (pos : 0 < toLook) :
-    toSettle nodes out (toLook - 1) < toSettle nodes out toLook := by
-  unfold toSettle
-  omega
+    toSettle nodes out (toLook - 1) < toSettle nodes out toLook := toSettleIn_less _ _ _ pos

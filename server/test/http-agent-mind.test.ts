@@ -279,6 +279,28 @@ describe("AI 生成 on a mind map", () => {
     expect([parents.get(map.a1), parents.get(map.a)]).toEqual([map.root, map.a1]);
   });
 
+  it("puts a node it deleted back even when that makes a loop: the one still on the board stays where it is", async () => {
+    const m = await setup();
+    const map = mindMap(m);
+    const move = (id: string, parent: string) => {
+      const d = new MindDraft(live(m, map.id));
+      d.update(id, versionOf(m, map.id, id), { parent });
+      m.services.canvas.save(map.id, d.batch());
+    };
+    // 讀書 ─ 乙 ─ 甲 ─ 甲一; the agent changes 甲, takes 甲一 out of it and deletes it; then the owner puts 乙 under 甲一
+    move(map.a, map.b);
+    const job = await said(m, map.id, { text: script(
+      { name: "update_nodes", input: { changes: [{ id: map.a, version: versionOf(m, map.id, map.a), text: "甲甲" }] } },
+      { name: "update_nodes", input: { changes: [{ id: map.a1, version: versionOf(m, map.id, map.a1), parent: map.root }] } },
+      { name: "delete_nodes", input: { ids: [map.a] } },
+    ) });
+    expect(job.status, job.reply).toBe("done");
+    expect(outline(m, map.id)).toBe("- 讀書\n  - 乙\n  - 甲一\n");
+    move(map.b, map.a1);
+    expect((await call(m, "POST", `/api/spaces/${map.id}/ai/jobs/${job.id}/undo`)).status).toBe(200);
+    expect(outline(m, map.id)).toBe("- 讀書\n  - 甲一\n    - 乙\n      - 甲\n");
+  });
+
   it("puts back only what nobody changed after it, keeping a node the owner added under since", async () => {
     const m = await setup();
     const map = mindMap(m);
