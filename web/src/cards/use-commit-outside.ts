@@ -66,11 +66,13 @@ export function escapeCommits(commit: () => void) {
  */
 export function useUnchangedAsIs<E>(initial: string, editor: E | null, serialize: (editor: E) => string): () => string {
   const opened = useRef<string | undefined>(undefined);
+  // the first: what was typed so far comes back as `initial` once it is synced
+  const { current: first } = useRef(initial);
   // as the editor wrote the text before any edit
   if (editor && opened.current === undefined) opened.current = serialize(editor);
   return () => {
-    if (!editor) return initial;
+    if (!editor) return first;
     const now = serialize(editor);
-    return now === opened.current ? initial : now;
+    return now === opened.current ? first : now;
   };
 }

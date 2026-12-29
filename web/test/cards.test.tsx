@@ -20,6 +20,7 @@ vi.mock("../src/cards/mention-resolver", async (orig) => ({ ...(await orig<objec
 import type { Editor } from "@tiptap/core";
 import { CardView } from "../src/cards/CardView";
 import { StickyEditor } from "../src/cards/StickyEditor";
+import { stickyToDoc } from "../src/cards/sticky-doc";
 import { editingCard } from "../src/cards/card-store";
 
 afterEach(() => { cleanup(); act(() => editingCard.set(null)); });
@@ -296,5 +297,23 @@ describe("cards", () => {
     fireEvent.click(screen.getByRole("button", { name: "文字顏色：藍" }));
     fireEvent.pointerDown(document.body);
     expect(onCommit).toHaveBeenCalledWith({ text: "{{blue|股票}}市場表現不佳", title: "" });
+  });
+
+  it("gives the words so far to the board while typing, and all of them as one change to undo at the end", async () => {
+    const onCommit = vi.fn();
+    let text = "甲";
+    const view = () => <CardView id="c1" spaceId="s1" data={{ kind: "sticky", text }} color="#fff" readOnly={false} onCommit={onCommit} onMention={() => {}} />;
+    onCommit.mockImplementation((_id: string, now: string) => { text = now; });
+    const { rerender } = render(view());
+    act(() => editingCard.set("c1"));
+    await waitFor(() => expect(textBox()).toBeTruthy());
+    const editor = (textBox() as HTMLElement & { editor: Editor }).editor;
+    act(() => { editor.commands.insertContentAt(2, "乙"); });
+    await waitFor(() => expect(onCommit).toHaveBeenCalledWith("c1", "甲乙", "", true), { timeout: 3000 });
+    rerender(view());
+    // back as it was: what was synced goes back too
+    act(() => { editor.commands.setContent(stickyToDoc("甲")); });
+    fireEvent.pointerDown(document.body);
+    expect(onCommit).toHaveBeenLastCalledWith("c1", "甲", "");
   });
 });

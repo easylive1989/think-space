@@ -28,7 +28,7 @@ export function createLoopDoc(initial: readonly LoopItem[]): LoopDoc {
 /** a causal loop diagram brought up to the server's (diagram/remote.ts): its elements among what the server has */
 export function mergeLoop(o: {
   local: readonly LocalItem[]; server: readonly ElementRecord[]; knownVersion: (id: string) => number | undefined;
-  isUnsaved: (id: string) => boolean; editing?: string | null;
+  isUnsaved: (id: string) => boolean; holds?: (id: string) => boolean; editing?: string | null;
 }): RemoteMerge<LoopItem> {
   return mergeItems<LoopItem>({ ...o, server: loopItemsOf(o.server), plain: plainItem });
 }

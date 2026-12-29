@@ -313,7 +313,7 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
         doc.record([...made, { id: e.id, before: e.start, after: plainItem(doc.get(e.id)!) }]);
       }
     }
-    if (queue?.isStuck(e.id)) sync.pullLost();
+    sync.editEnded(e.id);
     if (how !== "outside") focusView();
     if (how === "tab" && doc.diagram().byId.has(e.id)) addNextAndEdit(e.id);
   }, [doc, queue]);

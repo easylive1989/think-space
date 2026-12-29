@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { SaveBatch, SaveResult } from "@think/shared";
 import { createSaveQueue, type SaveQueue } from "../src/canvas/save-queue";
 import { toInput } from "../src/canvas/element-mapping";
@@ -48,7 +48,6 @@ function failNext(times: number, err: unknown) { for (let i = 0; i < times; i++)
 function makeQueue(initial: any[], extra: Partial<Parameters<typeof createSaveQueue>[0]> = {}): SaveQueue {
   return createSaveQueue({
     initial,
-    ...extra,
     save: async (batch, opts): Promise<SaveResult> => {
       const { base, ...rest } = batch;
       saves.push(rest); saveOpts.push(opts); bases.push(base);
@@ -64,6 +63,7 @@ function makeQueue(initial: any[], extra: Partial<Parameters<typeof createSaveQu
     now: () => 0,
     setTimer: (timers as any).set,
     clearTimer: (timers as any).clear,
+    ...extra,
   });
 }
 
@@ -172,14 +172,169 @@ describe("save queue", () => {
     expect(saves.at(-1)!.upserts.map((u) => u.id)).toEqual(["ok1"]);
   });
 
-  it("stops retrying when the session has expired", async () => {
+  it("says the session has expired, and saves again once the owner has logged in again", async () => {
     failNext(1, new ApiError(401, "unauthorized", { error: "unauthorized" }));
     const q = makeQueue([el("a", 1)]);
     q.observe([el("a", 2)]);
-    await timers.runAll();
+    await timers.runAll({ maxRuns: 1 });
     expect(q.state()).toEqual({ status: "blocked", dirty: 1, message: "登入已過期，請重新登入" });
-    expect(timers.pending).toHaveLength(0);
-    expect(saves).toHaveLength(1);
+    q.observe([el("a", 3)]);
+    expect(q.state()).toMatchObject({ status: "blocked", dirty: 1 });
+    await timers.runAll();
+    expect(saves).toHaveLength(2);
+    expect(q.state()).toMatchObject({ status: "saved" });
+  });
+
+  it("asks now and then while the session is expired, without a change", async () => {
+    failNext(1, new ApiError(401, "unauthorized", { error: "unauthorized" }));
+    const q = makeQueue([el("a", 1)]);
+    q.observe([el("a", 2)]);
+    await flush(); timers.pending.shift()!.fn(); await flush(); await flush();
+    expect(q.state().status).toBe("blocked");
+    expect(timers.pending.map((t) => t.ms)).toEqual([15_000]);
+    timers.pending.shift()!.fn(); await flush(); await flush();
+    expect(q.state().status).toBe("saved");
+  });
+
+  it("sends changes that keep coming every few seconds, not only once they stop", async () => {
+    let now = 0;
+    const q = makeQueue([el("a", 1)], { now: () => now });
+    for (let i = 0; i < 49; i++) { now = i * 100; q.observe([el("a", 2 + i)]); }
+    expect(timers.pending.map((t) => t.ms)).toEqual([200]);
+  });
+
+  /** a server that keeps what it is sent; the answers to the saves in `lose` never come */
+  function serverOf(lose: number[]) {
+    const has = new Map<string, any>([["a", { id: "a", kind: "sticky", text: "0", data: {}, version: 1 }]]);
+    let n = 0;
+    return {
+      has,
+      readBack: async (ids: string[]) => ids.flatMap((id) => (has.has(id) ? [structuredClone(has.get(id))] : [])),
+      save: async (batch: SaveBatch): Promise<SaveResult> => {
+        const result: SaveResult = { savedAt: 1, versions: {}, conflicts: [], revision: 0 };
+        for (const u of batch.upserts) {
+          const there = has.get(u.id);
+          if (there && batch.base?.[u.id] !== there.version) { result.conflicts.push({ id: u.id, version: there.version, deleted: false }); continue; }
+          // the fields of its data come back in another order
+          const data = Object.fromEntries(Object.entries(u.data as object).reverse());
+          has.set(u.id, { ...u, data, version: (there?.version ?? 0) + 1 });
+          result.versions[u.id] = has.get(u.id).version;
+        }
+        if (lose.includes(++n)) throw new ApiError(0, "network", null);
+        return result;
+      },
+    };
+  }
+
+  it("knows its own save again when only the answer was lost, and goes on saving", async () => {
+    const server = serverOf([1]);
+    const conflicts: string[][] = [];
+    const q = makeQueue([card("a", "0", 1)], { serverVersions: { a: 1 }, onConflict: (ids) => conflicts.push(ids), save: server.save, readBack: server.readBack });
+    q.observe([card("a", "hel", 2)]); await q.flushNow();
+    q.observe([card("a", "hello", 3)]); await timers.runAll();
+    expect(server.has.get("a").text).toBe("hello");
+    q.observe([card("a", "hello world", 4)]); await timers.runAll();
+    expect(server.has.get("a").text).toBe("hello world");
+    expect([conflicts, q.lostChanges(), q.hasUnsaved()]).toEqual([[], 0, false]);
+  });
+
+  it("does not take someone else's change for its own after a lost answer", async () => {
+    const server = serverOf([1]);
+    const q = makeQueue([card("a", "0", 1)], { serverVersions: { a: 1 }, save: server.save, readBack: server.readBack });
+    q.observe([card("a", "我的", 2)]); await q.flushNow();
+    server.has.set("a", { ...server.has.get("a"), text: "別人的", version: 3 });
+    await timers.runAll();
+    expect([server.has.get("a").text, q.lostChanges()]).toEqual(["別人的", 1]);
+  });
+
+  it("knows its own save in a read of the board made before it tried again", async () => {
+    const server = serverOf([1]);
+    const q = makeQueue([card("a", "0", 1)], { serverVersions: { a: 1 }, save: server.save });
+    q.observe([card("a", "hel", 2)]); await q.flushNow();
+    q.observe([card("a", "hello", 3)]);
+    q.recognise([...server.has.values()]);
+    expect([q.knownVersion("a"), q.isUnsaved("a")]).toEqual([2, true]);
+    await timers.runAll();
+    expect(server.has.get("a").text).toBe("hello");
+  });
+
+  it("sends what was typed after a lost answer in the same flush", async () => {
+    const server = serverOf([1]);
+    const onRecognised = vi.fn();
+    const q = makeQueue([card("a", "0", 1)], { serverVersions: { a: 1 }, save: server.save, readBack: server.readBack, onRecognised });
+    q.observe([card("a", "hel", 2)]); await q.flushNow();
+    q.observe([card("a", "hello", 3)]); await q.flushNow({ keepalive: true });
+    expect([server.has.get("a").text, q.hasUnsaved()]).toEqual(["hello", false]);
+    expect(onRecognised).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an element put back after a delete whose answer was lost", async () => {
+    const { mergeRemote } = await import("../src/diagram/remote");
+    let lose = true;
+    const q = makeQueue([card("a", "甲", 1)], { serverVersions: { a: 1 }, save: async () => {
+      if (lose) throw new ApiError(0, "network", null);
+      return { savedAt: 1, versions: { a: 3 }, conflicts: [], revision: 3 };
+    } });
+    q.observe([{ ...card("a", "甲", 2), isDeleted: true }]); await q.flushNow();
+    q.observe([card("a", "甲", 3)]);
+    lose = false;
+    // the board read before it is sent again: the delete was written
+    q.recognise([]);
+    const local = [{ id: "a", kind: "node", text: "甲", data: {} }] as any;
+    expect(mergeRemote({ local, server: [], knownVersion: q.knownVersion, isUnsaved: q.isUnsaved, holds: q.holds, plain: (e: any) => e }))
+      .toEqual({ changes: [], adopt: [], conflicts: 0 });
+    await timers.runAll();
+    expect([q.holds("a"), q.hasUnsaved()]).toEqual([true, false]);
+  });
+
+  it("tries again later when what the server has cannot be read back", async () => {
+    const server = serverOf([1]);
+    let reads = 0;
+    const q = makeQueue([card("a", "0", 1)], { serverVersions: { a: 1 }, save: server.save, readBack: async (ids) => {
+      if (++reads === 1) throw new TypeError("Failed to fetch");
+      return server.readBack(ids);
+    } });
+    q.observe([card("a", "hel", 2)]); await q.flushNow();
+    q.observe([card("a", "hello", 3)]); await timers.runAll();
+    expect([server.has.get("a").text, q.lostChanges()]).toEqual(["hello", 0]);
+  });
+
+  it("deletes an element whose first save may have been written", async () => {
+    const server = serverOf([1]);
+    const onRecognised = vi.fn();
+    const q = makeQueue([], { save: async (b) => {
+      const there = b.deletes.map((id) => server.has.get(id)).find((e) => e && b.base![e.id] !== e.version);
+      if (there) return { savedAt: 1, versions: {}, conflicts: [{ id: there.id, version: there.version, deleted: false }], revision: 0 };
+      for (const id of b.deletes) server.has.delete(id);
+      return server.save(b);
+    }, readBack: server.readBack, onRecognised });
+    q.observe([card("new", "剛貼的", 1)]); await q.flushNow();
+    expect([server.has.has("new"), q.awaitsAnswer()]).toEqual([true, true]);
+    q.observe([{ ...card("new", "剛貼的", 2), isDeleted: true }]);
+    await timers.runAll();
+    expect([server.has.has("new"), q.awaitsAnswer(), q.hasUnsaved()]).toEqual([false, false, false]);
+    expect(onRecognised).toHaveBeenCalledOnce();
+  });
+
+  it("counts what the server refused apart, until it changes or goes", async () => {
+    rejectIds = new Set(["a"]);
+    const q = makeQueue([]);
+    q.observe([el("a", 1)]);
+    await timers.runAll();
+    expect([q.refusedChanges(), q.lostChanges()]).toEqual([1, 0]);
+    q.observe([{ ...el("a", 2), isDeleted: true }]);
+    expect(q.refusedChanges()).toBe(0);
+  });
+
+  it("is let go in the background once what was left unsaved is saved", async () => {
+    const { drainInBackground } = await import("../src/save/drain");
+    failNext(1, new TypeError("Failed to fetch"));
+    const q = makeQueue([el("a", 1)]);
+    const dispose = vi.spyOn(q, "dispose");
+    q.observe([el("a", 2)]); await q.flushNow();
+    drainInBackground(q);
+    await timers.runAll();
+    expect(dispose).toHaveBeenCalledOnce();
   });
 
   it("stops retrying when the space no longer exists", async () => {

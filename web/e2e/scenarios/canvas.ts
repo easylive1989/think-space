@@ -69,6 +69,52 @@ export async function run(h: Harness) {
     await eventually(() => texts(h, s), ["標題\n參考 [[x1|別張]] 補充"], "sticky with mention");
   }
 
+  // 2b. words typed into a card are saved while it is still open, and undone as one
+  {
+    const s = await createSpace(h, "邊打邊存");
+    await putElements(h, s, [card("sticky", "原本", { x: 0, y: 0 })]);
+    const page = await open(h, s);
+    const c = await centerOf(page, "原本");
+    await page.mouse.dblclick(c.x, c.y);
+    await editorFocused(page, ".card-editor .tiptap");
+    await page.keyboard.press("End");
+    await page.keyboard.type("的字");
+    await eventually(() => texts(h, s), ["原本的字"], "saved while the card is still open");
+    await visible(page.locator(".card-editor .tiptap"));
+    await page.keyboard.type("還有");
+    await page.keyboard.press("Escape");
+    await eventually(() => texts(h, s), ["原本的字還有"], "saved at the end");
+    await focusCanvas(page);
+    await page.keyboard.press("ControlOrMeta+z");
+    await eventually(() => texts(h, s), ["原本"], "everything typed is undone at once");
+  }
+
+  // 2c. a save whose answer is lost on the way does not hold back what is typed after it
+  {
+    const s = await createSpace(h, "回應掉了");
+    await putElements(h, s, [card("sticky", "第一版", { x: 0, y: 0 })]);
+    const page = await open(h, s);
+    let lost = 0;
+    await page.route(`**/api/spaces/${s}/elements`, async (route) => {
+      if (route.request().method() !== "PUT" || lost > 0) return route.fallback();
+      lost++;
+      await route.fetch();
+      await route.abort("connectionreset");
+    });
+    for (const more of ["二", "三"]) {
+      const c = await centerOf(page, "第一版");
+      await page.mouse.dblclick(c.x, c.y);
+      await editorFocused(page, ".card-editor .tiptap");
+      await page.keyboard.press("End");
+      await page.keyboard.type(more);
+      await page.keyboard.press("Escape");
+      if (more === "二") await eventually(async () => lost, 1, "the first save's answer is lost");
+    }
+    await eventually(() => texts(h, s), ["第一版二三"], "what was typed after it is saved");
+    await visible(syncLight(page, "saved"));
+    equal(await page.getByText("這個白板有新的變更").count(), 0, "its own save is not taken for someone else's");
+  }
+
   // 3. double-click edits a card even while another one is active
   {
     const s = await createSpace(h, "雙擊");

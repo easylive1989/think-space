@@ -1,4 +1,4 @@
-import { isDay } from "@think/shared";
+import { isDay, withoutOutsideMedia } from "@think/shared";
 import { dayBounds, isEmptyActivity, type DayActivity } from "../../domain/day-activity";
 import { DomainError } from "../../domain/errors";
 import type { DayActivityStore, ReviewChatStore } from "../../domain/repositories";
@@ -106,7 +106,7 @@ export function createReviewAgentHost(deps: {
             const { title, markdown, new: fresh } = (input ?? {}) as { title?: unknown; markdown?: unknown; new?: unknown };
             if (typeof title !== "string" || !title.trim() || title.length > 200) return fail("title 要是 1 到 200 字的字串。", "存筆記失敗");
             if (typeof markdown !== "string" || !markdown.trim() || markdown.length > 50_000) return fail("markdown 要是不空的字串（最多 50,000 字）。", "存筆記失敗");
-            const body = knownMentions(markdown, deps.mentionable);
+            const body = withoutOutsideMedia(knownMentions(markdown, deps.mentionable)).text;
             const chat = chats.chat(day) ?? { state: "started" as const };
             const was = fresh !== true && chat.noteId ? deps.articles.readArticle(chat.noteId) : undefined;
             if (was && was.version !== chat.noteVersion) {

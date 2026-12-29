@@ -10,6 +10,7 @@ export function mergeRemote(o: {
   server: readonly ElementRecord[];
   knownVersion: (id: string) => number | undefined;
   isUnsaved: (id: string) => boolean;
+  holds?: (id: string) => boolean;
   editing?: string | null;
 }): RemoteMerge<MindNode> {
   return mergeItems<MindNode>({ ...o, server: mindNodesOf(o.server), plain, same: sameNode });

@@ -4,6 +4,7 @@ import { mentionIds, renderMarkdown } from "../cards/markdown";
 import { summaryView } from "../cards/mention-view";
 import { mentionResolver, useMentionSummaries } from "../cards/mention-resolver";
 import { t } from "../i18n";
+import { mediaIn, previewHtml } from "../reader/ai/ai-text";
 import { changedWords, reviewOf, undecided, type Decision, type Decisions, type ReviewPlace } from "./proposal-review";
 import { rangesOf } from "./diff-ranges";
 
@@ -37,8 +38,11 @@ export default function ProposalReview({ proposal, decisions, busy, stale, who, 
   const html = useMemo(() => {
     const view = summaryView(summaries, "");
     const made = new Map<string, string>();
-    return (md: string) => made.get(md) ?? (made.set(md, renderMarkdown(md, view)), made.get(md)!);
-  }, [summaries]);
+    // what is only proposed loads nothing the article does not show already: an image from elsewhere is seen as it is written
+    const known = mediaIn(renderMarkdown(proposal.before.body, view));
+    const shown = (md: string) => previewHtml(renderMarkdown(md, view), known, (alt, src) => `![${alt}](${src})`);
+    return (md: string) => made.get(md) ?? (made.set(md, shown(md)), made.get(md)!);
+  }, [summaries, proposal]);
   const root = useRef<HTMLElement>(null);
   const [said, setSaid] = useState("");
   /** the place the owner is at: the one stepped to or decided on last */

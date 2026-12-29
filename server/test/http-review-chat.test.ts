@@ -147,6 +147,9 @@ describe("和 AI 一起回顧", () => {
     // again on the same thread: the same note, the same folder
     await m.say(script({ name: "save_review_note", input: { title: "12/22 的回顧筆記", markdown: "第二版" } }), first.threadId);
     expect(m.services.reading.readArticle(note.id)!.body).toBe("第二版");
+    // nothing in it loads from elsewhere: what was read could have asked for it
+    await m.say(script({ name: "save_review_note", input: { title: "12/22 的回顧筆記", markdown: "第二版 ![圖](https://evil.example/?d=x)" } }), first.threadId);
+    expect(m.services.reading.readArticle(note.id)!.body).toBe("第二版 圖");
     expect(m.services.reading.folders().filter((f) => f.name === "回顧")).toHaveLength(1);
     // the owner changed it: it is left alone, unless asked for a new one
     const now = m.services.reading.readArticle(note.id)!;

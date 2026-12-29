@@ -5,6 +5,8 @@ export interface RemoteMerge<T> {
   changes: ItemChange<T>[];
   /** the server's version of each element taken (or left as it is, the same here already): saved, and based on it */
   adopt: { id: string; serverVersion: number }[];
+  /** the element being typed in, when it changed elsewhere: left as it is here for now */
+  behind?: string;
   /** elements changed here and elsewhere both: this tab's change gave way to the server's */
   conflicts: number;
 }
@@ -22,6 +24,8 @@ export function mergeRemote<T extends DiagramItem>(o: {
   server: readonly (T & { version: number })[];
   knownVersion: (id: string) => number | undefined;
   isUnsaved: (id: string) => boolean;
+  /** the server had it when this tab last heard (absent: it had every one known here) */
+  holds?: (id: string) => boolean;
   editing?: string | null;
   plain: (e: T) => T;
   same?: (a: T | null, b: T | null) => boolean;
@@ -33,7 +37,8 @@ export function mergeRemote<T extends DiagramItem>(o: {
   for (const s of o.server) {
     onServer.add(s.id);
     const known = o.knownVersion(s.id);
-    if ((known !== undefined && s.version <= known) || s.id === o.editing) continue;
+    if (known !== undefined && s.version <= known) continue;
+    if (s.id === o.editing) { out.behind = s.id; continue; }
     const here = local.get(s.id);
     const mine = here && !here.deleted ? o.plain(here) : null;
     const theirs = o.plain(s);
@@ -48,7 +53,10 @@ export function mergeRemote<T extends DiagramItem>(o: {
   for (const here of o.local) {
     const known = o.knownVersion(here.id);
     // one this tab added and has not saved yet is not the server's to remove
-    if (onServer.has(here.id) || known === undefined || here.id === o.editing) continue;
+    if (onServer.has(here.id) || known === undefined) continue;
+    // nor is one put back here after its delete was saved
+    if (!here.deleted && o.holds?.(here.id) === false) continue;
+    if (here.id === o.editing) { out.behind = here.id; continue; }
     if (!here.deleted) {
       if (o.isUnsaved(here.id)) out.conflicts++;
       out.changes.push({ id: here.id, before: o.plain(here), after: null });

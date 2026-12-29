@@ -6,6 +6,7 @@ import { createRevisionWatch, type RevisionWatch } from "../canvas/revision-watc
 import { mentionResolver } from "../cards/mention-resolver";
 import type { SpaceElements } from "../pages/space-load";
 import { drainInBackground } from "../save/drain";
+import { confirmLosingRefused } from "../save/confirm-refused";
 import { boardEdited } from "../shell/seen";
 import { createElementQueue, type ElementQueue, type QueueAdapter, type SaveQueueState } from "../save/element-queue";
 import { followTarget, type SearchTarget } from "../search/SearchResults";
@@ -33,7 +34,7 @@ export interface BoardSyncOptions<T extends DiagramItem> {
   /** this diagram brought up to the server's elements (diagram/remote.ts) */
   merge(o: {
     local: readonly Local<T>[]; server: readonly ElementRecord[]; knownVersion: (id: string) => number | undefined;
-    isUnsaved: (id: string) => boolean; editing: string | null;
+    isUnsaved: (id: string) => boolean; holds: (id: string) => boolean; editing: string | null;
   }): RemoteMerge<T>;
   /** the element being typed in, if any: a merge leaves it alone, leaving warns */
   editing(): string | null;
@@ -61,8 +62,8 @@ export interface BoardSync<T extends DiagramItem> {
   flushAll(keepalive: boolean): Promise<void>;
   /** brings in what was changed elsewhere ("later": it could not read the board now) */
   pull(): Promise<boolean | "later">;
-  /** after a save lost to a change made elsewhere: the server's copy is brought in (again a little later if not now) */
-  pullLost(): void;
+  /** an element is no longer typed in: what changed elsewhere meanwhile, or kept its words from being saved, comes in */
+  editEnded(id: string): void;
   mayLeave(why?: Leaving): Promise<boolean>;
   /** what is pending saved first; then there, or (in a panel) wherever the panel opens it */
   go(target: SearchTarget): Promise<void>;
@@ -94,6 +95,8 @@ export function useBoardSync<T extends DiagramItem>(options: BoardSyncOptions<T>
   const pullNext = useRef<Promise<boolean | "later"> | null>(null);
   /** this tab's saves: how many were sent, and how many are not answered yet (a read of the board meanwhile may miss them) */
   const saving = useRef({ sent: 0, open: 0 });
+  /** elements changed elsewhere while they were typed in, not brought in yet */
+  const behind = useRef(new Set<string>());
   const left = useRef(false);
   const pullLost = useRef((tries = 0) => {
     void pull.current().then((r) => {
@@ -128,6 +131,7 @@ export function useBoardSync<T extends DiagramItem>(options: BoardSyncOptions<T>
     onSaveStart: () => { saving.current.sent++; saving.current.open++; watch.ownSaveStarted(); boardEdited(space.id); },
     onSaved: (result) => { saving.current.open--; watch.noteOwnSave(result.revision); },
     onSaveFailed: () => { saving.current.open--; watch.ownSaveFailed(); },
+    readBack: async () => (await api.getElements(space.id)).elements,
     save: (batch, opts) => api.saveElements(space.id, batch, opts),
     now: Date.now,
     setTimer: (fn, ms) => window.setTimeout(fn, ms),
@@ -158,7 +162,7 @@ export function useBoardSync<T extends DiagramItem>(options: BoardSyncOptions<T>
     const onHide = () => { void flushAll(true); };
     const onVisibility = () => { if (document.visibilityState === "hidden") void flushAll(true); };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (queue.hasUnsaved() || queue.lostChanges() > 0 || latest.current.editing()) { e.preventDefault(); e.returnValue = ""; }
+      if (queue.hasUnsaved() || queue.lostChanges() > 0 || queue.refusedChanges() > 0 || latest.current.editing()) { e.preventDefault(); e.returnValue = ""; }
     };
     window.addEventListener("pagehide", onHide);
     document.addEventListener("visibilitychange", onVisibility);
@@ -211,12 +215,15 @@ export function useBoardSync<T extends DiagramItem>(options: BoardSyncOptions<T>
       if (saving.current.sent === sent && saving.current.open === 0) fresh = read;
     }
     if (!fresh || left.current) return "later";
+    // a save of this tab's whose answer never came is not a change made elsewhere
+    queue?.recognise(fresh.elements);
     const o = latest.current;
     const known = (id: string) => (queue ? queue.knownVersion(id) : seen.get(id));
     const merge = o.merge({
       local: doc.all(), server: fresh.elements, knownVersion: known,
-      isUnsaved: (id) => !!queue?.isUnsaved(id), editing: o.editing(),
+      isUnsaved: (id) => !!queue?.isUnsaved(id), holds: (id) => queue?.holds(id) ?? true, editing: o.editing(),
     });
+    if (merge.behind) behind.current.add(merge.behind);
     if (merge.changes.length) doc.replace(merge.changes);
     if (queue) queue.adopt(merge.adopt.map((a) => ({ el: doc.get(a.id)!, serverVersion: a.serverVersion })).filter((a) => a.el));
     else for (const a of merge.adopt) seen.set(a.id, a.serverVersion);
@@ -229,21 +236,27 @@ export function useBoardSync<T extends DiagramItem>(options: BoardSyncOptions<T>
 
   // ---- leaving
   const mayLeave = async (why: Leaving = "leave") => {
-    const lost = queue?.lostChanges() ?? 0;
-    if (lost > 0 && !(await confirmFirst(latest.current.lostConfirm(lost), t("ui.leave")))) return false;
+    const mayLose = async () => {
+      const lost = queue?.lostChanges() ?? 0;
+      return lost === 0 || (await confirmFirst(latest.current.lostConfirm(lost), t("ui.leave")));
+    };
+    const lostBefore = queue?.lostChanges() ?? 0;
+    if (!(await mayLose())) return false;
     if (queue && (queue.hasUnsaved() || latest.current.editing())) {
       await flushAll(false);
       if (queue.hasUnsaved() && !(await confirmFirst(why === "logout"
         ? t("diagram.logoutUnsaved")
         : t("diagram.leaveUnsaved"), t(why === "logout" ? "pages.logout" : "ui.leave")))) return false;
     }
-    return true;
+    // the save just made may be the first to find that something was changed elsewhere
+    if (queue && queue.lostChanges() > lostBefore && !(await mayLose())) return false;
+    return !queue || confirmLosingRefused(queue);
   };
   const leaveRef = useRef(mayLeave);
   leaveRef.current = mayLeave;
   useEffect(() => setLeaveGuard((why) => leaveRef.current(why)), []);
   const go = async (target: SearchTarget) => {
-    await flushAll(false);
+    if (!(await mayLeave())) return;
     if (panel) panel.go(target);
     else followTarget(target, navigate);
   };
@@ -259,7 +272,10 @@ export function useBoardSync<T extends DiagramItem>(options: BoardSyncOptions<T>
   return {
     saveState, queue, watch, flushAll,
     pull: () => pull.current(),
-    pullLost: () => pullLost.current(),
+    editEnded: (id) => {
+      const missed = behind.current.delete(id);
+      if (missed || queue?.isStuck(id)) pullLost.current();
+    },
     mayLeave, go, lastSavedAt: lastSavedRef.current, left,
   };
 }

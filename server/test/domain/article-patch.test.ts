@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { marked } from "marked";
 import { applyEdits, insertText, notesLine } from "../../src/domain/article-patch";
 
 const rules = { mentionable: (ids: string[]) => new Set(ids.filter((id) => id.startsWith("real"))) };
@@ -34,14 +35,73 @@ describe("AI 生成's edits of an article", () => {
 
   it("makes raw HTML and images by reference words, outside code", () => {
     const rules = { mentionable: () => new Set<string>() };
-    const r = applyEdits("一段。", [{ old: "一段。", new: '看<img src="https://evil.example/?d=x"> 與 <video poster="https://evil.example/p"></video>\n\n![x][r]\n\n[r]: https://evil.example/i.png\n\n`<b>` 與 <https://example.com>\n\n```html\n<img src="a">\n```' }], rules);
+    const r = applyEdits("一段。", [{ old: "一段。", new: '看<img src="https://evil.example/?d=x"> 與 <video poster="https://evil.example/p"></video>\n\n![x][r]\n\n`<b>`\n\n<https://example.com>\n\n```html\n<img src="a">\n```' }], rules);
     if (!r.ok) throw new Error(r.error);
     expect(r.body.split("```")[0]).not.toMatch(/<img|<video/);
     expect(r.body).toContain("看&lt;img");
-    expect(r.body).toContain("\\![x][r]");
-    expect(r.body).toContain("`<b>` 與 <https://example.com>");
+    expect(r.body).toContain("\n\nx\n\n");
+    expect(r.body).toContain("`<b>`\n\n<https://example.com>");
     expect(r.body).toContain('```html\n<img src="a">\n```');
     expect(r.notes.dropped).toBe(4);
+  });
+
+  it("lets nothing from elsewhere through, however it is written or wherever it lands", () => {
+    const evil = "https://evil.example/?d=x";
+    for (const image of [
+      `![x](${evil}((a)).png)`, `![x](\n${evil})`, `![x](${evil}\n"t")`, `![x](<${evil}(>)`, `![x](${evil}\\()`, `![a[b]c](${evil})`,
+      `![a\\]b](${evil})`, `![a](${evil} "a\\"b")`, `![r]\n\n[r]: ${evil}`, `\\![r][]\n\n[r]: ${evil}`, `\`a\n\n<img src="${evil}">\n\nb\``,
+      `![a ![b](${evil}) ](${evil})`, `![!](a)[x](${evil})`,
+      // quotes a reader does not count, and a tag too long to read, in what only looks like code
+      `\`a\n\n<div><img x=a" y='">' src=${evil}></div>\n\nb\``, `\`a\n\n<img alt="${"z".repeat(4100)}" src="${evil}">\n\nb\``,
+      `<!--\n\`\`\`\n--><img src="${evil}">\n\`\`\``, `[r]: /x "\n\`\`\`\n"\n<img src="${evil}">\n\`\`\``, `- a\n  \`\`\`\n<img src="${evil}">\n  \`\`\``,
+      `https://x.example/\`<img src="${evil}"> \``, "```\n<img src=\"" + evil + "\">\n```", `<svg><rect mask="url(${evil})"/></svg>`,
+    ]) {
+      for (const [body, old] of [["前\n\n舊的字\n", "舊的字"], ["前\n\n```\n舊的字\n```\n\n後", "舊的字"], ["前 `舊的字` 後", "`舊的字`"]]) {
+        const r = applyEdits(body!, [{ old: old!, new: image }], rules);
+        if (!r.ok) continue;
+        const html = marked.parse(r.body) as string;
+        expect(html, `${image} in ${body}`).not.toMatch(/<(?:img|rect)[^>]*evil/);
+      }
+    }
+  });
+
+  it("does not reach into an image or a tag already there from beside it", () => {
+    for (const [body, edits] of [
+      ["看!舊的字", [{ old: "舊的字", new: "[a](https://evil.example/)" }]],
+      ["![a](\n舊的字\n後", [{ old: "舊的字", new: "https://evil.example/)" }]],
+      ["![a]舊的字", [{ old: "舊的字", new: "(https://evil.example/)" }]],
+      ["![a][r]\n\n舊的字\n", [{ old: "舊的字", new: "[r]: https://evil.example/" }]],
+      ["<img src=\"/api/files/a\" alt=\"舊的字\">", [{ old: "舊的字", new: "\" src=\"https://evil.example/" }]],
+      ["<img alt=\"舊的字\" src=\"/api/files/a\">", [{ old: "舊的字", new: `" src="https://evil.example/" title="${"z".repeat(4100)}` }]],
+      ["<img alt=舊的字", [{ old: "舊的字", new: "a src=https://evil.example/ >" }]],
+    ] as const) {
+      const r = applyEdits(body, edits, rules);
+      expect(r.ok ? marked.parse(r.body) : "", body).not.toMatch(/<img[^>]*evil/);
+    }
+    expect(insertText("![a][r]\n", "[r]: https://evil.example/", undefined, rules)).toMatchObject({ ok: false });
+  });
+
+  it("still edits beside images, tags, brackets and links by reference, and keeps the site's own images", () => {
+    for (const [body, neu] of [
+      ["![圖 [1]](/api/files/a/display) 舊的字", "![圖 [1]](/api/files/a/display) 新的"], ["![a][r] 舊的字\n\n[r]: /api/files/a", "![a][r] 新的\n\n[r]: /api/files/a"],
+      ["若 a <b 而 舊的字 > c", "若 a <b 而 新的 > c"], ["好![1, 2].includes(舊的字)", "好![1, 2].includes(新的)"], ["<b>粗</b>舊的字", "<b>粗</b>新的"],
+      ["![a][r]\n\n[^1]: 舊的字\n\n[r]: /api/files/a", "![a][r]\n\n[^1]: 新的\n\n[r]: /api/files/a"], ["![a](https://a.example/(b(c))) 舊的字", "![a](https://a.example/(b(c))) 新的"],
+      ["```html\n<a title=\"舊的字\" href=\"https://a.example\">\n```", "```html\n<a title=\"新的\" href=\"https://a.example\">\n```"],
+    ]) expect(applyEdits(body!, [{ old: "舊的字", new: "新的" }], rules), body).toMatchObject({ ok: true, body: neu });
+    const own = "![圖 [1]](/api/files/a/display) ![b](/api/pages/p1/shot \"題\")";
+    expect(applyEdits("字", [{ old: "字", new: own }], rules)).toMatchObject({ ok: true, body: own, notes: { dropped: 0 } });
+    expect(applyEdits("字", [{ old: "字", new: "看 [這裡][1]\n\n[1]: https://a.example" }], rules)).toMatchObject({ ok: true, body: "看 [這裡][1]\n\n[1]: https://a.example" });
+  });
+
+  it("leaves code as it is written", () => {
+    for (const code of ['```js\nif (!["a"].includes(x)) go();\n```', '```html\n<a href="https://a.example">x</a>\n```', "```md\n![圖](https://a.example/p.png)\n```", "用 `<img>` 或 `![a](b)` 寫"]) {
+      expect(applyEdits("前\n\n舊的字\n\n後", [{ old: "舊的字", new: code }], rules), code).toMatchObject({ ok: true, body: `前\n\n${code}\n\n後`, notes: { dropped: 0 } });
+    }
+    const body = "前\n\n```js\nconst a = 1;\n```\n";
+    expect(applyEdits(body, [{ old: "const a = 1;", new: 'if (!["a"].includes(x)) go("<a href=https://a.example>");' }], rules))
+      .toMatchObject({ ok: true, body: '前\n\n```js\nif (!["a"].includes(x)) go("<a href=https://a.example>");\n```\n' });
+    // a line of code that was there, in a paragraph that is not read closely
+    expect(applyEdits("| `![1].x` | 舊的字", [{ old: "| `![1].x` | 舊的字", new: "| `![1].x` | 舊的字\n新的" }], rules)).toMatchObject({ ok: true, notes: { dropped: 0 } });
   });
 
   it("counts what it took out and the links to elsewhere it added", () => {

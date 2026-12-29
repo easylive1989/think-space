@@ -51,3 +51,4 @@ export * from "./diagram-color";
 export * from "./mermaid-paste";
 export * from "./article-history";
 export * from "./book-quote";
+export * from "./outside-media";
