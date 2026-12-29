@@ -1252,7 +1252,7 @@ export const en: Messages = {
   "pages.logoutDraftName": "“{title}”",
   "pages.logoutDraftUntitled": "Untitled",
   "pages.logoutDraftJoin": ", ",
-  "pages.logoutDraftsMore": "{names} and others",
+  "pages.logoutDraftsMore": "{names} and others ({count} in all)",
   "pages.logoutDropDrafts": "Discard and log out",
   "pages.logoutAllNote": "“Log out of all devices” ends every earlier login and disconnects connected AIs too; use it if you suspect you're still logged in somewhere else.",
   "pages.disk": "Storage",
