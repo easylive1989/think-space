@@ -167,6 +167,7 @@ describe("ReadingService: articles", () => {
 describe("ReadingService: saving a web page", () => {
   const pages: Record<string, ReadPage> = {
     "https://example.com/post": { url: "https://example.com/post", title: "好文章", markdown: "內文 [[a9|x]]\n" },
+    "https://example.com/unnamed": { url: "https://example.com/unnamed", title: "", markdown: "內文\n" },
     "https://example.com/old": { url: "https://example.com/post", title: "好文章", markdown: "內文\n" },
   };
   let reads: string[];
@@ -196,6 +197,10 @@ describe("ReadingService: saving a web page", () => {
     expect(reads).toEqual(["https://example.com/post"]);
     expect(links("a2")).toEqual(["a9"]);
     expect(indexed("a2")).toContain("好文章");
+  });
+
+  it("names a page that names none by its address", async () => {
+    expect((await services.reading.importArticle("https://example.com/unnamed")).article.title).toBe("https://example.com/unnamed");
   });
 
   it("opens the article already saved from the same address, also after a redirect, without fetching again", async () => {

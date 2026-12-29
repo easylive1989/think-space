@@ -40,12 +40,14 @@ const reader: FeedReader = {
   },
 };
 let unreadable: Map<string, ImportError>;
+/** pages say no title of their own */
+let unnamed = false;
 const pages: PageReader = {
   async read(url) {
     pagesRead.push(url);
     const err = unreadable.get(url);
     if (err) throw err;
-    return { url, title: `頁面 ${url}`, markdown: "內文\n" };
+    return { url, title: unnamed ? "" : `頁面 ${url}`, markdown: "內文\n" };
   },
 };
 
@@ -502,6 +504,15 @@ describe("FeedService: articles in the inbox", () => {
     // read in the inbox, it says which subscription it came from
     expect(services.feeds.article(read!.article.id)?.inboxSource).toBe(recent!.origin === "feed" ? recent!.feedTitle : "");
     expect(await services.feeds.readItem("nope")).toBeUndefined();
+  });
+
+  it("names an entry's article by the entry when its page says no title, never by its address", async () => {
+    unnamed = true;
+    try {
+      await services.feeds.subscribe("https://blog.example/feed");
+      const item = services.feeds.inbox().find((i) => i.url === "https://blog.example/1")!;
+      expect((await services.feeds.readItem(item.id))!.article.title).toBe(item.title);
+    } finally { unnamed = false; }
   });
 
   it("counts an entry whose address is in 文件 already as kept, and opens that article", async () => {

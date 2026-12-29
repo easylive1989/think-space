@@ -1,4 +1,6 @@
 import { equal, eventually, nextDialog, visible } from "../assert";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
 import { keepAiKeys } from "../fixtures";
 import type { Harness } from "../harness";
@@ -143,4 +145,36 @@ export async function run(h: Harness) {
   await page.waitForURL(new RegExp(`/read/${id}$`));
   await visible(page.getByRole("heading", { name: "思考", level: 1 }));
   await eventually(() => page.getByRole("button", { name: "翻譯", exact: true }).count(), 0, "翻譯 once kept");
+
+  // an entry whose page names itself nothing (or with a hashtag first): the full text fetched and translated from its
+  // card is named by the entry (or the page), never by its address
+  const site = createServer((req, res) => {
+    const at = (path: string) => `http://127.0.0.1:${(site.address() as AddressInfo).port}${path}`;
+    if (req.url === "/rss") {
+      res.writeHead(200, { "content-type": "application/rss+xml; charset=utf-8" });
+      return res.end(`<?xml version="1.0"?><rss version="2.0"><channel><title>News</title><link>${at("/")}</link>
+        <item><title>Unnamed Page</title><link>${at("/unnamed")}</link><guid>1</guid></item>
+        <item><title>Hashtag Entry</title><link>${at("/hashtag")}</link><guid>2</guid></item></channel></rss>`);
+    }
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(`<html><head>${req.url === "/hashtag" ? "<title>#Hashtag first</title>" : ""}<meta property="og:site_name" content="News"></head>
+      <body><article>${"<p>A long enough paragraph of the news to be read as the article itself.</p>".repeat(6)}</article></body></html>`);
+  });
+  site.listen(0, "127.0.0.1");
+  await new Promise((r) => site.once("listening", r));
+  try {
+    const rss = `http://127.0.0.1:${(site.address() as AddressInfo).port}/rss`;
+    equal((await h.api("/api/feeds", { method: "POST", body: JSON.stringify({ url: rss }) })).status, 201, "subscribed");
+    for (const [entry, title] of [["Unnamed Page", "譯：Unnamed Page"], ["Hashtag Entry", "譯：#Hashtag first"]] as const) {
+      await page.goto(`${h.baseUrl}/inbox`);
+      const waiting = page.locator(".inbox-item", { hasText: entry });
+      await waiting.getByRole("button", { name: "翻譯", exact: true }).click();
+      await visible(waiting.getByRole("button", { name: "已翻譯" }));
+      await waiting.locator("a.inbox-title").click();
+      await visible(page.getByRole("heading", { name: title, level: 1 }));
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/translate-title-${entry.split(" ")[0]!.toLowerCase()}.png` });
+    }
+  } finally {
+    site.close();
+  }
 }

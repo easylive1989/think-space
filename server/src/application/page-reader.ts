@@ -16,6 +16,7 @@ export class ImportError extends Error {
 export interface ReadPage {
   /** where the page ended up, after redirects */
   url: string;
+  /** empty when the page names none */
   title: string;
   markdown: string;
   /** what reading the page noticed: x_unrecognized, an X post not picked out of the page (X changed its markup?) */

@@ -5,6 +5,7 @@ import { ImportError } from "../../application/page-reader";
 import { X_POST_ID, xPostAddress, xPostPage } from "./x-page";
 
 export interface ExtractedArticle {
+  /** empty when the page names none (or only its own address): who saves it falls back on what it knows */
   title: string;
   markdown: string;
   /** x_unrecognized: an X post's address, but its post was not found in the page (X may have changed its markup) */
@@ -60,6 +61,23 @@ function keepWebLinks(document: Document, base: string) {
 const defuseMarkdown = (markdown: string) =>
   markdown.replace(/\[(?=\[)/g, "[\\").replace(/\{(?=\{)/g, "{\\").replace(/=(?==\{)/g, "=\\");
 
+/** a title that is only a web address says nothing */
+const isAddress = (title: string) => /^https?:\/\/\S+$/i.test(title);
+
+/**
+ * the title the page gives itself, for when Defuddle finds none: it passes over one beginning with a hashtag
+ * ("#DeClaude…") or with braces, as a template's leftover
+ */
+function ownTitle(document: Document): string {
+  const said = [
+    document.querySelector('meta[property="og:title"]')?.getAttribute("content"),
+    document.querySelector('meta[name="twitter:title"]')?.getAttribute("content"),
+    document.querySelector("title")?.textContent,
+    document.querySelector("h1")?.textContent,
+  ];
+  return said.map((s) => (s ?? "").replace(/\s+/g, " ").trim()).find((s) => /[\p{L}\p{N}]/u.test(s) && !isAddress(s)) ?? "";
+}
+
 async function defuddle(html: string, url: string, options: object, whole = false) {
   let { document } = parseHTML(html);
   // a post on X: only that post, from X's own markup (Defuddle's X extractors look for marks X no longer draws)
@@ -70,13 +88,15 @@ async function defuddle(html: string, url: string, options: object, whole = fals
   }
   // left to Defuddle, which finds no X post either: what it keeps may be X's buttons and other posts
   const note: ClipNote | undefined = whole && !post && xPostAddress(url) ? "x_unrecognized" : undefined;
+  const own = ownTitle(document as unknown as Document); // before Defuddle takes the page apart
   defuseText(document as unknown as Document);
   keepWebLinks(document as unknown as Document, url);
   // useAsync: false, so a clip never makes the server fetch anything (third-party transcripts and the like)
   const found = await Defuddle(document as unknown as Document, url, { ...options, url, markdown: true, useAsync: false });
   const markdown = defuseMarkdown((found.content ?? "").trim());
   if (!markdown) throw new ImportError("no_content");
-  return { found, markdown, note };
+  const named = found.title?.trim() ?? "";
+  return { found, markdown, note, title: named && !isAddress(named) ? named : own };
 }
 
 /**
@@ -84,13 +104,13 @@ async function defuddle(html: string, url: string, options: object, whole = fals
  * markdown included); throws ImportError("no_content") without one.
  */
 export async function clipPage(html: string, url: string): Promise<ExtractedArticle> {
-  const { found, markdown, note } = await defuddle(html, url, {}, true);
+  const { found, markdown, note, title } = await defuddle(html, url, {}, true);
   // Defuddle names the site by its domain, or by the author, when the page does not; the address is kept anyway
   const author = found.author?.trim();
   const site = found.site?.trim();
   const credit = [author, site === found.domain || site === author ? "" : site].filter(Boolean).map(literalText).join(" · ");
   return {
-    title: found.title?.trim() || url,
+    title,
     markdown: credit ? `*${credit.replace(/[*_\\]/g, "\\$&")}*\n\n${markdown}\n` : `${markdown}\n`,
     ...(note ? { note } : {}),
   };

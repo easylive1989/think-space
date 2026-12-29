@@ -70,9 +70,10 @@ export interface ReadingService {
    * fetches a web page and saves its readable text as an article in a folder (undefined: 未分類). An address saved
    * before (also as where a redirect ended) returns that article instead. Throws ImportError, or DomainError
    * "folder_not_found" before anything is fetched. With `inbox`, the article goes into the inbox instead (the folder is
-   * not looked at). An address found skipped in the inbox comes back to it, its thirty days from now
+   * not looked at). An address found skipped in the inbox comes back to it, its thirty days from now. A page that
+   * names itself nothing is named `title` (an entry's, say), else its address
    */
-  importArticle(url: string, folderId?: string, inbox?: InboxPlace): Promise<ArticleImportResult>;
+  importArticle(url: string, folderId?: string, inbox?: InboxPlace, title?: string): Promise<ArticleImportResult>;
   /**
    * saves a page the browser has drawn (the web clipper) as an article in 未分類, named by the page, else the tab,
    * else its address. An address saved before, by either way, returns that article instead. Throws ImportError.
@@ -253,14 +254,15 @@ export function createReadingService(deps: {
       return clean;
     },
 
-    async importArticle(url, folderId, inbox) {
+    async importArticle(url, folderId, inbox, title) {
       const address = pageAddress(url);
       if (!address || address.length > 2000) throw new ImportError("invalid_url");
       if (!inbox) requireFolder(folderId);
       const saved = uow.run(() => savedFrom(address));
       if (saved) return { existing: true, article: saved };
       // the page may have moved to an address saved before; the folder may have gone while it was fetched
-      return savePage(await pageReader.read(address), folderId, inbox);
+      const page = await pageReader.read(address);
+      return savePage({ ...page, title: page.title.trim() || title?.trim() || page.url }, folderId, inbox);
     },
 
     async clipArticle(input) {

@@ -158,7 +158,7 @@ export function createFeedService(deps: {
 
   async function saveEntry(item: StoredInboxItem) {
     try {
-      return await reading.importArticle(item.url, undefined, {});
+      return await reading.importArticle(item.url, undefined, {}, item.title);
     } catch (err) {
       if (!(err instanceof ImportError) || !PAGE_UNREADABLE.has(err.code)) throw err;
       const html = await entryContent(item).catch(() => undefined);
@@ -394,7 +394,7 @@ export function createFeedService(deps: {
       if (!item) return undefined;
       const had = articleOf(item);
       if (had) return settle(id, { existing: true, article: had });
-      return settle(id, await reading.clipArticle({ url: item.url, title: page.title ?? item.title, html: page.html, selection: false, inbox: {} }));
+      return settle(id, await reading.clipArticle({ url: item.url, title: page.title?.trim() || item.title, html: page.html, selection: false, inbox: {} }));
     },
 
     async keep(id, folderId) {
