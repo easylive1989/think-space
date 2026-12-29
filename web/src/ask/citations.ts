@@ -1,4 +1,4 @@
-import { MENTION_RE, type AgentStepView } from "@think/shared";
+import { MENTION_RE, withoutOutsideMedia, type AgentStepView } from "@think/shared";
 import type { MentionView } from "../cards/mention-html";
 
 /**
@@ -32,20 +32,8 @@ export function citeView(cites: readonly Citation[]): MentionView {
  */
 export const nameView: MentionView = (_id, label) => ({ label, className: "mention ask-name" });
 
-/** the site's own images and videos (anything else could carry what was read away in its address) */
-const SITE_MEDIA = /^<?\/api\/(files|videos)\/[\w-]+(\/display)?>?$/;
-
-/**
- * an answer as a note may keep it: an image or video from elsewhere becomes its words (as the answer is shown,
- * previewHtml): words read could have asked the model for `![](https://elsewhere/?d=<what it read>)`, and the note,
- * opened, would load it. Reference-style images and media in HTML go too.
- */
-export function withoutOutsideMedia(md: string): string {
-  return md
-    .replace(/!\[([^\]]*)\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g, (all, alt: string, src: string) => (SITE_MEDIA.test(src) ? all : alt))
-    .replace(/!\[([^\]]*)\]\[[^\]]*\]/g, "$1")
-    .replace(/<\/?(img|video|audio|source|track|picture|image|iframe|object|embed)\b[^>]*>/gi, "");
-}
+/** the tags of images and videos: gone from a note, as they are from the answer shown (previewHtml) */
+const MEDIA_TAG = /<\/?(?:img|video|audio|source|track|picture|image|iframe|object|embed)\b[^<>]*>/gi;
 
 /** a note's title at most (the question) */
 const TITLE_MAX = 120;
@@ -55,7 +43,8 @@ const TITLE_MAX = 120;
  * as they are, and the sources listed under `heading`, so each source's 被提到 lists the note
  */
 export function noteOf(question: string, reply: string, heading: string): { title: string; body: string } {
-  reply = withoutOutsideMedia(reply);
+  // words read could have asked the model for `![](https://elsewhere/?d=<what it read>)`, and the note, opened, would load it
+  reply = withoutOutsideMedia(reply.replace(MEDIA_TAG, "")).text;
   const title = [...question.replace(/\s+/g, " ").trim()].slice(0, TITLE_MAX).join("");
   const cites = citationsOf(reply);
   if (!cites.length) return { title, body: reply };

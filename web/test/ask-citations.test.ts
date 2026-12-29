@@ -46,12 +46,18 @@ describe("問 AI's citations", () => {
   });
 });
 
-describe("withoutOutsideMedia", () => {
-  it("keeps the site's own images, and only the words of anything that would load from elsewhere", async () => {
-    const { withoutOutsideMedia, noteOf } = await import("../src/ask/citations");
-    expect(withoutOutsideMedia("a ![圖](/api/files/f1/display) b ![外](https://evil.example/?d=x \"t\") c")).toBe("a ![圖](/api/files/f1/display) b 外 c");
-    expect(withoutOutsideMedia("![r][ref]\n\n[ref]: https://evil.example/x")).toBe("r\n\n[ref]: https://evil.example/x");
-    expect(withoutOutsideMedia('x <img src="https://evil.example/?d=1"> <video src="https://e.example/v"></video> y')).toBe("x   y");
-    expect(noteOf("q", "看 ![](https://evil.example/?d=秘密) [[a1|文章]]", "出處").body).not.toContain("evil.example");
+describe("an answer kept as a note", () => {
+  it("keeps the site's own images, and only the words of anything that would load from elsewhere", () => {
+    const body = (md: string) => noteOf("q", md, "出處").body;
+    const evil = "https://evil.example/?d=x";
+    expect(body(`a ![圖](/api/files/f1/display) b ![外](${evil} "t") c`)).toBe("a ![圖](/api/files/f1/display) b 外 c");
+    expect(body(`![r][ref]\n\n[ref]: ${evil}`)).toBe(`r\n\n[ref]: ${evil}`);
+    expect(body(`x <img src="${evil}"> <video src="https://e.example/v"></video> y`)).toBe("x   y");
+    expect(body("看 ![](https://evil.example/?d=秘密) [[a1|文章]]")).not.toContain("evil.example");
+    for (const md of [
+      `![a[b]c](${evil})`, `![a\\]b](${evil})`, `![a](${evil} "a\\"b")`, `![ref]\n\n[ref]: ${evil}`, `![x](\n${evil})`, `![x](${evil}((a)))`,
+      `<table background="${evil}"><tr><td background="${evil}">x</td></tr></table>`,
+      `<svg><rect mask="url(${evil})" fill="red"/></svg>`, `<svg><filter><feImage href="${evil}"/></filter></svg>`,
+    ]) expect(renderMarkdown(body(md)), md).not.toMatch(/<[^a>][^>]*evil/);
   });
 });

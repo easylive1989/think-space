@@ -1,4 +1,4 @@
-import { MENTION_RE } from "@think/shared";
+import { imagesIn, joinedApart, MENTION_RE, reachesMedia, withoutOutsideMedia } from "@think/shared";
 
 /**
  * AI 生成's edits of an article (docs/superpowers/specs/2026-11-25-ai-agent-design.md 2.1): the agent sees the
@@ -8,9 +8,10 @@ import { MENTION_RE } from "@think/shared";
  *    its words
  *  - a new image or video stays only when it is the site's own (/api/files/…, /api/videos/…, /api/pages/…): one
  *    from elsewhere would be loaded by the owner's browser, and its address could carry the article away
- *  - raw HTML tags it brings are made words (&lt;), and so is an image by reference (![x][r]): either could load
- *    something from elsewhere as the owner reads (outside code, where they are words already)
- *  - an edit may not begin or end inside a mention, image, link or inline code: it takes all of it or none
+ *  - raw HTML tags it brings are made words (&lt;), and so is any image not written plainly (![x][r]): either could
+ *    load something from elsewhere as the owner reads (shared/src/outside-media.ts)
+ *  - an edit may not begin or end inside a mention, image, link, inline code or HTML tag: it takes all of it or none.
+ *    Nor may it change the address an image by reference is read from
  * Removing mentions or images is allowed (the owner may mean it) and counted, as are links to elsewhere it adds.
  */
 
@@ -29,8 +30,6 @@ export interface PatchRules {
   mentionable: (ids: string[]) => Set<string>;
 }
 
-const IMAGE = /!\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))*)\)/g;
-const OWN_MEDIA = /^\/api\/(?:files|videos|pages)\/[A-Za-z0-9_-]{1,64}(?:\/[a-z]+)?(?:\s+"[^"\n]*")?$/;
 const LINK = /!?\[[^\]\n]*\]\(\s*<?https?:\/\//g;
 /** pieces an edit takes whole or not at all */
 const PIECES = new RegExp([
@@ -63,53 +62,29 @@ function placeOf(text: string, old: string): { at: number } | { error: string } 
 
 const clip = (s: string) => (s.length > 60 ? `${s.slice(0, 60)}…` : s);
 
-/** fenced code blocks and inline code: what is written there is shown as it is */
-const CODE = /(^|\n)(```|~~~)[^\n]*\n[\s\S]*?(?:\n\2[^\n]*(?=\n|$)|$)|(`+)[^`\n][\s\S]*?\3(?!`)/g;
-/** an HTML tag's start (not an autolink such as <https://…>, whose name ends with ":") */
-const TAG = /<(?=\/?[A-Za-z][A-Za-z0-9-]*(?:[\s/>]|$))/g;
-/** an image by reference: ![alt][ref], ![alt][] and ![ref] (not an inline image, which IMAGE checks) */
-const REF_IMAGE = /!\[(?![^\]\n]*\]\()/g;
-
-/** fn applied to the parts of text that are not code */
-function outsideCode(text: string, fn: (part: string) => string): string {
-  let out = "";
-  let last = 0;
-  for (const m of text.matchAll(CODE)) {
-    out += fn(text.slice(last, m.index!)) + m[0];
-    last = m.index! + m[0].length;
-  }
-  return out + fn(text.slice(last));
-}
-
 /** what the agent brings, with what may not stay taken out; before: what it replaces (its own pieces may stay) */
 function settleNew(text: string, before: string, rules: PatchRules): { text: string; notes: PatchNotes } {
   const had = new Set(mentionIds(before));
   const fresh = mentionIds(text).filter((id) => !had.has(id));
   const there = fresh.length ? rules.mentionable([...new Set(fresh)]) : new Set<string>();
   let dropped = 0;
-  const hadImages = new Set([...before.matchAll(IMAGE)].map((m) => m[0]));
-  let out = text.replace(/\0/g, "").replace(MENTION_RE, (whole, id: string, label: string) => {
+  const named = text.replace(/\0/g, "").replace(MENTION_RE, (whole, id: string, label: string) => {
     if (had.has(id) || there.has(id)) return whole;
     dropped++;
     return label || id;
   });
-  out = out.replace(IMAGE, (whole, alt: string, address: string) => {
-    if (hadImages.has(whole) || OWN_MEDIA.test(address.trim())) return whole;
-    dropped++;
-    return alt;
-  });
-  // raw HTML (<img src=…>, <video poster=…>, a style with url(…)) and images by reference are words: nothing loads
-  out = outsideCode(out, (part) => part
-    .replace(TAG, () => { dropped++; return "&lt;"; })
-    .replace(REF_IMAGE, () => { dropped++; return "\\!["; }));
+  const { text: out, dropped: media } = withoutOutsideMedia(named, new Set(imagesIn(before)));
+  dropped += media;
   const notes: PatchNotes = {
     removedMentions: Math.max(0, mentionIds(before).length - mentionIds(out).length),
-    removedImages: Math.max(0, count(IMAGE, before) - count(IMAGE, out)),
+    removedImages: Math.max(0, imagesIn(before).length - imagesIn(out).length),
     addedLinks: Math.max(0, links(out) - links(before)),
     dropped,
   };
   return { text: out, notes };
 }
+
+const REACHES = "這會改到圖片或 HTML 標籤的一部分，或圖片用參照寫的網址。請把圖片或標籤整個包進去，圖片的網址直接寫在圖片裡。";
 
 const add = (a: PatchNotes, b: PatchNotes): PatchNotes => ({
   removedMentions: a.removedMentions + b.removedMentions, removedImages: a.removedImages + b.removedImages,
@@ -126,7 +101,9 @@ export function applyEdits(body: string, edits: readonly { old: string; new: str
     const place = placeOf(text, edit.old);
     if ("error" in place) return { ok: false, error: edits.length > 1 ? `第 ${i + 1} 個修改：${place.error}（全部都沒有改）` : place.error };
     const settled = settleNew(edit.new, edit.old, rules);
-    text = text.slice(0, place.at) + settled.text + text.slice(place.at + edit.old.length);
+    const next = joinedApart(text.slice(0, place.at), settled.text, text.slice(place.at + edit.old.length));
+    if (reachesMedia(text, next, place.at)) return { ok: false, error: edits.length > 1 ? `第 ${i + 1} 個修改：${REACHES}（全部都沒有改）` : REACHES };
+    text = next;
     notes = add(notes, settled.notes);
   }
   return { ok: true, body: text, notes };
@@ -149,6 +126,7 @@ export function insertText(body: string, text: string, after: string | undefined
   const head = body.slice(0, at).replace(/\s+$/, "");
   const tail = body.slice(at).replace(/^\s+/, "");
   const joined = [head, settled.text, tail].filter((s) => s !== "").join("\n\n");
+  if (reachesMedia(body, joined, 0)) return { ok: false, error: REACHES };
   return { ok: true, body: tail ? joined : `${joined}\n`, notes: settled.notes };
 }
 
