@@ -1,6 +1,7 @@
 # The e2e scenarios (docs/testing.md) on every pull request and every push to main, each run in four parts at once.
 # It only reports: nothing waits for it, neither a merge nor deploy.yml's deploy (docs/adr/0104-e2e-in-ci.md). A failed
 # part keeps the screenshots and the server's output of its failed scenarios as an artifact for two weeks.
+# One scenario at a time on each machine (--jobs=1), so they do not take each other's CPU.
 # `perf` is left out: how fast a shared runner is says nothing about the site.
 name: e2e
 
@@ -45,7 +46,7 @@ jobs:
         shell: bash -o pipefail {0}
         run: |
           export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
-          npm run e2e -- --skip=perf --shard=${{ matrix.part }}/4 2>&1 | tee "$RUNNER_TEMP/e2e.log"
+          npm run e2e -- --skip=perf --shard=${{ matrix.part }}/4 --jobs=1 2>&1 | tee "$RUNNER_TEMP/e2e.log"
       - name: what passed and failed
         if: always()
         run: |

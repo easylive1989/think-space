@@ -28,6 +28,7 @@ import { agentWrites, agentWriteText } from "./agent-writes";
 import { afterRemoval } from "./navigate";
 import { mergeRemote } from "./remote";
 import type { Drop } from "./drop";
+import { typeAhead } from "../diagram/early-keys";
 import type { EditEnd } from "../diagram/NodeEditor";
 import { useBoardSync } from "../diagram/use-board-sync";
 import { reviewItems } from "../diagram/board-review";
@@ -367,7 +368,12 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const mod = e.metaKey || e.ctrlKey;
     const tree = doc.tree();
-    if (!owner || !tree || editingRef.current) return;
+    if (!owner || !tree) return;
+    if (editingRef.current) {
+      // (once it is there the editor has the keyboard: this is only while its code is on the way)
+      if (!editorReady) { editingRef.current = typeAhead(editingRef.current, e); setEditing(editingRef.current); }
+      return;
+    }
     if (mod && (e.key === "z" || e.key === "Z")) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (mod && (e.key === "y" || e.key === "Y")) { e.preventDefault(); redo(); return; }
     if (mod) return;

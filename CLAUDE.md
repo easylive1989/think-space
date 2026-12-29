@@ -52,7 +52,7 @@
 npm ci                                      # 安裝（npm workspaces：shared、server、web、cli、trial）
 npm test                                    # 所有單元測試（shared、server、web、cli、trial）
 npm run typecheck --workspaces --if-present
-npm run e2e -w web                          # 全部 e2e；單一情境：npm run e2e -w web -- canvas（好幾個：-- canvas mindmap）
+npm run e2e -w web                          # 全部 e2e；單一情境：npm run e2e -w web -- canvas（好幾個：-- canvas mindmap；一次只跑一個：-- --jobs=1）
 npm run build -w cli                        # 打包 think CLI 成 cli/dist/think.mjs
 npm run build -w trial                      # 試用版的 Service Worker（trial/dist/sw.js、sqlite3.wasm；TRIAL_HOSTS 是它運作的主機）
 npm run build:site -w trial                 # 整個試用站（trial/dist/site）；node trial/scripts/check-site.mjs 檢查

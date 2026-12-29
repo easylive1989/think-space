@@ -165,6 +165,9 @@ export async function run(h: Harness) {
   for (const q of ["第一個問題", "第二個問題"]) {
     const res = await h.api("/api/ask/ai", { method: "POST", headers: keyed, body: JSON.stringify({ text: `只回答 ${q}` }) });
     equal(res.ok, true, `asked: ${q}`);
+    // (one question at a time: the next is refused while this one is answered)
+    const { threadId } = (await res.json()) as { threadId: string };
+    await eventually(async () => ((await (await h.api(`/api/ask/ai/threads/${threadId}`)).json()).jobs as { status: string }[]).every((j) => j.status !== "running"), true, `answered: ${q}`);
   }
   await page.goto(`${h.baseUrl}/inbox`);
   await page.getByRole("button", { name: "問 AI" }).click();

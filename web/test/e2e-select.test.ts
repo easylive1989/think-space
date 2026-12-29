@@ -8,6 +8,9 @@ describe("which e2e scenarios a run is for", () => {
     expect(selectScenarios(ALL, [])).toEqual(["ask", "books", "canvas", "perf", "reader"]);
     expect(selectScenarios(ALL, ["reader", "canvas"])).toEqual(["canvas", "reader"]);
   });
+  it("is not changed by how many run at a time", () => {
+    expect(selectScenarios(ALL, ["reader", "--jobs=2"])).toEqual(["reader"]);
+  });
   it("leaves out those skipped", () => {
     expect(selectScenarios(ALL, ["--skip=perf,ask"])).toEqual(["books", "canvas", "reader"]);
   });
