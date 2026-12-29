@@ -19,7 +19,7 @@ import { readArticleSize } from "./article-look";
 import { ArticleBrief } from "./ArticleBrief";
 import { ArticleView } from "./ArticleView";
 import { HtmlArticleView } from "./HtmlArticleView";
-import { ExternalIcon, SkipIcon, TranslateIcon } from "./icons";
+import { ExternalIcon, SkipIcon, TranscriptIcon, TranslateIcon } from "./icons";
 import { BACK } from "../shell/places";
 import { useInboxBack } from "./inbox-back";
 import { KeepMenu } from "./KeepMenu";
@@ -217,6 +217,10 @@ function HeldArticle({ articleId }: { articleId: string }) {
       {where === "top" && canTranslate && (
         <button type="button" className="bar-tool" onClick={() => void translate()}><TranslateIcon /><span>{t("reader.translate")}</span></button>
       )}
+      {where === "top" && canTranscribe && transcription.progress?.state !== "failed" && (
+        <button type="button" className="bar-tool" {...(transcribeFirst ? { title: t("reader.transcribeBeforeTranslating") } : {})}
+          onClick={() => void transcribe()}><TranscriptIcon /><span>{t("reader.transcribe")}</span></button>
+      )}
       {/* a phone's bar: the two quiet ones (icon over a word) left of the one main button, which takes the rest */}
       {where === "top" && (
         <button type="button" className="bar-tool skip-tool" disabled={busy} onClick={() => void skip()}><SkipIcon /><span>{t("reader.skip")}</span></button>
@@ -249,12 +253,6 @@ function HeldArticle({ articleId }: { articleId: string }) {
             <TranscriptionBar progress={transcription.progress} problem={transcribeProblem}
               onTranscribe={() => void transcribe()} onCancel={() => void transcription.cancel()}
               onDismiss={() => setTranscribeProblem(null)} />
-          )}
-          {canTranscribe && transcription.progress?.state !== "failed" && (
-            <p className="inbox-article-transcribe">
-              <button type="button" className="sm" onClick={() => void transcribe()}>{t("reader.transcribe")}</button>
-              {transcribeFirst && <span className="muted">{t("reader.transcribeBeforeTranslating")}</span>}
-            </p>
           )}
           {article.format === "html" ? <>{lead}<HtmlArticleView key={article.id} article={article} /></> : (
             <ArticleView key={article.id} article={article} inbox lead={lead} onMention={(id) => openMention(id, openSummary)} />

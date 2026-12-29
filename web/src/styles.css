@@ -2522,15 +2522,13 @@ button.link.hl-side-quote:hover:not(:disabled) { color: var(--fg); }
 .inbox-article-actions { display: flex; align-items: center; gap: 8px; }
 .inbox-article-note { max-width: 760px; margin: 0 auto 12px; font-size: var(--text-sm); color: var(--muted); }
 .inbox-article-note.soon { color: var(--warn); }
-.inbox-article-transcribe { max-width: 760px; margin: 0 auto 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.inbox-article-transcribe .muted { font-size: var(--text-sm); }
 .inbox-article-end { max-width: 760px; margin: 40px auto 0; padding-top: 20px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .inbox-article-end p { margin: 0; }
 /* AI 簡介 over an inbox article, and the summary (摘要) over one in 文件 */
 button.brief-button { display: inline-flex; align-items: center; gap: 6px; border-color: var(--ai-line); color: var(--ai); font-weight: 600; }
 button.brief-button:hover { background: var(--ai-soft); }
 button.brief-button svg { width: 16px; height: 16px; }
-/* the icons of 翻譯 and 略過 are only for a phone's bar */
+/* the icons of 翻譯, 產生逐字稿 and 略過 are only for a phone's bar */
 .bar-tool:not(.brief-button) svg { display: none; }
 .brief { margin: 0 0 24px; padding: 12px 16px; border: 1px solid var(--ai-line); border-radius: var(--radius-md); background: var(--ai-soft); }
 .brief-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--text-xs); font-weight: 600; color: var(--ai); }
@@ -2579,7 +2577,7 @@ button.brief-button svg { width: 16px; height: 16px; }
   /* the column moves right, as far as it has to, to leave the gists their room on its left */
   .reader-main:has(.gist-slot) > :is(.article-read, .article-top, .translation-bar, .article-draft-offer) {
     margin-left: max(260px, calc((100% - 700px) / 2)); margin-right: auto; }
-  .reader-main:has(.gist-slot) > :is(.inbox-article-top, .inbox-article-note, .inbox-article-transcribe, .inbox-article-end, .brief, .brief-problem, .article-summary) {
+  .reader-main:has(.gist-slot) > :is(.inbox-article-top, .inbox-article-note, .inbox-article-end, .brief, .brief-problem, .article-summary) {
     margin-left: max(230px, calc((100% - 760px) / 2)); margin-right: auto; }
   .gist-slot { position: relative; height: 0; }
   .gist-rail { position: absolute; top: 0; right: calc(100% + 32px); width: 220px; height: var(--gist-h, auto); }
