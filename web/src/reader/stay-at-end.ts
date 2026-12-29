@@ -8,6 +8,7 @@ const HANDS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
  * drawn, and push the end off the screen), until the owner does anything.
  */
 export function stayAtEnd(editor: Pick<Editor, "isDestroyed" | "isFocused" | "commands">, dom: Element): () => void {
+  if (typeof ResizeObserver === "undefined") return () => {};
   const grown = new ResizeObserver(() => {
     // (not before the caret is put at the end: until then it is at the start)
     if (!editor.isDestroyed && editor.isFocused) editor.commands.scrollIntoView();

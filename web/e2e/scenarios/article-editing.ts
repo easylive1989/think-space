@@ -289,7 +289,7 @@ export async function run(h: Harness) {
   await opensAtTheEnd(h, make, stored);
 }
 
-/** 20–23. 編輯 goes to the end of the article: scrolled there, the caret after its last word */
+/** 20–24. 編輯 goes to the end of the article: scrolled there, the caret after its last word */
 async function opensAtTheEnd(h: Harness, make: (title: string, body?: string) => Promise<string>, stored: (id: string) => Promise<string>) {
   const long = Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 段，這是一篇很長的文章。`).join("\n\n");
   const inEditor = (page: Page, text: string) => page.locator(".article-body-editing .ProseMirror p", { hasText: text });
@@ -342,6 +342,16 @@ async function opensAtTheEnd(h: Harness, make: (title: string, body?: string) =>
   await atTheEnd(phone, "最後一段，接著寫");
   if (SHOTS) await phone.screenshot({ path: `${SHOTS}/edit-end-phone.png` });
   await phone.context().close();
+
+  // 24. an article that ends with a code block: typed on the line under it, not in the code
+  const code = await make("最後是程式碼", "開頭\n\n```\necho 1\n```");
+  const coder = await h.newPage({ loggedIn: true });
+  await coder.goto(`${h.baseUrl}/read/${code}?edit`);
+  await coder.locator(".article-body-editing .ProseMirror-focused").waitFor();
+  await coder.keyboard.type("程式碼下面");
+  await coder.getByRole("button", { name: "完成" }).click();
+  await eventually(() => stored(code), "開頭\n\n```\necho 1\n```\n\n程式碼下面", "typed under the code");
+  await coder.context().close();
 }
 
 /** 16–19. 文字底色: part of the text with a background, stored as `=={yellow}…==` */

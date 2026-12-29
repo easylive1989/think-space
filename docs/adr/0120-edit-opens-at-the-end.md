@@ -10,6 +10,6 @@
 
 ## 決定與做法
 
-- 編輯器打開時游標放在文章結尾，畫面直接捲到那裡（`ArticleEditor.tsx` 的 `autofocus: "end"`），可以馬上接著打字。「編輯」、快速鍵 `E`、草稿的「接著編輯」、旁邊面板裡的文章都一樣；空白的新筆記照舊。
+- 編輯器打開時游標放在文章結尾，畫面直接捲到那裡（`ArticleEditor.tsx`），可以馬上接著打字。文章最後是程式碼區塊時，游標在它下面的空白行，不在程式碼裡。「編輯」、快速鍵 `E`、草稿的「接著編輯」、旁邊面板裡的文章都一樣；空白的新筆記照舊。
 - 圖片比文章晚到，會把結尾推出畫面：編輯器長高時再捲到結尾，直到擁有者捲動、點或打字為止（`web/src/reader/stay-at-end.ts`）。
-- 測試：`web/test/stay-at-end.test.ts`；e2e：`article-editing`（20–23）。
+- 測試：`web/test/stay-at-end.test.ts`；e2e：`article-editing`（20–24）。
