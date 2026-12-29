@@ -11,7 +11,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { hasTranscript, type ArticleListItem, type ArticleRecord, type ElementSummary, type FolderRecord } from "@think/shared";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/auth";
-import { mentionResolver } from "../cards/mention-resolver";
+import { mentionResolver, openMention } from "../cards/mention-resolver";
 import { readingOrder } from "../highlights/order";
 import { useDocHighlights } from "../highlights/use-doc-highlights";
 import { PanelSlot } from "../space-panel/PanelSlot";
@@ -825,7 +825,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
             ) : article && (editing && !fixed ? (
               <ArticleEditor key={article.id} article={article} onSaved={onSaved} onDone={leaveEditing} top={articleTop}
                 locked={agent.running || agent.applying} replaced={replaced} control={editorControl}
-                onMention={(id) => openSummary(mentionResolver.get(id))}
+                onMention={(id) => openMention(id, openSummary)}
                 onReload={async () => {
                   if (!(await confirmFirst(t("reader.reloadConfirm"), t("ui.reload")))) return;
                   dropDraft(deviceStorage(), article.id); leaveEditing(); loadArticle();
@@ -877,7 +877,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
                 ) : (
                   <ArticleView key={article.id} article={article} lead={<ArticleSummary article={article} />} mentionedBy={rel && rel !== "error" ? rel.mentionedBy.length : undefined}
                     highlights={highlights} at={at} control={articleControl} onShown={atShown} onLost={setLost}
-                    onMention={(id) => openSummary(mentionResolver.get(id))} onShowBacklinks={showBacklinks}
+                    onMention={(id) => openMention(id, openSummary)} onShowBacklinks={showBacklinks}
                     onQuoted={() => setSavedAt(Date.now())} toPanel={panel} />
                 )}
               </>

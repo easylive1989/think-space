@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { equal, eventually, gone, visible } from "../assert";
 import { card, createSpace, putElements } from "../fixtures";
-import type { Locator, Page } from "playwright-core";
+import type { Locator, Page, Route } from "playwright-core";
 import type { Harness } from "../harness";
 
 const SHOTS = process.env.E2E_SHOTS;
@@ -371,10 +371,13 @@ export async function run(h: Harness) {
   equal((await (await h.api(`/api/articles/${note!.id}`)).json()).sourceUrl, undefined, "no source");
   await h.api(`/api/articles/${taken.id}`, { method: "DELETE" });
 
-  // the mention on the canvas card leads back here
+  // the mention on the canvas card leads back here, also when clicked before the page knows what it is
+  const slowLookup = async (route: Route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue().catch(() => {}); };
+  await owner.route("**/api/elements/lookup*", slowLookup);
   await owner.goto(`${h.baseUrl}/s/${S}`);
   await owner.locator(".card a.mention", { hasText: "快思慢想" }).click();
   await visible(owner.getByRole("heading", { name: "快思慢想", level: 1 }));
+  await owner.unroute("**/api/elements/lookup*", slowLookup);
 
   // search finds the note
   await owner.goto(`${h.baseUrl}/search?q=${encodeURIComponent("第三章")}`);

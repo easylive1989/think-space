@@ -18,7 +18,7 @@ import { openInSafari } from "../ui/home-screen-links";
 import { useNoFocusZoom } from "../ui/no-focus-zoom";
 import { CardView } from "../cards/CardView";
 import { editingCard } from "../cards/card-store";
-import { mentionResolver } from "../cards/mention-resolver";
+import { mentionResolver, openMention } from "../cards/mention-resolver";
 import { copyBoardLink } from "../diagram/board-page";
 import { articleOf, boardOf, pageOf, CARD_LINK_PREFIX, cardData, filesForScene, fromRecord, hasForeignImage, isCard, isEmbed, sortForScene, type CardKind } from "../canvas/element-mapping";
 import { newArticleCard, newBoardCard, newCard, newEmbed } from "../canvas/new-card";
@@ -488,7 +488,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
   openRef.current = open;
 
   const onMention = useCallback((targetId: string) => {
-    void openRef.current(mentionResolver.get(targetId), targetId);
+    openMention(targetId, (summary) => void openRef.current(summary, targetId));
   }, []);
 
   /** a card's 共 N 個 space: selects the card (as a click on it would) and shows where else it is */

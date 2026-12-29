@@ -67,6 +67,26 @@ export const mentionResolver = createMentionResolver({
   setTimer: (fn, ms) => window.setTimeout(fn, ms),
 });
 
+/** how long a mention clicked before the server said what it is waits for that */
+const CLICK_WAIT_MS = 5000;
+
+/**
+ * Opens a clicked mention: at once when what it is is known, else as soon as the server says (a page just opened
+ * shows its mentions before that). Undefined when it never does. Nothing when the page was left meanwhile.
+ */
+export function openMention(id: string, open: (summary: ElementSummary | undefined) => void, resolver: MentionResolver = mentionResolver): void {
+  const known = resolver.get(id);
+  if (known) return open(known);
+  const from = window.location.pathname;
+  const finish = (summary: ElementSummary | undefined) => {
+    unsubscribe();
+    window.clearTimeout(timer);
+    if (window.location.pathname === from) open(summary);
+  };
+  const unsubscribe = resolver.subscribe(() => { const summary = resolver.get(id); if (summary) finish(summary); });
+  const timer = window.setTimeout(() => finish(undefined), CLICK_WAIT_MS);
+}
+
 /** re-renders only when the summaries of these ids change */
 export function useMentionSummaries(ids: string[], resolver: MentionResolver = mentionResolver): Map<string, ElementSummary> {
   const key = useSyncExternalStore(resolver.subscribe, () =>

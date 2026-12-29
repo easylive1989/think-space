@@ -6,7 +6,7 @@ import { Link, useLocation } from "wouter";
 import { hasTranscript, INBOX_DAYS, type ArticleRecord, type ElementSummary } from "@think/shared";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/auth";
-import { mentionResolver } from "../cards/mention-resolver";
+import { openMention } from "../cards/mention-resolver";
 import { summaryTarget, followTarget } from "../search/SearchResults";
 import { refreshUnread } from "../shell/unread";
 import { articleLeft } from "./inbox-left";
@@ -257,7 +257,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
             </p>
           )}
           {article.format === "html" ? <>{lead}<HtmlArticleView key={article.id} article={article} /></> : (
-            <ArticleView key={article.id} article={article} inbox lead={lead} onMention={(id) => openSummary(mentionResolver.get(id))} />
+            <ArticleView key={article.id} article={article} inbox lead={lead} onMention={(id) => openMention(id, openSummary)} />
           )}
           <div className="inbox-article-end">
             <p className="muted">{t("reader.doneReading")}</p>
