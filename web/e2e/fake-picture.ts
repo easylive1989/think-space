@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import sharp from "sharp";
 
 /** a description that the fakes refuse, as a provider's moderation does */
@@ -29,3 +30,8 @@ export async function fakePicture(prompt: string, shape: Shape | undefined, refe
 const shapeOfWords = (prompt: string): Shape => (prompt.includes("直式") ? "tall" : prompt.includes("正方") ? "square" : "wide");
 /** the shape a size asks for; undefined for "auto" (the model chooses) */
 export const shapeOfSize = (size: string): Shape | undefined => ({ "1536x1024": "wide", "1024x1024": "square", "1024x1536": "tall" } as const)[size as "1024x1024"];
+
+/** a photo as large as a phone takes, of its own for each seed */
+export const photo = (seed: number) =>
+  sharp(randomBytes(3000 * 2000 * 3), { raw: { width: 3000, height: 2000, channels: 3 } })
+    .blur(2).modulate({ hue: seed * 37 }).jpeg({ quality: 90 }).toBuffer();

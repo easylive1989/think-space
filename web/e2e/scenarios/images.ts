@@ -1,17 +1,14 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
 import sharp from "sharp";
 import type { Page } from "playwright-core";
 import type { Harness } from "../harness";
 import { equal, eventually, visible } from "../assert";
 import { card, createSpace, getElements, imageElement, putElements, uploadImage } from "../fixtures";
-import { focusCanvas, measureFrames } from "../measure";
+import { focusCanvas } from "../measure";
+import { photo } from "../fake-picture";
 
-const photo = (seed: number) =>
-  sharp(randomBytes(3000 * 2000 * 3), { raw: { width: 3000, height: 2000, channels: 3 } })
-    .blur(2).modulate({ hue: seed * 37 }).jpeg({ quality: 90 }).toBuffer();
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><script>alert(1)</script><rect width="200" height="120" fill="#48c"/></svg>';
 const images = async (h: Harness, s: string) => (await getElements(h, s)).filter((e) => e.kind === "image");
 
@@ -154,22 +151,4 @@ export async function run(h: Harness) {
   await eventually(async () => (await images(h, A)).length, 3, "image elements after the svg");
   const svgFile = ((await images(h, A)).find((e) => !before.has((e.data as any).fileId))!.data as any).fileId;
   equal((await h.api(`/api/files/${svgFile}/display`)).headers.get("content-type"), "image/webp", "svg served as");
-
-  // 8. thirty large images still pan smoothly
-  const G = await createSpace(h, "大相簿");
-  const ids: string[] = [];
-  for (let i = 0; i < 30; i++) ids.push(await uploadImage(h, await photo(10 + i)));
-  await putElements(h, G, ids.map((id, i) => imageElement(id, (i % 6) * 700, Math.floor(i / 6) * 500)));
-  const gallery = await h.newPage({ loggedIn: true });
-  await gallery.goto(`${h.baseUrl}/s/${G}`);
-  await gallery.waitForLoadState("networkidle");
-  await focusCanvas(gallery);
-  await gallery.keyboard.press("Shift+1");
-  await gallery.waitForTimeout(1000);
-  const fps = await measureFrames(gallery, async () => {
-    await gallery.mouse.move(720, 450);
-    for (let i = 0; i < 90; i++) { await gallery.mouse.wheel(i % 30 < 15 ? 40 : -40, 40); await gallery.waitForTimeout(16); }
-  });
-  console.log(`images: 30 images, overview pan ${fps.avgFps} fps, worst frame ${fps.worstMs} ms`);
-  if (fps.avgFps < 50) throw new Error(`panning 30 images averaged ${fps.avgFps} fps (< 50)`);
 }

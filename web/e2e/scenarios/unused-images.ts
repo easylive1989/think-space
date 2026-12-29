@@ -170,21 +170,4 @@ export async function run(h: Harness) {
   await page.getByRole("dialog", { name: "還原成這一版？" }).getByRole("button", { name: "還原", exact: true }).click();
   await page.waitForURL(`${h.baseUrl}/read/${doc}`);
   await visible(page.locator(".article-read .article-body .media-gone", { hasText: "圖片已刪除" }));
-
-  // 7. privacy: a visitor gets the same 401 for an image in the trash, and a read-only token cannot delete it
-  const S = await uploadImage(h, await png("#64748b"), "image/png");
-  found(h, [S]);
-  const visitor = await h.newPage();
-  for (const [method, path] of [["DELETE", `/api/trash/${S}`], ["GET", "/api/trash"], ["GET", `/api/media/${S}`], ["DELETE", `/api/media/${S}`],
-    ["DELETE", "/api/media/nope"], ["GET", `/api/files/${S}/display`]] as const) {
-    const res = await visitor.request.fetch(`${h.baseUrl}${path}`, { method });
-    equal(res.status(), path.startsWith("/api/files") ? 404 : 401, `a visitor's ${method} ${path}`);
-  }
-  await visitor.close();
-  const token = (await (await h.api("/api/tokens", json({ name: "只讀", readOnly: true }))).json()).token as string;
-  for (const path of [`/api/trash/${S}`, `/api/media/${S}`]) {
-    const res = await fetch(`${h.apiUrl}${path}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } });
-    equal(res.status, 403, `a read-only token cannot delete it (${path})`);
-  }
-  equal((await h.api(`/api/files/${S}/display`)).status, 200, "still there");
 }

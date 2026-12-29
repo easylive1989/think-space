@@ -24,6 +24,22 @@ describe("SpaceService", () => {
     expect(services.spaces.find("owner", "s1")).toMatchObject({ id: "s1" });
   });
 
+  it("lists newest first", () => {
+    services.spaces.create("A"); t = 2000; services.spaces.create("B");
+    expect(services.spaces.list("owner").map(s => s.id)).toEqual(["s2", "s1"]);
+  });
+
+  it("sets and clears a cover image", () => {
+    services.spaces.create("A"); t = 1500;
+    expect(services.spaces.update("s1", { coverFileId: "AAAAAAAAAAAAAAAAAAAAAA" }))
+      .toMatchObject({ name: "A", coverFileId: "AAAAAAAAAAAAAAAAAAAAAA", updatedAt: 1500 });
+    // other changes keep the cover
+    expect(services.spaces.update("s1", { name: "B" })).toMatchObject({ coverFileId: "AAAAAAAAAAAAAAAAAAAAAA" });
+    expect(services.spaces.list("owner")[0]).toMatchObject({ coverFileId: "AAAAAAAAAAAAAAAAAAAAAA" });
+    const cleared = services.spaces.update("s1", { coverFileId: null })!;
+    expect("coverFileId" in cleared).toBe(false);
+  });
+
   it("bumps the revision for a real change but not for a group move", () => {
     services.spaces.create("A");
     const group = services.groups.create("G");

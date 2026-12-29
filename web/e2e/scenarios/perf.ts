@@ -8,8 +8,9 @@ import {
 import type { Harness } from "../harness";
 import { eventually, visible } from "../assert";
 import { defaultChapters, makeEpub, makePdf } from "../book-fixtures";
-import { arrowBetween, card, createSpace, embed, fakeThirdParties, frame, putElements, uploadEbook, uploadImage, uploadPdfArticle } from "../fixtures";
+import { arrowBetween, card, createSpace, embed, fakeThirdParties, frame, imageElement, putElements, uploadEbook, uploadImage, uploadPdfArticle } from "../fixtures";
 import { focusCanvas, measureFrames } from "../measure";
+import { photo } from "../fake-picture";
 import { painted } from "../highlight-helpers";
 
 // spec section 4 targets
@@ -758,6 +759,7 @@ export async function run(h: Harness) {
   const article = (await (await h.api("/api/articles", { method: "POST", body: JSON.stringify({ title: "另一篇", body: longText(1) }) })).json()).id as string;
   const toured = await tour(h, spaceId, article);
   const within = await insideTheSite(h, spaceId);
+  const album = await manyImages(h);
   if (process.env.PERF_REPORT) {
     writeFileSync(process.env.PERF_REPORT, JSON.stringify({
       runs: results, summary, books: shelf.result, mindMap: maps.result, loopDiagram: loops.result,
@@ -776,6 +778,28 @@ export async function run(h: Harness) {
     ...loops.failures,
     ...toured,
     ...within,
+    ...album,
   ].filter(Boolean);
   if (failures.length) throw new Error(failures.join("; "));
+}
+
+/** a board of thirty large images, all in view: panning stays smooth */
+async function manyImages(h: Harness) {
+  const board = await createSpace(h, "大相簿");
+  const ids: string[] = [];
+  for (let i = 0; i < 30; i++) ids.push(await uploadImage(h, await photo(10 + i)));
+  await putElements(h, board, ids.map((id, i) => imageElement(id, (i % 6) * 700, Math.floor(i / 6) * 500)));
+  const page = await h.newPage({ loggedIn: true });
+  await page.goto(`${h.baseUrl}/s/${board}`);
+  await page.waitForLoadState("networkidle");
+  await focusCanvas(page);
+  await page.keyboard.press("Shift+1");
+  await page.waitForTimeout(1000);
+  const fps = await measureFrames(page, async () => {
+    await page.mouse.move(720, 450);
+    for (let i = 0; i < 90; i++) { await page.mouse.wheel(i % 30 < 15 ? 40 : -40, 40); await page.waitForTimeout(16); }
+  });
+  await page.context().close();
+  console.log(`perf: 30 images, overview pan ${fps.avgFps} fps, worst frame ${fps.worstMs} ms`);
+  return [fps.avgFps < FPS_MIN && `30 images pan ${fps.avgFps}fps < ${FPS_MIN}fps`];
 }
