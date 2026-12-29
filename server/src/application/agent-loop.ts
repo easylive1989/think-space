@@ -15,6 +15,8 @@ export const BAD_CALLS_IN_A_ROW = 3;
 const STEP_MAX_TOKENS = 16_000;
 /** what the model is told when the steps run out: say where it got to, and stop */
 export const OUT_OF_STEPS = "（已經用完這則訊息可以做的步數。請用一兩句話告訴使用者做到哪裡、還剩什麼沒做，然後停下來；使用者可以說「繼續」。）";
+/** a turn paused again and again at the end of the steps is asked to go on at most this many times more */
+const PAUSES_MAX = 3;
 
 /** what a tool did, as the activity under the message shows it */
 export interface ToolOutcome {
@@ -67,9 +69,13 @@ export async function runAgentLoop(opts: {
   const onText = (delta: string) => { said += delta; opts.onText(delta); };
   /** the tool failing now and how many times running */
   let failing = { name: "", times: 0 };
+  /** the last answer was a paused turn, still to go on */
+  let paused = false;
   try {
     for (let step = 0; ; step++) {
-      const last = step >= maxSteps;
+      // a turn the provider paused goes on as it was, with nothing said after it, before the last step
+      const last: boolean = step >= maxSteps && !paused;
+      if (paused && step >= maxSteps + PAUSES_MAX) return { ok: true, text: said, limited: true };
       if (last) turns.push({ role: "user", text: OUT_OF_STEPS });
       // a step after another's words: they read as one answer
       if (said && !/\s$/.test(said)) onText("\n\n");
@@ -83,7 +89,8 @@ export async function runAgentLoop(opts: {
       for (const query of answer.searches ?? []) opts.onStep({ tool: "web_search", summary: `搜尋了網路：${query}`, ok: true });
       if (answer.stop === "refused") return { ok: false, reason: "refused", text: said, detail: answer.why };
       // the provider paused its own tools' turn: asked again with what it has so far, it goes on (a step of its own)
-      if (answer.stop === "pause" && !last) {
+      paused = answer.stop === "pause" && !last;
+      if (paused) {
         turns.push({ role: "assistant", text: answer.text, calls: [], carry: answer.carry });
         continue;
       }
