@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { startFakeClaude } from "./fake-claude";
 import { startFakeOpenAi } from "./fake-openai";
@@ -80,15 +80,22 @@ export const chromiumArgs = (own: Record<string, string> = {}): string[] => [
   ].join(", ")}`,
 ];
 
-function freePort(): Promise<number> {
-  return new Promise((ok, fail) => {
-    const s = createServer();
-    s.listen(0, () => {
-      const { port } = s.address() as { port: number };
-      s.close(() => ok(port));
+/**
+ * A free port for the server or the preview, which take it a second later: from a range of this scenario's own (E2E_SLOT,
+ * run.ts), below those the system hands out, so nothing started meanwhile gets it.
+ */
+async function freePort(): Promise<number> {
+  const from = 12_000 + Number(process.env.E2E_SLOT ?? 0) * 1000;
+  for (let tries = 0; tries < 50; tries++) {
+    const port = from + randomInt(1000);
+    const free = await new Promise<boolean>((ok) => {
+      const s = createServer();
+      s.once("error", () => ok(false));
+      s.listen(port, () => s.close(() => ok(true)));
     });
-    s.on("error", fail);
-  });
+    if (free) return port;
+  }
+  throw new Error(`no free port from ${from} to ${from + 999}`);
 }
 
 /** `log`: the output of what should answer there, told when it does not */

@@ -1,43 +1,40 @@
-// Usage: npm run e2e -w web [-- <scenario> [<scenario>…]] [--skip=<scenario>,…] [--shard=1/4]
-import { readdirSync, rmSync } from "node:fs";
+// Usage: npm run e2e -w web [-- <scenario> [<scenario>…]] [--skip=<scenario>,…] [--shard=1/4] [--jobs=1]
+import { fork } from "node:child_process";
+import { readdirSync, statSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
+import { buildWeb } from "./harness";
+import { jobsFor, runAll, TOLD_FAILURE } from "./schedule";
 import { selectScenarios } from "./select";
-import { buildWeb, startHarness } from "./harness";
 
+const args = process.argv.slice(2);
 const dir = resolve(import.meta.dirname, "scenarios");
-// what a failed scenario leaves to look at: <scenario>/ until it is run again
-const failures = resolve(import.meta.dirname, "failures");
-const names = selectScenarios(readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, "")), process.argv.slice(2));
+const names = selectScenarios(readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, "")), args);
+const jobs = Math.min(jobsFor(args, availableParallelism()), Math.max(1, names.length));
+
+/** a scenario in a process of its own; with others beside it, what it prints is shown at its end, all together */
+function runOne(name: string, slot: number): Promise<boolean> {
+  return new Promise((done) => {
+    const child = fork(resolve(import.meta.dirname, "run-one.ts"), [name], {
+      env: { ...process.env, E2E_SLOT: String(slot) },
+      stdio: jobs === 1 ? "inherit" : ["ignore", "pipe", "pipe", "ipc"],
+    });
+    const said: Buffer[] = [];
+    child.stdout?.on("data", (d: Buffer) => said.push(d));
+    child.stderr?.on("data", (d: Buffer) => said.push(d));
+    child.on("close", (code, signal) => {
+      process.stdout.write(Buffer.concat(said));
+      if (code !== 0 && code !== TOLD_FAILURE) console.log(`FAIL ${name}: it broke off (${signal ?? `exit code ${code}`})`);
+      done(code === 0);
+    });
+  });
+}
 
 // E2E_NO_BUILD=1 reuses web/dist (several runs at once, nothing in web/src changed)
 if (!process.env.E2E_NO_BUILD) buildWeb();
-let failed = 0;
-for (const name of names) {
-  // each scenario gets its own empty database, so they cannot see each other's spaces; a scenario that needs another
-  // kind of site (no password, a quota) says so with `export const harness = { … }`
-  const mod = await import(resolve(dir, `${name}.ts`));
-  const evidence = resolve(failures, name);
-  rmSync(evidence, { recursive: true, force: true });
-  const h = await startHarness(mod.harness ?? {});
-  try {
-    // a hung scenario fails instead of blocking the whole run (after 5 minutes, or what the scenario says it needs)
-    const limit: number = typeof mod.timeoutMs === "number" ? mod.timeoutMs : 300_000;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      mod.run(h),
-      new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(`scenario timed out after ${limit / 60_000} minutes`)), limit); }),
-    ]).finally(() => clearTimeout(timer));
-    console.log(`PASS ${name}`);
-  } catch (err) {
-    failed++;
-    console.log(`FAIL ${name}: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
-    // (never in the way of the failure itself)
-    await h.saveEvidence(evidence).then(
-      () => console.log(`  screenshots and the server's output: ${evidence}`),
-      (e) => console.log(`  could not save the screenshots and the server's output: ${e}`),
-    );
-  } finally {
-    await h.close();
-  }
-}
-process.exit(failed ? 1 : 0);
+const began = Date.now();
+const failed = await runAll(names, { jobs, sizeOf: (name) => statSync(resolve(dir, `${name}.ts`)).size, run: runOne });
+const seconds = Math.round((Date.now() - began) / 1000);
+console.log(`${names.length - failed.length} of ${names.length} passed in ${Math.floor(seconds / 60)} min ${seconds % 60} s, ${jobs} at a time`
+  + (failed.length ? `; failed: ${failed.join(", ")}` : ""));
+process.exit(failed.length ? 1 : 0);
