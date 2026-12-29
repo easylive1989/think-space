@@ -253,7 +253,7 @@ describe("ArticleSidePanel", () => {
   const rel = {
     article: { status: "ok", id: "a1", kind: "article", label: "A", folderPath: "" },
     mentions: [{ status: "ok", id: "s1", spaceId: "s1", spaceName: "書", kind: "space", label: "書" }],
-    mentionedBy: [{ status: "ok", id: "a2", kind: "article", label: "另一篇", folderPath: "讀書" }, { status: "private", id: "p" }],
+    mentionedBy: [{ status: "ok", id: "a2", kind: "article", label: "另一篇", folderPath: "讀書" }, { status: "deleted", id: "p" }],
   } as const;
 
   it("shows backlinks, outgoing links and the outline, each tab with how many", () => {
@@ -261,7 +261,7 @@ describe("ArticleSidePanel", () => {
     const { rerender } = render(<ArticleSidePanel rel={rel as never} body={"# 一\n## 二"} tab="backlinks" onTab={onTab} onOpen={onOpen} onHeading={onHeading} {...noHighlights} />);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["被提到 2", "提到 1", "畫線 0", "大綱"]);
     expect(screen.getByText("文章 · 讀書")).toBeTruthy();
-    expect(screen.getByText("私人內容")).toBeTruthy();
+    expect(screen.getByText("已刪除的內容")).toBeTruthy();
     fireEvent.click(screen.getByText("另一篇"));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: "a2" }));
     fireEvent.click(screen.getByRole("tab", { name: /^提到/ }));

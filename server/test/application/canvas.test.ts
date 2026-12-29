@@ -135,7 +135,7 @@ describe("saveElements with base versions", () => {
   it("writes nothing from an atomic batch with a conflict", () => {
     save({ upserts: [el("x"), el("y")], base: { x: 0, y: 0 } });
     save({ upserts: [el("x", "moved by a tab")], base: { x: 1 } });
-    const before = services.spaces.revision("owner", "s1");
+    const before = services.spaces.revision("s1");
     const res = save({ upserts: [el("x", "cli"), el("y", "cli"), el("arrow")], deletes: [], base: { x: 1, y: 1, arrow: 0 }, atomic: true });
     expect(res.conflicts).toEqual([{ id: "x", version: 2, deleted: false }]);
     expect(res.versions).toEqual({});

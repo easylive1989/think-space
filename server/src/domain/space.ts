@@ -1,5 +1,4 @@
 import type { SpaceKind, SpaceListItem, SpaceRecord } from "@think/shared";
-import type { Viewer } from "./viewer";
 
 /**
  * The Space aggregate: one topic's whiteboard. Its canvas (elements) belongs to it and is deleted
@@ -39,10 +38,3 @@ export function changeSpace(current: Space, patch: SpacePatch, now: number): Spa
 /** the space on the bookshelf: edited when it last changed, or anything on its canvas did (undefined: nothing ever) */
 export const listedSpace = (space: Space, canvasChangedAt?: number): SpaceListItem =>
   ({ ...space, editedAt: Math.max(space.updatedAt, canvasChangedAt ?? 0) });
-
-/** a visitor is sent one canvas, not the bookshelf: the group it sits in is the owner's business */
-export function spaceSeenBy(viewer: Viewer, space: Space): Space {
-  if (viewer === "owner") return space;
-  const { groupId: _, ...seen } = space;
-  return seen;
-}

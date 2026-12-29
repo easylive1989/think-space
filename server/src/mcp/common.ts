@@ -28,7 +28,7 @@ export function findFolder(ref: string, all: FolderRecord[]): FolderRecord[] {
 
 /** a space by its id or its exact name */
 export function findSpace(services: Services, ref: string) {
-  const all = services.spaces.list("owner");
+  const all = services.spaces.list();
   const byId = all.find((s) => s.id === ref);
   if (byId) return { space: byId };
   const named = all.filter((s) => s.name === ref.trim());

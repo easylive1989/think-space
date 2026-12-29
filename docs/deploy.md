@@ -252,7 +252,7 @@ DNS 與 cloudflared 已經是 `*.thinkspace.page` 的萬用字元，不用動。
 | --- | --- | --- | --- |
 | Litestream | `db/` | 有變動時最多每分鐘上傳一次 | 1 天內任一時間點 |
 | 每日快照 | `snapshots/think-<日期>.db` | 每天一次 | 7 天內的每一天（bucket 的 lifecycle rule 刪舊的；2026-11-19 以前是 30 天） |
-| 圖片、書檔與影片 | `files/`（和 `FILES_DIR` 一樣的路徑） | 新增後 30 秒內 | 最新；刪除時 R2 上的不刪 |
+| 圖片、書檔與影片 | `files/`（和 `FILES_DIR` 一樣的路徑） | 新增後 30 秒內 | 最新；檔案清掉時（垃圾桶、沒用到的圖片與影片、刪掉 30 天的書）R2 上的也一起刪 |
 | 帳號清單（多帳號） | `accounts.db/`（Litestream） | 有變動時最多每分鐘一次 | 1 天內任一時間點 |
 | 別的帳號 | `accounts/<id>/think.db/`（Litestream）、`accounts/<id>/files/`、`snapshots/accounts/<id>/` | 和上面一樣 | 和上面一樣 |
 

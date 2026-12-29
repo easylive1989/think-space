@@ -5,8 +5,7 @@ import { CARD_BOX_KIND } from "../../domain/card-box";
 
 /**
  * The owner's card wall (/cards): every card of every space, a shared card's copies as one, and the highlights in no
- * space, the latest edited first. Board cards (白板卡) are not cards to read, nor embeds (2026-12-10), so the wall leaves them out. Read in SQL across elements, spaces and highlights, like search; the owner's alone
- * (GET /api/cards asks for the owner), so nothing here is redacted.
+ * space, the latest edited first. Board cards (白板卡) are not cards to read, nor embeds (2026-12-10), so the wall leaves them out. Read in SQL across elements, spaces and highlights, like search.
  */
 export interface CardWall {
   /**
@@ -130,7 +129,7 @@ export function createCardWall(db: Database.Database, relations: RelationsReader
       const copies = copiesOf(page.filter((r) => r.src === "card").map((r) => r.id));
       const highlightIds = page.filter((r) => r.src === "highlight").map((r) => r.id);
       const summaries = new Map<string, HighlightSummary>();
-      for (const s of highlightIds.length ? relations.lookup(highlightIds, "owner") : []) {
+      for (const s of highlightIds.length ? relations.lookup(highlightIds) : []) {
         if (s.status === "ok" && s.kind === "highlight") summaries.set(s.id, s as HighlightSummary);
       }
 

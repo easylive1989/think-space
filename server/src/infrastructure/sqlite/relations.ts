@@ -3,50 +3,46 @@ import {
   articleExcerpt, cardTitle, elementLabel, isSpaceKind, type SpaceKind, extractLinks, highlightLabel, plainText, type ArticleSummary, type EbookFormat, type EbookSummary, type CardPlacement,
   type ElementKind, type ElementSummary, type HighlightSummary, type RelationsResult, type SpaceTargetSummary,
 } from "@think/shared";
-import { redactMentions, unseenSummary } from "../../domain/mention-policy";
-import { copyInPlaceOf, placementsSeenBy } from "../../domain/shared-card";
 import { CARD_BOX_KIND, NOT_CARD_BOX } from "../../domain/card-box";
-import { canSeeArticle, canSeeEbook, canSeeHighlight, canSeeSpace, type Viewer } from "../../domain/viewer";
 import { HIGHLIGHT_COLUMNS, toHighlight, type HighlightRow } from "./highlight-repository";
 import { folderPath } from "../../domain/folder";
 import { FOLDER_COLUMNS, toFolder, type FolderRow } from "./folder-repository";
 type OkSummary = Extract<ElementSummary, { status: "ok" }>;
 
-/** an article's links, for the reader's side panel (owner only) */
+/** an article's links, for the reader's side panel */
 export interface ArticleRelations {
   article: ArticleSummary;
   mentions: ElementSummary[];
   mentionedBy: ElementSummary[];
 }
 
-/** a book's backlinks, for the reader's side panel (owner only) */
+/** a book's backlinks, for the reader's side panel */
 export interface EbookRelations {
   book: EbookSummary;
   /** what mentions the book, or any highlight of it (the cards of its highlights among them) */
   mentionedBy: ElementSummary[];
 }
 
+/** what the owner is told of what is in the account (the HTTP layer answers everyone else with the same 401) */
 export interface RelationsReader {
   /**
    * one summary per requested id, in the same order; `excerpts`: an article's with its excerpt (what its 文章卡 shows,
    * so only the canvas's lookup asks for it), and a highlight's whole quote (an article draws it as a quote)
    */
-  lookup(ids: string[], viewer: Viewer, opts?: { excerpts?: boolean }): ElementSummary[];
-  /** owner only: spaces whose name contains q (other spaces first), then articles whose title contains it (newest
+  lookup(ids: string[], opts?: { excerpts?: boolean }): ElementSummary[];
+  /** spaces whose name contains q (other spaces first), then articles whose title contains it (newest
    * first), then books whose title contains it (read or added last first), then highlights whose quote, where or
    * source contains it (newest first), then mentionable elements whose text contains it (case-insensitive), current
    * space first, then newest (highlights' cards left out: their highlight is offered); an empty q offers no spaces,
    * articles, books or highlights */
   searchTargets(q: string, opts: { spaceId?: string; limit: number }): OkSummary[];
-  /** undefined when the element itself is missing, deleted, or not visible to the viewer */
-  relations(id: string, viewer: Viewer): RelationsResult | undefined;
-  /** elements mentioning the space; undefined when the space is missing, deleted, or not visible to the viewer */
-  mentionedBy(spaceId: string, viewer: Viewer): ElementSummary[] | undefined;
-  /** text with mentions of targets the viewer may not see rewritten to [[id|]] */
-  redactForViewer(text: string, viewer: Viewer): string;
-  /** owner only; undefined for a missing or deleted article */
+  /** undefined when the element itself is missing or deleted */
+  relations(id: string): RelationsResult | undefined;
+  /** elements mentioning the space; undefined when the space is missing or deleted */
+  mentionedBy(spaceId: string): ElementSummary[] | undefined;
+  /** undefined for a missing or deleted article */
   articleRelations(id: string): ArticleRelations | undefined;
-  /** owner only; undefined for a missing or deleted book */
+  /** undefined for a missing or deleted book */
   ebookRelations(id: string): EbookRelations | undefined;
 }
 
@@ -119,27 +115,17 @@ export function createRelationsReader(db: Database.Database): RelationsReader {
     "SELECT card_id, rowid AS made FROM elements WHERE id = ?");
   const copiesOf = db.prepare<[string], string>("SELECT id FROM elements WHERE card_id = ? ORDER BY rowid").pluck();
 
-  
-  /** an element is as visible as its space; an article visitors see when public; books are the owner's alone */
-  const visible = (t: Target | undefined, viewer: Viewer): t is Target => {
-    if (!t) return false;
-    if (t.kind === "article") return canSeeArticle(viewer);
-    if (t.kind === "book") return canSeeEbook(viewer);
-    if (t.kind === "highlight") return canSeeHighlight(viewer);
-    return canSeeSpace(viewer);
-  };
-
   /**
    * a mention's target: an element, else a copy standing in for a deleted copy of a shared card, else a whole space,
    * else an article, else a book, else a highlight (an old passage of a book is one; ids never collide: spaces,
    * articles, books and highlights have UUIDs)
    */
-  const target = (id: string, viewer: Viewer): Target | undefined => {
+  const target = (id: string): Target | undefined => {
     const el = one.get(id);
     if (el) return { kind: "element", row: el };
     const gone = goneCopy.get(id);
     if (gone) {
-      const stand = copyInPlaceOf(viewer, liveCopies.all(gone.card_id));
+      const stand = liveCopies.get(gone.card_id);
       return stand && { kind: "element", row: stand, asId: id };
     }
     const space = oneSpace.get(id);
@@ -152,14 +138,9 @@ export function createRelationsReader(db: Database.Database): RelationsReader {
     return highlight && { kind: "highlight", row: highlight };
   };
 
-  const redact = (text: string, viewer: Viewer) => redactMentions(text, viewer, (id) => visible(target(id, viewer), viewer));
-
-  /** the copies of a shared card the viewer can see */
-  const placementsOf = (cardId: string, viewer: Viewer): CardPlacement[] =>
-    liveCopies.all(cardId).filter((r) => canSeeSpace(viewer) && r.space_kind !== CARD_BOX_KIND).map((r) => ({ id: r.id, spaceId: r.space_id, spaceName: r.space_name }));
-
-  /** the ids, deleted copies too, whose mentions are mentions of the card: to a visitor none (they see no space) */
-  const mentionableCopies = (cardId: string, viewer: Viewer): string[] => (canSeeSpace(viewer) ? copiesOf.all(cardId) : []);
+  /** the boards a shared card is on */
+  const placementsOf = (cardId: string): CardPlacement[] =>
+    liveCopies.all(cardId).filter((r) => r.space_kind !== CARD_BOX_KIND).map((r) => ({ id: r.id, spaceId: r.space_id, spaceName: r.space_name }));
 
   /** a shared card's copy to offer while writing [[: this space's, else the one found */
   const copyToOffer = (found: Row, spaceId: string | undefined): Row => {
@@ -177,45 +158,36 @@ export function createRelationsReader(db: Database.Database): RelationsReader {
     };
   };
 
-  /** a visitor is not told the folders (the reading area is the owner's) */
-  const articleOk = (r: ArticleRow, path: (folderId: string | null) => string, viewer: Viewer = "owner"): ArticleSummary =>
-    ({ status: "ok", id: r.id, kind: "article", label: r.title, folderPath: viewer === "owner" ? path(r.folder_id) : "" });
-  /**
-   * an article looked up for a canvas (its 文章卡 draws from this): with its excerpt, which a visitor gets from its words with the
-   * labels of mentions they cannot see taken out, as they read the article itself
-   */
-  const articleLooked = (r: ArticleRow, path: (folderId: string | null) => string, viewer: Viewer): ArticleSummary => {
-    const body = viewer === "owner" ? r.body : redact(r.body, viewer);
-    const summary = r.summary && viewer !== "owner" ? redact(r.summary, viewer) : r.summary;
-    const excerpt = articleExcerpt({ summary, body, format: r.format });
-    return { ...articleOk(r, path, viewer), ...(excerpt ? { excerpt } : {}) };
+  const articleOk = (r: ArticleRow, path: (folderId: string | null) => string): ArticleSummary =>
+    ({ status: "ok", id: r.id, kind: "article", label: r.title, folderPath: path(r.folder_id) });
+  /** an article looked up for a canvas (its 文章卡 draws from this): with its excerpt */
+  const articleLooked = (r: ArticleRow, path: (folderId: string | null) => string): ArticleSummary => {
+    const excerpt = articleExcerpt({ summary: r.summary, body: r.body, format: r.format });
+    return { ...articleOk(r, path), ...(excerpt ? { excerpt } : {}) };
   };
 
-  /** a titled sticky note among the [[ candidates: the start of its text goes under its title (owner only) */
+  /** a titled sticky note among the [[ candidates: the start of its text goes under its title */
   const withExcerpt = (summary: SpaceTargetSummary, r: Row): SpaceTargetSummary => {
     if (r.kind !== "sticky" || !cardTitle({ kind: r.kind, data: parsed(r.data) })) return summary;
     const line = elementLabel({ kind: r.kind, text: plainText(r.text) });
     return r.text.trim() ? { ...summary, excerpt: line } : summary;
   };
 
-  // the label comes from the text, so a visitor's label must be built from redacted text
-  const toOk = (r: Row, viewer: Viewer, asId?: string): SpaceTargetSummary => {
+  /** `asId`: the deleted copy that was mentioned, which this one stands in for */
+  const toOk = (r: Row, asId?: string): SpaceTargetSummary => {
     // a card in no board: its place is not named (the card box is no board, domain/card-box)
     const inBox = r.space_kind === CARD_BOX_KIND;
     const summary: SpaceTargetSummary = {
       status: "ok", id: asId ?? r.id, spaceId: r.space_id, spaceName: inBox ? "" : r.space_name, kind: r.kind,
-      label: elementLabel({ kind: r.kind, text: plainText(redact(r.text, viewer)), data: r.kind === "sticky" ? parsed(r.data) : undefined }), ...boardKindOf(r.space_kind),
+      label: elementLabel({ kind: r.kind, text: plainText(r.text), data: r.kind === "sticky" ? parsed(r.data) : undefined }), ...boardKindOf(r.space_kind),
     };
-    const cardId = r.card_id;
-    // a copy standing in for the deleted one mentioned (asId) is the one the mention opens
-    const standIn = asId ? { id: r.id, spaceId: r.space_id, spaceName: r.space_name } : undefined;
-    const placements = cardId ? placementsSeenBy(viewer, () => placementsOf(cardId, viewer), standIn) : [];
+    const placements = r.card_id ? placementsOf(r.card_id) : [];
     return placements.length >= 2 || asId || inBox ? { ...summary, placements } : summary;
   };
 
   const bookOk = (r: EbookRow): EbookSummary => ({ status: "ok", id: r.id, kind: "book", bookId: r.id, format: r.format, label: r.title });
 
-  /** a highlight, to the owner: named by what it is from, which it opens at while that is there; and its cards */
+  /** a highlight: named by what it is from, which it opens at while that is there; and its cards */
   const highlightOk = (r: HighlightRow, whole = false): HighlightSummary => {
     const h = toHighlight(r);
     const book = h.doc?.kind === "book" ? ebookOf.get(h.doc.id) : undefined;
@@ -231,7 +203,7 @@ export function createRelationsReader(db: Database.Database): RelationsReader {
       label: highlightLabel(h, from && { title: from.title, deleted: from.deleted === 1 }),
       quote: quote.length > QUOTE_EXCERPT ? `${quote.slice(0, QUOTE_EXCERPT).join("")}…` : quote.join(""),
       ...(whole ? { text: h.quote } : {}),
-      ...(doc ? { doc } : {}), placements: placementsOf(h.id, "owner"),
+      ...(doc ? { doc } : {}), placements: placementsOf(h.id),
     };
   };
 
@@ -241,27 +213,27 @@ export function createRelationsReader(db: Database.Database): RelationsReader {
   });
 
   const summarize = (
-    id: string, t: Target | undefined, viewer: Viewer, path: (folderId: string | null) => string, excerpts = false,
+    id: string, t: Target | undefined, path: (folderId: string | null) => string, excerpts = false,
   ): ElementSummary => {
-    if (!visible(t, viewer)) return unseenSummary(viewer, id);
-    if (t.kind === "element") return toOk(t.row, viewer, t.asId);
+    if (!t) return { status: "deleted", id };
+    if (t.kind === "element") return toOk(t.row, t.asId);
     if (t.kind === "book") return bookOk(t.row);
     if (t.kind === "highlight") return highlightOk(t.row, excerpts);
-    return t.kind === "space" ? spaceOk(t.row) : excerpts ? articleLooked(t.row, path, viewer) : articleOk(t.row, path, viewer);
+    return t.kind === "space" ? spaceOk(t.row) : excerpts ? articleLooked(t.row, path) : articleOk(t.row, path);
   };
 
-  const lookup = (ids: string[], viewer: Viewer, opts?: { excerpts?: boolean }) => {
+  const lookup = (ids: string[], opts?: { excerpts?: boolean }) => {
     const path = pathsOf();
-    return ids.map((id) => summarize(id, target(id, viewer), viewer, path, opts?.excerpts));
+    return ids.map((id) => summarize(id, target(id), path, opts?.excerpts));
   };
 
   /**
    * what mentions any of the ids (live elements and articles, by id); a shared card mentioning from several spaces
-   * counts once, as its first copy the viewer can see when there is one
+   * counts once, as its first live copy when there is one
    */
-  const mentionsOf = (ids: string[], viewer: Viewer): ElementSummary[] => {
+  const mentionsOf = (ids: string[]): ElementSummary[] => {
     const from = [...new Set(ids.flatMap((id) => mentioning.all(id)))].sort();
-    const summaries = lookup(from, viewer);
+    const summaries = lookup(from);
     const byCard = new Map<string, { summary: ElementSummary; made: number }>();
     from.forEach((id, i) => {
       const card = cardOf.get(id);
@@ -318,19 +290,18 @@ export function createRelationsReader(db: Database.Database): RelationsReader {
         if (cards.has(key)) return false;
         cards.add(key);
         return true;
-      }).slice(0, Math.max(0, room)).map((r) => withExcerpt(toOk(copyToOffer(r, spaceId), "owner"), r));
+      }).slice(0, Math.max(0, room)).map((r) => withExcerpt(toOk(copyToOffer(r, spaceId)), r));
       return [...spaces, ...articles, ...books, ...highlights, ...elements];
     },
 
-    relations(id, viewer) {
+    relations(id) {
       const row = one.get(id);
-      const element = row ? summarize(id, { kind: "element", row }, viewer, pathsOf()) : undefined;
-      if (!row || element?.status !== "ok") return undefined;
+      if (!row) return undefined;
 
       // mentions come from the text so they keep their order
       const mentionIds = extractLinks({ kind: row.kind, text: row.text, data: {} }).map((l) => l.to);
       // a mention of any copy of a shared card, deleted ones too, is a mention of the card
-      const mentionedBy = mentionsOf(row.card_id ? mentionableCopies(row.card_id, viewer) : [id], viewer);
+      const mentionedBy = mentionsOf(row.card_id ? copiesOf.all(row.card_id) : [id]);
       const arrowEnds = db.prepare<[string, string], string>(`
         SELECT DISTINCT other.to_id FROM element_links mine
         JOIN elements a ON a.id = mine.from_id AND a.deleted = 0
@@ -338,20 +309,14 @@ export function createRelationsReader(db: Database.Database): RelationsReader {
         WHERE mine.to_id = ? AND mine.type = 'arrow' AND other.to_id != ? ORDER BY other.to_id`).pluck().all(id, id);
 
       return {
-        element,
-        mentions: lookup(mentionIds, viewer),
+        element: toOk(row),
+        mentions: lookup(mentionIds),
         mentionedBy,
-        arrows: lookup(arrowEnds, viewer),
+        arrows: lookup(arrowEnds),
       };
     },
 
-    mentionedBy(spaceId, viewer) {
-      const space = oneSpace.get(spaceId);
-      if (!space || !visible({ kind: "space", row: space }, viewer)) return undefined;
-      return mentionsOf([spaceId], viewer);
-    },
-
-    redactForViewer: redact,
+    mentionedBy: (spaceId) => (oneSpace.get(spaceId) ? mentionsOf([spaceId]) : undefined),
 
     articleRelations(id) {
       const row = oneArticle.get(id);
@@ -360,16 +325,16 @@ export function createRelationsReader(db: Database.Database): RelationsReader {
       const mentionIds = row.format === "html" || row.format === "pdf" ? [] : extractLinks({ text: row.body, data: null }).map((l) => l.to);
       return {
         article: articleOk(row, pathsOf()),
-        mentions: lookup(mentionIds, "owner"),
+        mentions: lookup(mentionIds),
         // a highlight of it is mentioned by its cards, and maybe by other cards too
-        mentionedBy: mentionsOf([id, ...highlightsOf.all(id)], "owner"),
+        mentionedBy: mentionsOf([id, ...highlightsOf.all(id)]),
       };
     },
 
     ebookRelations(id) {
       const row = oneBook.get(id);
       if (!row) return undefined;
-      return { book: bookOk(row), mentionedBy: mentionsOf([id, ...highlightsOf.all(id)], "owner") };
+      return { book: bookOk(row), mentionedBy: mentionsOf([id, ...highlightsOf.all(id)]) };
     },
   };
 }

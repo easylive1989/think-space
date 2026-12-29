@@ -60,6 +60,7 @@ import { createGroupService } from "../../server/src/application/group-service";
 import { createReadingService } from "../../server/src/application/reading-service";
 import { createLibraryService } from "../../server/src/application/library-service";
 import { createHighlightNaming, createHighlightService } from "../../server/src/application/highlight-service";
+import { trashDueBefore } from "../../server/src/domain/trash";
 import type { TrialDatabase } from "./sqlite";
 import { TRIAL_FEEDS, type TrialFeeds } from "./feeds";
 import { createTrialFeedReader, createTrialPageClipper, readNowAndThen, siteFeeds, trialPageReader } from "./trial-feeds";
@@ -91,12 +92,13 @@ const newFileId = () => {
 
 /**
  * the files whose database row is not there (an upload whose save did not make it, one the trash removed while the
- * bytes could not be): let go, so they never take room. Run before the database answers its first request.
+ * bytes could not be), and those of e-books deleted more than 30 days ago: let go, so they never
+ * take room. Run before the database answers its first request.
  */
-export async function dropStrayFiles(db: TrialDatabase, files: TrialFiles): Promise<void> {
+export async function dropStrayFiles(db: TrialDatabase, files: TrialFiles, now = Date.now()): Promise<void> {
   const sql = db as unknown as Database.Database;
   const known = new Set(sql.prepare<[], string>("SELECT id FROM files").pluck().all());
-  const books = new Set(sql.prepare<[], string>("SELECT id FROM books").pluck().all());
+  const books = new Set(sql.prepare<[number], string>("SELECT id FROM books WHERE deleted = 0 OR updated_at >= ?").pluck().all(trashDueBefore(now)));
   const stray = (await files.keys()).filter((key) => (key.startsWith(BOOK_KEY)
     ? !books.has(key.slice(BOOK_KEY.length).split(".")[0]!)
     : !known.has(key.split(".")[0]!)));
@@ -219,7 +221,7 @@ export function createTrialApp(trialDb: TrialDatabase, options: TrialAppOptions 
   const services = {
     spaces: createSpaceService({ uow, spaces, elements, groups, now, newId }),
     canvas: createCanvasService({
-      uow, spaces, elements, redactMentions: relations.redactForViewer, now, newId,
+      uow, spaces, elements, now, newId,
       quoteSources: (ids) => new Map([...highlights.getMany(ids)].map(([id, h]) => [id, naming.source(h)])),
     }),
     groups: createGroupService({ uow, groups, spaces, now, newId }),

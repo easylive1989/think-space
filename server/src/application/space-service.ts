@@ -1,21 +1,20 @@
 import { buildLoopChart, buildMindNode, orderBetween, type ElementInput, type SpaceKind, type SpaceListItem } from "@think/shared";
 import { DomainError } from "../domain/errors";
 import type { ElementRepository, SpaceGroupRepository, SpaceRepository } from "../domain/repositories";
-import { revisionsSeenBy, type Revisions } from "../domain/shared-card";
+import type { Revisions } from "../domain/shared-card";
 import { changeSpace, listedSpace, newSpace, type Space, type SpacePatch } from "../domain/space";
-import { canSeeSpace, type Viewer } from "../domain/viewer";
 import type { UnitOfWork } from "./unit-of-work";
 
-/** Use cases on spaces. Reads take the viewer; writes are the owner's (the HTTP layer checks who is asking). */
+/** Use cases on spaces. All of them are the owner's (the HTTP layer checks who is asking). */
 export interface SpaceService {
   /** with when each space or its canvas last changed */
-  list(viewer: Viewer): SpaceListItem[];
-  /** undefined when missing, deleted, or hidden from the viewer: to a visitor these are the same */
-  find(viewer: Viewer, id: string): Space | undefined;
-  /** the canvas revision, under the same visibility as find */
-  revision(viewer: Viewer, id: string): number | undefined;
-  /** the canvas revision and how often other spaces rewrote this one's shared cards, as the viewer is told them */
-  revisions(viewer: Viewer, id: string): Revisions | undefined;
+  list(): SpaceListItem[];
+  /** undefined when missing or deleted */
+  find(id: string): Space | undefined;
+  /** the canvas revision, undefined as find */
+  revision(id: string): number | undefined;
+  /** the canvas revision and how often other spaces rewrote this one's shared cards */
+  revisions(id: string): Revisions | undefined;
   /** kind: a diagram board (a mind map is made with its centre, named as the map); absent: a free board */
   create(name: string, kind?: SpaceKind): Space;
   /** undefined for a missing space; throws DomainError("group_not_found") for a missing or deleted group */
@@ -34,21 +33,17 @@ export function createSpaceService(deps: {
 }): SpaceService {
   const { uow, spaces } = deps;
 
-  const find = (viewer: Viewer, id: string) => {
-    const space = spaces.get(id);
-    return space && canSeeSpace(viewer) ? space : undefined;
-  };
-  const revisions = (viewer: Viewer, id: string) => (find(viewer, id)
-    ? revisionsSeenBy(viewer, { revision: spaces.revision(id)!, cardRevision: spaces.cardRevision(id)! }) : undefined);
+  const find = (id: string) => spaces.get(id);
+  const revisions = (id: string): Revisions | undefined =>
+    (find(id) ? { revision: spaces.revision(id)!, cardRevision: spaces.cardRevision(id)! } : undefined);
 
   return {
-    list(viewer) {
-      if (!canSeeSpace(viewer)) return [];
+    list() {
       const changed = deps.elements.lastChangeBySpace();
       return spaces.list().map((s) => listedSpace(s, changed.get(s.id)));
     },
     find,
-    revision: (viewer, id) => revisions(viewer, id)?.revision,
+    revision: (id) => revisions(id)?.revision,
     revisions,
 
     create(name, kind) {

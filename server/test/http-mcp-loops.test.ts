@@ -22,7 +22,7 @@ type Services = ReturnType<typeof setup>["services"];
 /** 閱讀量 →+ 想法 →+ 寫作 →+ 閱讀量 (R1, named), and 想法 →− 壓力 (delayed) */
 function made(services: Services) {
   const board = services.spaces.create("閱讀", "loops");
-  const chart = services.canvas.open("owner", board.id)!.elements.find((e) => e.kind === "chart")!;
+  const chart = services.canvas.open(board.id)!.elements.find((e) => e.kind === "chart")!;
   const [read, idea, write, stress] = ["閱讀量", "想法 [[x1|筆記]]", "寫作", "壓力"].map((text, i) => buildLoopNode({ text, order: `a${i}` }));
   const links = [
     buildLoopLink({ from: read!.id, to: idea!.id, order: "a4" }),
@@ -35,7 +35,7 @@ function made(services: Services) {
   services.canvas.save(board.id, { upserts: [read!, idea!, write!, stress!, ...links, named], deletes: [] });
   return { id: board.id, chart: chart.id, nodes: [read!, idea!, write!, stress!].map((n) => n.id), links: links.map((l) => l.id) };
 }
-const live = (services: Services, id: string) => services.canvas.open("owner", id)!.elements;
+const live = (services: Services, id: string) => services.canvas.open(id)!.elements;
 const diagramOf = (services: Services, id: string) => loopDiagramOf(loopItemsOf(live(services, id)) as LoopItem[]);
 /** the links drawn on the server, as 閱讀量+>想法 (−, 延遲 as //) */
 function links(services: Services, id: string) {

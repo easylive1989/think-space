@@ -87,8 +87,8 @@ describe("/mcp writing: who may", () => {
     expect(services.reading.listArticles().map((a) => a.title)).toEqual(["原本"]);
     expect(services.reading.getArticle(article.id)?.body).toBe("原文");
     expect(services.reading.folders()).toEqual([]);
-    expect(services.spaces.list("owner").map((s) => s.name)).toEqual(["白板"]);
-    expect(services.canvas.open("owner", space.id)?.elements).toEqual([]);
+    expect(services.spaces.list().map((s) => s.name)).toEqual(["白板"]);
+    expect(services.canvas.open(space.id)?.elements).toEqual([]);
     expect(services.feeds.inbox()).toHaveLength(3);
   });
 
@@ -213,10 +213,10 @@ describe("/mcp writing: whiteboards", () => {
     const { app, services } = setup();
     const space = services.spaces.create("白板");
     const gone = (await call(app, API_TOKEN, "add_to_space", { space: space.id, items: [{ type: "sticky", text: "刪掉的", x: 0, y: 0 }] })).value.created[0].id;
-    const goneIndex = (services.canvas.open("owner", space.id)!.elements.find((e) => e.id === gone)!.data as { index: string }).index;
+    const goneIndex = (services.canvas.open(space.id)!.elements.find((e) => e.id === gone)!.data as { index: string }).index;
     services.canvas.save(space.id, { upserts: [], deletes: [gone] });
     const added = (await call(app, API_TOKEN, "add_to_space", { space: space.id, items: [{ type: "sticky", text: "新的", x: 0, y: 0 }] })).value.created[0].id;
-    const index = (services.canvas.open("owner", space.id)!.elements.find((e) => e.id === added)!.data as { index: string }).index;
+    const index = (services.canvas.open(space.id)!.elements.find((e) => e.id === added)!.data as { index: string }).index;
     expect(index > goneIndex).toBe(true);
   });
 
@@ -258,7 +258,7 @@ describe("/mcp writing: whiteboards", () => {
     for (const e of auto) expect(e.x).toBeGreaterThanOrEqual(600);
     const ys = auto.map((e: { y: number }) => e.y);
     expect(new Set(ys).size).toBe(3);
-    expect(services.spaces.list("owner").find((s) => s.id === space.id)).toBeTruthy();
+    expect(services.spaces.list().find((s) => s.id === space.id)).toBeTruthy();
   });
 
   it("refuses a batch it cannot take, writing none of it", async () => {
@@ -271,7 +271,7 @@ describe("/mcp writing: whiteboards", () => {
     ]) {
       expect((await call(app, API_TOKEN, "add_to_space", { space: space.id, items })).isError).toBe(true);
     }
-    expect(services.canvas.open("owner", space.id)?.elements).toEqual([]);
+    expect(services.canvas.open(space.id)?.elements).toEqual([]);
     expect((await call(app, API_TOKEN, "add_to_space", { space: "沒有這個白板", items: [{ type: "sticky", text: "x" }] })).isError).toBe(true);
   });
 
@@ -286,13 +286,13 @@ describe("/mcp writing: whiteboards", () => {
     const read = (await call(app, API_TOKEN, "read_space", { space: space.id })).value;
     const card = read.elements.find((e: { id: string }) => e.id === a.id);
     // someone changes it on the site meanwhile
-    const stored = services.canvas.open("owner", space.id)!.elements.find((e) => e.id === a.id)!;
+    const stored = services.canvas.open(space.id)!.elements.find((e) => e.id === a.id)!;
     services.canvas.save(space.id, { upserts: [{ id: a.id, kind: "sticky", text: "網站上改的", data: stored.data }], deletes: [], base: { [a.id]: stored.version } });
     const stale = await call(app, API_TOKEN, "update_card", { space: space.id, id: a.id, version: card.version, text: "Claude 改的" });
     expect(stale.isError).toBe(true);
     expect(stale.text).toContain("被改過");
-    expect(services.canvas.open("owner", space.id)!.elements.find((e) => e.id === a.id)?.text).toBe("網站上改的");
-    const fresh = services.canvas.open("owner", space.id)!.elements.find((e) => e.id === a.id)!;
+    expect(services.canvas.open(space.id)!.elements.find((e) => e.id === a.id)?.text).toBe("網站上改的");
+    const fresh = services.canvas.open(space.id)!.elements.find((e) => e.id === a.id)!;
     const updated = (await call(app, API_TOKEN, "update_card", { space: space.id, id: a.id, version: fresh.version, text: "Claude 改的", x: -300, color: "#ffd6a5" })).value;
     expect(updated).toMatchObject({ id: a.id, version: expect.any(Number) });
     const after = (await call(app, API_TOKEN, "read_space", { space: space.id })).value.elements;
@@ -330,7 +330,7 @@ describe("/mcp writing: review fixes", () => {
     ] });
     expect(bad.isError).toBe(true);
     expect((await call(app, API_TOKEN, "add_to_space", { space: space.id, items: [{ type: "sticky", text: "x", color: "#12345" }] })).isError).toBe(true);
-    expect(services.canvas.open("owner", space.id)?.elements).toEqual([]);
+    expect(services.canvas.open(space.id)?.elements).toEqual([]);
   });
 
   it("asks which folder when two have the same path", async () => {
@@ -389,7 +389,7 @@ describe("/mcp writing: items of the library (素材庫)", () => {
     expect(placed[0]).toMatchObject({ kind: "shape", shapeType: "rectangle", label: "DB" });
     expect(new Set(placed.map((e: { group: string }) => e.group)).size).toBe(1);
     expect(byId.get(arrow.id)).toMatchObject({ kind: "arrow", to: first.ids[0] });
-    expect(services.canvas.open("owner", space.id)!.elements).toHaveLength(3 + 1 + 1 + 3);
+    expect(services.canvas.open(space.id)!.elements).toHaveLength(3 + 1 + 1 + 3);
   });
 
   it("puts an item without a position to the right of what the space holds, all of it", async () => {
@@ -406,7 +406,7 @@ describe("/mcp writing: items of the library (素材庫)", () => {
 
   it("refuses what it cannot place, writing nothing", async () => {
     const { app, services, space } = ready();
-    const before = services.canvas.open("owner", space.id)!.revision;
+    const before = services.canvas.open(space.id)!.revision;
     for (const items of [
       [{ type: "library", item: "截圖", x: 0, y: 0 }],
       [{ type: "library", item: "沒有這個", x: 0, y: 0 }],
@@ -415,8 +415,8 @@ describe("/mcp writing: items of the library (素材庫)", () => {
       const r = await call(app, API_TOKEN, "add_to_space", { space: space.id, items });
       expect(r.isError).toBe(true);
     }
-    expect(services.canvas.open("owner", space.id)!.elements).toEqual([]);
-    expect(services.canvas.open("owner", space.id)!.revision).toBe(before);
+    expect(services.canvas.open(space.id)!.elements).toEqual([]);
+    expect(services.canvas.open(space.id)!.revision).toBe(before);
   });
 });
 
@@ -447,7 +447,7 @@ describe("/mcp writing: Excalidraw's own elements", () => {
     expect(byId.get(ids[5])).toMatchObject({ shapeType: "freedraw" });
     expect(byId.get(ids[6])).toMatchObject({ kind: "arrow", from: ids[0], to: ids[1], label: "是", stroke: "gray" });
     // stored as the canvas stores it: the label bound both ways
-    const stored = services.canvas.open("owner", space.id)!.elements;
+    const stored = services.canvas.open(space.id)!.elements;
     const label = stored.find((e) => (e.data as { containerId?: string }).containerId === ids[0])!;
     expect(label).toMatchObject({ kind: "shape", text: "開始" });
     expect((stored.find((e) => e.id === ids[0])!.data as { boundElements: unknown[] }).boundElements).toContainEqual({ id: label.id, type: "text" });
@@ -458,7 +458,7 @@ describe("/mcp writing: Excalidraw's own elements", () => {
     const space = services.spaces.create("白板");
     await call(app, API_TOKEN, "add_to_space", { space: space.id, items: [{ type: "sticky", text: "原本", x: 0, y: 0 }] });
     const added = (await call(app, API_TOKEN, "add_to_space", { space: space.id, items: [{ type: "shape", shape: "rectangle", label: "旁邊" }] })).value;
-    const stored = services.canvas.open("owner", space.id)!.elements;
+    const stored = services.canvas.open(space.id)!.elements;
     const box = stored.find((e) => e.id === added.created[0].id)!.data as { x: number; y: number; width: number; height: number };
     const label = stored.find((e) => (e.data as { containerId?: string }).containerId === added.created[0].id)!.data as { x: number; y: number; width: number; height: number };
     expect(box.x).toBe(280);
@@ -478,7 +478,7 @@ describe("/mcp writing: Excalidraw's own elements", () => {
     ]) {
       expect((await call(app, API_TOKEN, "add_to_space", { space: space.id, items })).isError, JSON.stringify(items)).toBe(true);
     }
-    expect(services.canvas.open("owner", space.id)?.elements).toEqual([]);
+    expect(services.canvas.open(space.id)?.elements).toEqual([]);
   });
 
   it("changes a shape's label and free text's words", async () => {
@@ -495,7 +495,7 @@ describe("/mcp writing: Excalidraw's own elements", () => {
     els = await read();
     expect(els.get(box)).toMatchObject({ label: "新的", x: 300 });
     expect(els.get(text)).toMatchObject({ text: "新字" });
-    const label = services.canvas.open("owner", space.id)!.elements.find((e) => (e.data as { containerId?: string }).containerId === box)!.data as { x: number; width: number };
+    const label = services.canvas.open(space.id)!.elements.find((e) => (e.data as { containerId?: string }).containerId === box)!.data as { x: number; width: number };
     expect(label.x + label.width / 2).toBeCloseTo(380);
     expect((await call(app, API_TOKEN, "update_card", { space: space.id, id: text, version: els.get(text).version, label: "x" })).isError).toBe(true);
   });
@@ -603,7 +603,7 @@ describe("/mcp writing: 互動頁", () => {
       { type: "sticky", text: "先放的" }, { type: "page", page: "00000000-0000-4000-8000-000000000000" },
     ] });
     expect([missing.isError, missing.text.includes("找不到互動頁")]).toEqual([true, true]);
-    expect(services.canvas.open("owner", space.id)?.elements).toEqual([]);
+    expect(services.canvas.open(space.id)?.elements).toEqual([]);
     const full = makeApp({ apiToken: API_TOKEN, quota: { limit: () => 10, used: () => 0 } });
     const over = await call(full.app, API_TOKEN, "upload_page", { html: PAGE });
     expect([over.isError, over.text.includes("空間")]).toEqual([true, true]);

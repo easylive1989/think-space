@@ -65,6 +65,6 @@ describe("every route of the app", () => {
       if (mcp.status !== 401) wrong.push(`${key} with a connector's token: ${mcp.status}`);
     }
     expect(wrong).toEqual([]);
-    expect(services.spaces.list("owner").map((s) => s.name)).toEqual(["白板"]);
+    expect(services.spaces.list().map((s) => s.name)).toEqual(["白板"]);
   });
 });

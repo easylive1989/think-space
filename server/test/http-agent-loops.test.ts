@@ -33,7 +33,7 @@ async function said(m: Made, id: string, body: Record<string, unknown>, wait = f
   expect(applied.status, await applied.clone().text()).toBe(200);
   return (await applied.json()) as AgentJob;
 }
-const live = (m: Made, id: string) => m.services.canvas.open("owner", id)!.elements;
+const live = (m: Made, id: string) => m.services.canvas.open(id)!.elements;
 const diagramOf = (m: Made, id: string) => loopDiagramOf(loopItemsOf(live(m, id)) as LoopItem[]);
 /** the variables on the server, by their words */
 const words = (m: Made, id: string) => diagramOf(m, id).nodes.map((n) => loopWords(n.text));

@@ -40,13 +40,13 @@ const waiting = async (m: Made) => ((await (await owner(m, "GET", "/api/proposal
 const note = (m: Made) => m.services.reading.createArticle({ title: "筆記", body: "第一段\n\n第二段\n" });
 function board(m: Made) {
   const space = m.services.spaces.create("白板");
-  const o = m.services.canvas.open("owner", space.id)!;
+  const o = m.services.canvas.open(space.id)!;
   const d = new SpaceDraft(o.space, o.elements, o.revision);
   const sticky = d.addCard("sticky", { text: "甲", x: 0, y: 0 });
   m.services.canvas.save(space.id, d.batch());
   return { id: space.id, sticky };
 }
-const live = (m: Made, id: string) => m.services.canvas.open("owner", id)!.elements;
+const live = (m: Made, id: string) => m.services.canvas.open(id)!.elements;
 
 describe("the connector's edit of an article", () => {
   it("is proposed, not written; read again it is there; applied by the owner it is written and can be undone", async () => {
@@ -129,7 +129,7 @@ describe("the connector's edit of an article", () => {
     expect(made.value.proposed).toBeUndefined();
     expect(m.services.reading.getArticle(made.value.id)!.body).toBe("內文");
     const space = await tool(m, "create_space", { name: "新白板" });
-    expect(m.services.spaces.list("owner").map((s) => s.id)).toContain(space.value.id);
+    expect(m.services.spaces.list().map((s) => s.id)).toContain(space.value.id);
     expect(await waiting(m)).toEqual([]);
   });
 });
@@ -260,7 +260,7 @@ describe("the CLI's writes", () => {
     expect(await (await cli(m, "PUT", `/api/spaces/${b.id}/elements`, two.d.batch())).json()).toMatchObject({ proposed: { places: 2 } });
     expect((await waiting(m)).map((p) => [p.source, p.places])).toEqual([["CLI", 2]]);
     // --yes writes at once (refused by nothing here: it does not go through the proposal)
-    const o = m.services.canvas.open("owner", b.id)!;
+    const o = m.services.canvas.open(b.id)!;
     const d = new SpaceDraft(o.space, o.elements, o.revision);
     d.addCard("sticky", { text: "丙", x: 800, y: 0 });
     expect((await cli(m, "PUT", `/api/spaces/${b.id}/elements`, d.batch(), true)).status).toBe(200);

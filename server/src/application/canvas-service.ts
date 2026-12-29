@@ -4,7 +4,7 @@ import { planBoardCards } from "../domain/board-card";
 import { planPageCards } from "../domain/page-card";
 import { changesCanvas, planSave, withoutCardShapes, type CanvasElement } from "../domain/canvas";
 import {
-  copiesLeavingOnRestore, elementSeenBy, planCopyUpdates, planPlacement, planUnshare, revisionsSeenBy, sharedCardsSeenBy, spacesShowingUpdates,
+  copiesLeavingOnRestore, planCopyUpdates, planPlacement, planUnshare, spacesShowingUpdates,
 } from "../domain/shared-card";
 import { DomainError } from "../domain/errors";
 import { cleanCardTitle } from "@think/shared";
@@ -13,21 +13,17 @@ import { checkMindSave } from "../domain/mind-map";
 import { checkLoopSave } from "../domain/loop-diagram";
 import { highlightNamed, planQuoteCards, type QuotePlan, type QuoteCardSource } from "../domain/highlight-card";
 import type { ElementRepository, SpaceRepository } from "../domain/repositories";
-import { spaceSeenBy, type Space } from "../domain/space";
-import { canSeeSpace, type Viewer } from "../domain/viewer";
+import type { Space } from "../domain/space";
 import type { UnitOfWork } from "./unit-of-work";
-
-/** rewrites the mentions in a text that the viewer may not see (domain/mention-policy) */
-export type MentionRedactor = (text: string, viewer: Viewer) => string;
 
 interface OpenedCanvas {
   space: Space;
   elements: CanvasElement[];
-  /** both as the viewer is told them (domain/shared-card revisionsSeenBy) */
+  /** how often this space itself changed (domain/shared-card Revisions) */
   revision: number;
   /** moves when a write in another space rewrote shared cards here */
   cardRevision: number;
-  /** owner only (a visitor's is `{}`): for each shared card here (by this space's element id), its copies in other spaces */
+  /** for each shared card here (by this space's element id), its copies in other spaces */
   sharedCards: Record<string, CardPlacement[]>;
 }
 
@@ -42,8 +38,8 @@ export interface PlacedCard { element: CanvasElement; revision: number }
 
 /** Use cases on a space's canvas: opening it and saving the changes made on it. */
 export interface CanvasService {
-  /** undefined when the space is missing, deleted, or hidden from the viewer; a visitor's copy has hidden mentions redacted */
-  open(viewer: Viewer, spaceId: string): OpenedCanvas | undefined;
+  /** undefined when the space is missing or deleted */
+  open(spaceId: string): OpenedCanvas | undefined;
   /**
    * owner only: the highest z-order index the space ever held, its deleted elements' too (ElementRepository.topIndex);
    * a SpaceDraft made to add to it goes above that
@@ -88,7 +84,6 @@ export function createCanvasService(deps: {
   uow: UnitOfWork;
   spaces: SpaceRepository;
   elements: ElementRepository;
-  redactMentions: MentionRedactor;
   now: () => number;
   /** a new shared card's id */
   newId: () => string;
@@ -97,8 +92,8 @@ export function createCanvasService(deps: {
 }): CanvasService {
   const { uow, spaces, elements } = deps;
 
-  /** the other spaces' copies of the shared cards in this one, those the viewer can see */
-  const elsewhere = (viewer: Viewer, spaceId: string, here: CanvasElement[]): Record<string, CardPlacement[]> => {
+  /** the other spaces' copies of the shared cards in this one */
+  const elsewhere = (spaceId: string, here: CanvasElement[]): Record<string, CardPlacement[]> => {
     const shared = here.filter((e) => e.cardId);
     if (shared.length === 0) return {};
     const seen = new Map<string, Space | undefined>();
@@ -109,7 +104,7 @@ export function createCanvasService(deps: {
     const byCard = new Map<string, CardPlacement[]>();
     for (const copy of elements.liveCopiesOf(shared.map((e) => e.cardId!))) {
       const space = spaceOf(copy.spaceId);
-      if (copy.spaceId === spaceId || !space || !canSeeSpace(viewer)) continue;
+      if (copy.spaceId === spaceId || !space) continue;
       byCard.set(copy.cardId, [...(byCard.get(copy.cardId) ?? []), { id: copy.id, spaceId: space.id, spaceName: space.name }]);
     }
     const result: Record<string, CardPlacement[]> = {};
@@ -128,17 +123,12 @@ export function createCanvasService(deps: {
     return box?.id === id ? box : undefined;
   };
 
-  const openIn = (viewer: Viewer, space: Space): OpenedCanvas | undefined => {
-    if (!canSeeSpace(viewer)) return undefined;
+  const openIn = (space: Space): OpenedCanvas => {
     const spaceId = space.id;
     const all = elements.listInSpace(spaceId);
-    const revisions = revisionsSeenBy(viewer, { revision: spaces.revision(spaceId)!, cardRevision: spaces.cardRevision(spaceId)! });
-    const sharedCards = sharedCardsSeenBy(viewer, () => elsewhere(viewer, spaceId, all));
-    if (viewer === "owner") return { space, elements: all, ...revisions, sharedCards };
-    // a mention's label is a snapshot of its target; visitors must not read names from hidden spaces
     return {
-      space: spaceSeenBy(viewer, space), ...revisions, sharedCards,
-      elements: all.map((e) => elementSeenBy(viewer, { ...e, text: deps.redactMentions(e.text, viewer) })),
+      space, elements: all, revision: spaces.revision(spaceId)!, cardRevision: spaces.cardRevision(spaceId)!,
+      sharedCards: elsewhere(spaceId, all),
     };
   };
 
@@ -151,7 +141,7 @@ export function createCanvasService(deps: {
   };
   const draftOf = (spaceId: string) => {
     const space = spaceOrBox(spaceId);
-    const opened = space && openIn("owner", space);
+    const opened = space && openIn(space);
     if (!opened) throw new DomainError("card_not_found");
     return new SpaceDraft(opened.space, opened.elements, opened.revision, elements.topIndex(spaceId));
   };
@@ -210,9 +200,9 @@ export function createCanvasService(deps: {
   };
 
   const service: CanvasService = {
-    open(viewer, spaceId) {
+    open(spaceId) {
       const space = spaces.get(spaceId);
-      return space && openIn(viewer, space);
+      return space && openIn(space);
     },
 
     topIndex: (spaceId) => elements.topIndex(spaceId),

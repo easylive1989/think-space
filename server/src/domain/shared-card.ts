@@ -1,7 +1,6 @@
-import { canShare, sameSharedContent, withSharedCardContent, type CardPlacement, type ElementInput, type ElementKind } from "@think/shared";
+import { canShare, sameSharedContent, withSharedCardContent, type ElementInput, type ElementKind } from "@think/shared";
 import type { SavePlan, StoredVersion } from "./canvas";
 import { DomainError } from "./errors";
-import { canSeeSpace, type Viewer } from "./viewer";
 
 /**
  * A shared card: one card shown in several spaces. Each space has its own copy (an element with its own id, place,
@@ -137,47 +136,7 @@ export function planUnshare(
 }
 
 /**
- * A mention of a deleted copy of a shared card reads as the card's first live copy, so the card still opens after
- * the copy it was mentioned by was removed. Only to the owner: a visitor sees no space at all.
- * `liveCopies`: the card's live copies, the first one made first.
+ * A space's own changes (revision) are kept apart from its shared cards rewritten in other spaces (cardRevision), so
+ * open canvases bring those cards up to date by themselves.
  */
-export function copyInPlaceOf<T>(viewer: Viewer, liveCopies: readonly T[]): T | undefined {
-  return canSeeSpace(viewer) ? liveCopies[0] : undefined;
-}
-
-/**
- * A visitor is never told which card an element is a copy of: the copy it was first shared from may be in a space
- * they cannot see. (Where else a card is shows in placements, which only name spaces the viewer can see.)
- */
-export function elementSeenBy<T extends { id: string; cardId?: string }>(viewer: Viewer, el: T): T {
-  if (viewer === "owner" || el.cardId === undefined) return el;
-  const { cardId: _card, ...rest } = el;
-  return rest as T;
-}
-
 export interface Revisions { revision: number; cardRevision: number }
-
-/**
- * The owner keeps a space's own changes (revision) apart from its shared cards rewritten in other spaces
- * (cardRevision), so their open canvases bring those cards up to date by themselves. A visitor gets the two as one
- * revision: a card rewritten from a space they cannot see must look like any other change to this one.
- */
-export const revisionsSeenBy = (viewer: Viewer, r: Revisions): Revisions =>
-  viewer === "owner" ? r : { revision: r.revision + r.cardRevision, cardRevision: 0 };
-
-/**
- * A visitor is sent one canvas, not the rest of the site: where else its shared cards are, public spaces too, is
- * never listed for them. `elsewhere` is only worked out for the owner.
- */
-export const sharedCardsSeenBy = <T>(viewer: Viewer, elsewhere: () => Record<string, T>): Record<string, T> =>
-  viewer === "owner" ? elsewhere() : {};
-
-/**
- * The copies of a shared card a mention of it names (`visible`: those the viewer can see). A visitor is told only the
- * copy standing in for a deleted one they mentioned (`standIn`), the copy the mention opens; else none
- * (see sharedCardsSeenBy).
- */
-export function placementsSeenBy(viewer: Viewer, visible: () => CardPlacement[], standIn?: CardPlacement): CardPlacement[] {
-  if (viewer === "owner") return visible();
-  return standIn ? [standIn] : [];
-}

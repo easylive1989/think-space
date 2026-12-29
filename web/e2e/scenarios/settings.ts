@@ -1,4 +1,4 @@
-import { equal, gone, visible, sayYes } from "../assert";
+import { equal, eventually, gone, visible, sayYes } from "../assert";
 import { aiDialog } from "../ai-dialog";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
 import { keepAiKeys } from "../fixtures";
@@ -129,6 +129,31 @@ export async function run(h: Harness) {
   await visible(page.getByRole("button", { name: "登出所有裝置" }));
   equal(await page.getByRole("region", { name: "空間" }).count(), 0, "no 空間 on a site with no quota");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/account-desktop.png` });
+  // edits typed into an article and never saved are kept on this device: 登出 names them before they go
+  const drafts = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("think.articleDraft.")).length);
+  await page.goto(`${h.baseUrl}/read/${id}`);
+  await page.getByRole("button", { name: "編輯", exact: true }).click();
+  await page.getByRole("textbox", { name: "標題" }).fill("字級，還沒存");
+  await eventually(drafts, 1, "the edit is kept on this device");
+  page.on("dialog", (d) => void d.accept().catch(() => {}));
+  await page.goto(`${h.baseUrl}/settings/account`);
+  equal(await drafts(), 1, "still there after leaving the article");
+  const ask = page.getByRole("dialog", { name: "清掉 1 篇沒存的修改並登出？" });
   await page.getByRole("button", { name: "登出", exact: true }).click();
+  await visible(ask.getByText("「字級，還沒存」的修改只留在這台裝置", { exact: false }));
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/logout-drafts.png` });
+  await ask.getByRole("button", { name: "取消" }).click();
+  await gone(ask);
+  equal(await drafts(), 1, "取消 keeps the edit");
+  equal(new URL(page.url()).pathname, "/settings/account", "取消 stays signed in");
+  await page.getByRole("button", { name: "登出", exact: true }).click();
+  await ask.getByRole("button", { name: "清掉並登出" }).click();
   await page.waitForURL(`${h.baseUrl}/`);
+  equal(await drafts(), 0, "the edit left with the sign-out");
+
+  // with nothing unsaved it signs out without a word
+  const tidy = await h.newPage({ loggedIn: true });
+  await tidy.goto(`${h.baseUrl}/settings/account`);
+  await tidy.getByRole("button", { name: "登出", exact: true }).click();
+  await tidy.waitForURL(`${h.baseUrl}/`);
 }

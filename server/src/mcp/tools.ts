@@ -65,7 +65,7 @@ export function createMcpServer({ services, search, relations, site, canWrite, i
     inputSchema: { query: z.string().trim().min(1).max(200).describe("要找的字"), limit: z.number().int().min(1).max(100).optional().describe("每一類最多幾筆，預設 30") },
     annotations: READ_ONLY,
   }, ({ query, limit }) => {
-    const r = search.search(query, "owner", { limit: limit ?? 30 });
+    const r = search.search(query, { limit: limit ?? 30 });
     // the site's answer, without what only its page draws (highlighted spans, relations)
     return answer({
       spaces: r.spaces.map((s) => ({ id: s.id, name: s.name, url: spaceUrl(s.id) })),
@@ -86,8 +86,8 @@ export function createMcpServer({ services, search, relations, site, canWrite, i
     description: "列出所有白板（space）：id、名稱、所在的分區（group）、最後修改時間，最近改的在前。",
     annotations: READ_ONLY,
   }, () => {
-    const groups = new Map(services.groups.list("owner").map((g) => [g.id, g.name]));
-    return answer(services.spaces.list("owner")
+    const groups = new Map(services.groups.list().map((g) => [g.id, g.name]));
+    return answer(services.spaces.list()
       .sort((a, b) => b.editedAt - a.editedAt)
       .map((s) => ({
         id: s.id, name: s.name, ...(s.kind ? { kind: s.kind } : {}), group: s.groupId ? groups.get(s.groupId) ?? null : null,
@@ -107,7 +107,7 @@ export function createMcpServer({ services, search, relations, site, canWrite, i
     const found = findSpace(ref);
     if (!found.space) return refusal(found.error!);
     // (with what waits for the owner's yes: the next write goes on from it)
-    const opened = proposes === undefined ? services.canvas.open("owner", found.space.id) : services.outside.board(found.space.id);
+    const opened = proposes === undefined ? services.canvas.open(found.space.id) : services.outside.board(found.space.id);
     if (!opened) return refusal(`找不到白板「${ref}」`);
     const { space, elements, revision, sharedCards } = opened;
     const waits = "proposed" in opened && opened.proposed ? { proposed: true } : {};
@@ -204,7 +204,7 @@ export function createMcpServer({ services, search, relations, site, canWrite, i
     description: "查 [[id|…]] 提及指到什麼：白板、卡片、文章、書或畫線的摘要（種類、名稱或文字、所在的白板）。",
     inputSchema: { ids: z.array(z.string().min(1).max(100)).min(1).max(100).describe("要查的 id") },
     annotations: READ_ONLY,
-  }, ({ ids }) => answer(relations.lookup(ids, "owner")));
+  }, ({ ids }) => answer(relations.lookup(ids)));
 
   server.registerTool("list_inbox", {
     title: "看收件匣",

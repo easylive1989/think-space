@@ -270,7 +270,8 @@ export function createServices(
   const ebooks = createSqliteEbookRepository(db);
   const uow = createSqliteUnitOfWork(db);
   const unusedFiles = createSqliteUnusedFileRepository(db);
-  const bookService = createEbookService({ uow, books: ebooks, ...(deps.books ?? noEbookStorage), now: deps.now, newId: deps.newId });
+  const bookService = createEbookService({ uow, books: ebooks, ...(deps.books ?? noEbookStorage), now: deps.now, newId: deps.newId,
+    sweep: async () => { await deps.droppedFiles?.sweep(); } });
   const spaces = createSqliteSpaceRepository(db);
   const elements = createSqliteElementRepository(db);
   const groups = createSqliteGroupRepository(db);
@@ -333,7 +334,7 @@ export function createServices(
     line: deps.transcriptionLine,
   });
   const canvas = createCanvasService({
-    uow, spaces, elements, redactMentions: createRelationsReader(db).redactForViewer, now: deps.now, newId: deps.newId,
+    uow, spaces, elements, now: deps.now, newId: deps.newId,
     quoteSources: (ids) => new Map([...highlights.getMany(ids)].map(([id, h]) => [id, naming.source(h)])),
   });
   const feedService = createFeedService({
@@ -359,8 +360,8 @@ export function createServices(
   const listedBooks = createSqliteBookRepository(db);
   // what AI 生成 reads of the rest of the site, as the owner
   const agentSite = createAgentSiteTools({
-    search: (q, viewer, opts) => searcher.search(q, viewer, opts),
-    lookup: (ids, viewer) => relationsReader.lookup(ids, viewer),
+    search: (q, opts) => searcher.search(q, opts),
+    lookup: (ids) => relationsReader.lookup(ids),
     article: (id) => reading.readArticle(id) ?? feedService.article(id),
     docArticle: (id) => reading.readArticle(id),
     highlights: (docId) => highlightService.list(docId),
@@ -380,7 +381,7 @@ export function createServices(
     createArticle: (input) => reading.createArticle(input), getArticle: (id) => reading.getArticle(id),
     folderExists: (id) => !!askFolders.get(id),
   });
-  const mentionable = (ids: string[]) => new Set(relationsReader.lookup(ids, "owner").filter((s) => s.status === "ok").map((s) => s.id));
+  const mentionable = (ids: string[]) => new Set(relationsReader.lookup(ids).filter((s) => s.status === "ok").map((s) => s.id));
   // every AI reads the rest of the site as 問 AI does (docs/superpowers/specs/2026-12-16-one-ai-entry-design.md 3)
   const askReading = createAskReading({
     site: agentSite,

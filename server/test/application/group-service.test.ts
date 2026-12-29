@@ -11,12 +11,11 @@ beforeEach(() => {
 });
 
 describe("GroupService", () => {
-  it("shows visitors no group", () => {
+  it("lists the groups", () => {
     const group = services.groups.create("G");
     services.spaces.create("A");
     services.spaces.update("s2", { groupId: group.id });
-    expect(services.groups.list("owner").map((g) => g.id)).toEqual(["s1"]);
-    expect(services.groups.list("visitor")).toEqual([]);
+    expect(services.groups.list().map((g) => g.id)).toEqual(["s1"]);
   });
 
   it("renames, and answers missing groups with undefined", () => {
@@ -52,11 +51,11 @@ describe("GroupService", () => {
     services.spaces.create("A"); services.spaces.create("B");
     services.spaces.update("s2", { groupId: "s1" }); services.spaces.update("s3", { groupId: "s1" });
     services.spaces.delete("s3");
-    const revision = services.spaces.revision("owner", "s2");
+    const revision = services.spaces.revision("s2");
     t = 2000;
     expect(services.groups.delete("s1")).toBe(true);
     expect(services.groups.delete("s1")).toBe(false);
-    expect(services.spaces.find("owner", "s2")).toEqual({ id: "s2", name: "A", createdAt: 1000, updatedAt: 1000 });
-    expect(services.spaces.revision("owner", "s2")).toBe(revision);
+    expect(services.spaces.find("s2")).toEqual({ id: "s2", name: "A", createdAt: 1000, updatedAt: 1000 });
+    expect(services.spaces.revision("s2")).toBe(revision);
   });
 });

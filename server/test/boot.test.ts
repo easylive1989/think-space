@@ -283,7 +283,7 @@ describe("startServer with accounts (多帳號)", () => {
     expect(bobLogin.status).toBe(401);
     // Bob's database has his space and not Paul's
     const db = openDb(join(dirname(config.dbPath), "accounts", "bob", "think.db"));
-    expect(createServices(db, { now: () => 1, newId: () => "y" }).spaces.list("owner").map((x) => x.name)).toEqual(["Bob 的白板"]);
+    expect(createServices(db, { now: () => 1, newId: () => "y" }).spaces.list().map((x) => x.name)).toEqual(["Bob 的白板"]);
     db.close();
   });
 });

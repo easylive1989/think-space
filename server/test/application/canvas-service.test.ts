@@ -12,14 +12,14 @@ beforeEach(() => {
 });
 
 describe("CanvasService", () => {
-  it("opens a hidden canvas for the owner only", () => {
+  it("opens a canvas, and nothing for a space that is not there", () => {
     services.canvas.save("s1", { upserts: [el("e1")], deletes: [] });
-    expect(services.canvas.open("owner", "s1")).toMatchObject({ space: { id: "s1" }, elements: [{ id: "e1" }] });
-    expect(services.canvas.open("visitor", "s1")).toBeUndefined();
+    expect(services.canvas.open("s1")).toMatchObject({ space: { id: "s1" }, elements: [{ id: "e1" }] });
+    expect(services.canvas.open("nope")).toBeUndefined();
   });
 
   it("moves the revision on only when something was written", () => {
-    const start = services.spaces.revision("owner", "s1")!;
+    const start = services.spaces.revision("s1")!;
     expect(services.canvas.save("s1", { upserts: [el("e1")], deletes: [] }).revision).toBe(start + 1);
     const refused = services.canvas.save("s1", { upserts: [el("e1")], deletes: [], base: { e1: 0 } });
     expect(refused).toMatchObject({ versions: {}, conflicts: [{ id: "e1", version: 1 }], revision: start + 1 });
@@ -38,6 +38,6 @@ describe("CanvasService", () => {
   it("writes nothing when the batch names another space's element", () => {
     services.canvas.save("s2", { upserts: [el("taken")], deletes: [] });
     expect(() => services.canvas.save("s1", { upserts: [el("fresh"), el("taken")], deletes: [] })).toThrow();
-    expect(services.canvas.open("owner", "s1")!.elements).toEqual([]);
+    expect(services.canvas.open("s1")!.elements).toEqual([]);
   });
 });

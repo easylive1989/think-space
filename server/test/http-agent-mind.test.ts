@@ -33,7 +33,7 @@ async function said(m: Made, id: string, body: Record<string, unknown>, wait = f
   expect(applied.status, await applied.clone().text()).toBe(200);
   return (await applied.json()) as AgentJob;
 }
-const live = (m: Made, id: string) => m.services.canvas.open("owner", id)!.elements;
+const live = (m: Made, id: string) => m.services.canvas.open(id)!.elements;
 /** the map on the server as an indented outline */
 const outline = (m: Made, id: string) =>
   mindOutline(mindTree(live(m, id).map((e) => ({ id: e.id, text: e.text, data: e.data as MindNodeData }) as MindNode))!);
@@ -43,7 +43,7 @@ const versionOf = (m: Made, map: string, id: string) => live(m, map).find((e) =>
 /** 讀書 ─ 甲 ─ 甲一 ; 讀書 ─ 乙 */
 function mindMap(m: Made) {
   const space = m.services.spaces.create("讀書", "mindmap");
-  const o = m.services.canvas.open("owner", space.id)!;
+  const o = m.services.canvas.open(space.id)!;
   const d = new MindDraft(o.elements);
   const root = o.elements[0]!.id;
   const [a, b] = d.add(root, [{ text: "甲", children: [{ text: "甲一" }] }, { text: "乙" }]) as [string, string];

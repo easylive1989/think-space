@@ -1043,7 +1043,6 @@ button.link:hover:not(:disabled) { background: var(--bg-hover); color: var(--acc
 .relation button.link:hover:not(:disabled), .side-links button.link:hover:not(:disabled), .side-outline button.link:hover:not(:disabled) { color: var(--fg); }
 .card a.mention-space { text-decoration-style: dotted; }
 .card a.mention-deleted { color: var(--muted); text-decoration: line-through; cursor: default; }
-.card a.mention-private { color: var(--muted); font-style: italic; text-decoration: none; cursor: default; }
 .mention-menu {
   position: fixed; z-index: 1200; width: min(320px, calc(100vw - 16px)); box-sizing: border-box; max-height: 300px; overflow: auto;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop);
@@ -1197,7 +1196,6 @@ button.link:hover:not(:disabled) { background: var(--bg-hover); color: var(--acc
 .mind-node a.mention { color: var(--accent); cursor: pointer; text-decoration: underline; text-decoration-color: var(--mention-underline); text-underline-offset: 2px; }
 .mind-node.centre a.mention { color: var(--blue-200); text-decoration-color: currentColor; }
 .mind-node a.mention-deleted { color: var(--muted); text-decoration: line-through; cursor: default; }
-.mind-node a.mention-private { color: var(--muted); font-style: italic; text-decoration: none; cursor: default; }
 .node-editor .tiptap { outline: none; white-space: pre-wrap; }
 .node-editor .tiptap p { margin: 0; }
 /* how many nodes a folded branch holds, and (on hover) the − that folds an open one: beside its outer side */
@@ -1325,7 +1323,6 @@ button.link:hover:not(:disabled) { background: var(--bg-hover); color: var(--acc
 .loop-var.editing .loop-words { min-width: 2em; background: var(--bg); border-radius: var(--radius-xs); box-shadow: 0 0 0 4px var(--bg); }
 .loop-var a.mention { color: var(--accent); cursor: pointer; text-decoration: underline; text-decoration-color: var(--mention-underline); text-underline-offset: 2px; }
 .loop-var a.mention-deleted { color: var(--muted); text-decoration: line-through; cursor: default; }
-.loop-var a.mention-private { color: var(--muted); font-style: italic; text-decoration: none; cursor: default; }
 /* the next variable's ＋, under the variable: on hover, and on the selected variable */
 .loop-plus {
   position: absolute; left: 50%; top: calc(100% + 4px); z-index: 1; transform: translateX(-50%); box-sizing: border-box;
@@ -2154,7 +2151,6 @@ section h2 { font-size: var(--text-base); color: var(--muted); margin: 16px 0 4p
 .article-body a.mention-space { text-decoration-style: dotted; }
 .article-body a.mention-article, .article-body a.mention-book { text-decoration-style: solid; }
 .article-body a.mention-deleted { color: var(--muted); text-decoration: line-through; cursor: default; }
-.article-body a.mention-private { color: var(--muted); font-style: italic; text-decoration: none; cursor: default; }
 .card a.mention-article, .card a.mention-book { text-decoration-style: solid; }
 /* a highlight mentioned alone in its paragraph (文章裡的畫線引用, cards/highlight-quote.ts): read as if marked in the book,
    not a quote of the article's own (no bar at its side): a quotation mark and the lower half of its words in its color,

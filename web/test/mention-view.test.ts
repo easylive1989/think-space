@@ -18,8 +18,7 @@ describe("summaryView", () => {
     expect(view({ ...sticky, spaceId: "box", spaceName: "" })).toEqual({ label: "複利效應", className: "mention" });
   });
 
-  it("marks deleted and private targets", () => {
+  it("marks deleted targets", () => {
     expect(view({ status: "deleted", id: "p1" }).className).toBe("mention mention-deleted");
-    expect(view({ status: "private", id: "p1" }).className).toBe("mention mention-private");
   });
 });

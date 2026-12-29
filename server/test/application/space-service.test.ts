@@ -15,18 +15,16 @@ describe("SpaceService", () => {
     expect(services.spaces.create("A")).toEqual({ id: "s1", name: "A", createdAt: 1000, updatedAt: 1000 });
   });
 
-  it("answers any space to a visitor exactly like a missing one", () => {
+  it("finds a space by its id, and nothing for one that is not there", () => {
     services.spaces.create("A");
-    expect(services.spaces.find("visitor", "s1")).toBeUndefined();
-    expect(services.spaces.find("visitor", "nope")).toBeUndefined();
-    expect(services.spaces.revision("visitor", "s1")).toBeUndefined();
-    expect(services.spaces.list("visitor")).toEqual([]);
-    expect(services.spaces.find("owner", "s1")).toMatchObject({ id: "s1" });
+    expect(services.spaces.find("s1")).toMatchObject({ id: "s1" });
+    expect(services.spaces.find("nope")).toBeUndefined();
+    expect(services.spaces.revision("nope")).toBeUndefined();
   });
 
   it("lists newest first", () => {
     services.spaces.create("A"); t = 2000; services.spaces.create("B");
-    expect(services.spaces.list("owner").map(s => s.id)).toEqual(["s2", "s1"]);
+    expect(services.spaces.list().map(s => s.id)).toEqual(["s2", "s1"]);
   });
 
   it("sets and clears a cover image", () => {
@@ -35,7 +33,7 @@ describe("SpaceService", () => {
       .toMatchObject({ name: "A", coverFileId: "AAAAAAAAAAAAAAAAAAAAAA", updatedAt: 1500 });
     // other changes keep the cover
     expect(services.spaces.update("s1", { name: "B" })).toMatchObject({ coverFileId: "AAAAAAAAAAAAAAAAAAAAAA" });
-    expect(services.spaces.list("owner")[0]).toMatchObject({ coverFileId: "AAAAAAAAAAAAAAAAAAAAAA" });
+    expect(services.spaces.list()[0]).toMatchObject({ coverFileId: "AAAAAAAAAAAAAAAAAAAAAA" });
     const cleared = services.spaces.update("s1", { coverFileId: null })!;
     expect("coverFileId" in cleared).toBe(false);
   });
@@ -43,17 +41,17 @@ describe("SpaceService", () => {
   it("bumps the revision for a real change but not for a group move", () => {
     services.spaces.create("A");
     const group = services.groups.create("G");
-    const before = services.spaces.revision("owner", "s1")!;
+    const before = services.spaces.revision("s1")!;
     t = 2000;
     expect(services.spaces.update("s1", { groupId: group.id })).toMatchObject({ groupId: group.id, updatedAt: 1000 });
-    expect(services.spaces.revision("owner", "s1")).toBe(before);
+    expect(services.spaces.revision("s1")).toBe(before);
     expect(services.spaces.update("s1", { name: "B" })).toMatchObject({ name: "B", updatedAt: 2000 });
-    expect(services.spaces.revision("owner", "s1")).toBe(before + 1);
+    expect(services.spaces.revision("s1")).toBe(before + 1);
   });
 
   it("lists when each space or anything on its canvas last changed, beside its own updatedAt", () => {
     services.spaces.create("A"); services.spaces.create("B");
-    const edited = () => services.spaces.list("owner").map((s) => [s.id, s.updatedAt, s.editedAt]);
+    const edited = () => services.spaces.list().map((s) => [s.id, s.updatedAt, s.editedAt]);
     expect(edited()).toEqual([["s2", 1000, 1000], ["s1", 1000, 1000]]);
     t = 2000;
     services.canvas.save("s1", { upserts: [{ id: "e1", kind: "sticky", text: "x", data: {} }], deletes: [] });
@@ -74,7 +72,7 @@ describe("SpaceService", () => {
   it("refuses a missing group and writes nothing", () => {
     services.spaces.create("A");
     expect(() => services.spaces.update("s1", { name: "B", groupId: "nope" })).toThrow(DomainError);
-    expect(services.spaces.find("owner", "s1")).toMatchObject({ name: "A" });
+    expect(services.spaces.find("s1")).toMatchObject({ name: "A" });
     expect(services.spaces.update("nope", { name: "B" })).toBeUndefined();
   });
 
