@@ -19,6 +19,8 @@ export const ReloadIcon = () => <Icon d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9M14.5 3v3
 export const SortIcon = () => <Icon d="M6 4v12M3.5 13.5 6 16l2.5-2.5M11 5.5h6M11 10h4.5M11 14.5h3" />;
 /** 文 and A: translate (a phone's inbox bar) */
 export const TranslateIcon = ({ size = 20 }: { size?: number }) => <Icon size={size} d="M3 4.5h8M7 3v1.5M9.5 4.5c-.9 3.4-3.4 6-6.5 7M5 7.5c1.3 1.8 3 3.1 5 4M11 17l3.5-8.5L18 17M12.2 14.2h4.6" />;
+/** a sound wave over lines of text: make a transcript (a phone's inbox bar) */
+export const TranscriptIcon = () => <Icon size={20} d="M3 6v2M6 4v6M9 2.5v9M12 4.5v5M15 3.5v7M17.5 6v2M3 14.5h14M3 17.5h9" />;
 /**
  * a ring filled as far as there is time left (`left` of `total`): how long an inbox card has before it leaves;
  * its colours are the stylesheet's (.days-ring)
