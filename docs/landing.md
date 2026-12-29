@@ -2,6 +2,8 @@
 
 `landing/` 是純靜態網頁（`index.html`，沒有 build），放在 Cloudflare Pages，網域 `thinkspace.page`。和主站（Paul 的網站在 paul.thinkspace.page，別的帳號在「名稱.thinkspace.page」）分開，主站的部署不碰這個資料夾。
 
+設計的決定見 [ADR 0122](adr/0122-landing-is-a-board.md)。顏色、字級都在 `index.html` 開頭的 `:root`；標題以外的字只用三種大小（`--heading`、`--body`、`--small`）。不在 e2e 的範圍，改完用瀏覽器在電腦與手機寬度各看一次。
+
 ## Cloudflare Pages 設定（一次）
 
 1. Workers & Pages → 建立 → Pages → 連接 Git，選 `think-space`。
