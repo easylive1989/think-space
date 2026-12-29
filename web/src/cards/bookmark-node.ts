@@ -1,15 +1,13 @@
 import { Node, mergeAttributes, type Editor } from "@tiptap/core";
 import { bookmarkAddress, bookmarkQuote, shownAddress, type Bookmark } from "@think/shared";
 import { t } from "../i18n";
+import { escapeHtml } from "./mention-html";
 
 /**
  * 文章的書籤 (2026-11-22): a card for a web page in an article, as Notion's bookmark: its picture, title, description
  * and address. Kept in the markdown as a quote (shared/src/bookmark.ts); the editor reads one as this block, from
  * ArticleQuote's parsing (cards/markdown.ts), and writes it back as that quote.
  */
-
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 /** an upload's id, as a bookmark's picture is (anything else, pasted from elsewhere, is no picture) */
 const PICTURE_ID = /^[A-Za-z0-9_-]{1,64}$/;

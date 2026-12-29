@@ -1,7 +1,7 @@
 /**
  * The width of a column at the right of the reading area, dragged at its left edge on a wide screen (shell/EdgeDivider):
- * 被提到、大綱 beside the article, and AI 生成. Each keeps its own width on this device, drawn as a CSS variable on the
- * document (styles.css clamps it again for a narrower window).
+ * 被提到、大綱 beside the article. It keeps its width on this device, drawn as a CSS variable on the document (styles.css
+ * clamps it again for a narrower window).
  */
 export interface EdgeColumn {
   /** localStorage */
@@ -15,8 +15,6 @@ export interface EdgeColumn {
 
 /** 被提到、提到、畫線、大綱 beside the article */
 export const READER_SIDE_COLUMN: EdgeColumn = { key: "think.readerSideWidth", cssVar: "--reader-side-width", initial: 280, min: 220, max: 560 };
-/** AI 生成 beside the article */
-export const AGENT_COLUMN: EdgeColumn = { key: "think.agentWidth", cssVar: "--agent-width", initial: 400, min: 320, max: 800 };
 
 /** what the article always keeps beside the column, while it is dragged */
 export const MIN_BESIDE = 480;

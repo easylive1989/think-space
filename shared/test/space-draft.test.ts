@@ -49,6 +49,18 @@ describe("SpaceDraft", () => {
     expect((above.get(above.addCard("sticky", { text: "新", x: 0, y: 0 })).data as { index: string }).index > "a0").toBe(true);
   });
 
+  it("deletes a shape and the arrow on it whichever is named first", () => {
+    for (const order of [["a", "arrow"], ["arrow", "a"]]) {
+      const made = new SpaceDraft(space, [sticky("a"), sticky("b")], 1);
+      const arrow = made.addArrow("a", "b");
+      const saved = ["a", "b", arrow].map((id) => ({ ...made.get(id), version: 1, spaceId: "s1", updatedAt: 0, deleted: false }) as ElementRecord);
+      const draft = new SpaceDraft(space, saved, 1);
+      for (const which of order) draft.delete(which === "arrow" ? arrow : which);
+      expect(draft.batch().deletes.sort()).toEqual(["a", arrow].sort());
+    }
+    expect(() => new SpaceDraft(space, [sticky("a")], 1).delete("nope")).toThrow("這個白板裡沒有元素 nope");
+  });
+
   it("refuses what a space cannot take, in words", () => {
     const draft = new SpaceDraft(space, [sticky("a")], 1);
     expect(() => draft.update("nope", { x: 1 })).toThrow(DraftError);

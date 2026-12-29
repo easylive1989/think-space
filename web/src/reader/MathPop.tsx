@@ -6,6 +6,7 @@ import type { MathRenderer } from "../cards/markdown";
 import { t } from "../i18n";
 import { unwrapMath } from "@think/shared";
 import { Segmented } from "../ui/Segmented";
+import { isImeKey } from "../ui/ime";
 
 /**
  * The toolbar's 公式 box (文章裡的數學公式): LaTeX typed, in a line or a block of its own, drawn as it is typed. Puts a
@@ -54,7 +55,7 @@ export function MathPop({ editor, left, onClose }: { editor: Editor; left: numbe
       <textarea aria-label={t("reader.mathTex")} placeholder="\sqrt{a}" value={tex} rows={shown ? 3 : 1} autoFocus spellCheck={false}
         onChange={(e) => setTex(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); apply(); }
+          if (e.key === "Enter" && !e.shiftKey && !isImeKey(e)) { e.preventDefault(); apply(); }
           if (e.key === "Escape") { e.preventDefault(); onClose(); editor.commands.focus(); }
         }} />
       <span className={`math-preview${shown ? " math-block" : ""}`} aria-live="polite" aria-label={t("reader.mathPreview")}

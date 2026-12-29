@@ -23,6 +23,28 @@ async function setup() {
 }
 
 describe("trash", () => {
+  it("never deletes the box of cards put on no board: to every API it is not there", async () => {
+    const { app, services, cookie, db } = await setup();
+    db.prepare("INSERT INTO spaces (id, name, kind, is_public, created_at, updated_at) VALUES ('box', '卡片', 'cards', 0, 1, 1)").run();
+    expect((await send(app, "DELETE", "/api/spaces/box", cookie)).status).toBe(404);
+    expect(services.trash.list().items).toEqual([]);
+    expect(db.prepare("SELECT deleted FROM spaces WHERE id = 'box'").pluck().get()).toBe(0);
+  });
+
+  it("keeps a file named in any column that may name one, once the article that showed it goes for good", async () => {
+    const { services, upload, db } = await setup();
+    const file = await upload("#123456");
+    const brief = await upload("#654321");
+    const only = await upload("#abcdef");
+    const gone = services.reading.createArticle({ title: "刪掉的", body: [file, brief, only].map((id) => `![](/api/files/${id}/display)`).join("\n\n") });
+    const other = services.reading.createArticle({ title: "留著的", body: "x" });
+    db.prepare("UPDATE articles SET summary = ? WHERE id = ?").run(`![](/api/files/${file}/display)`, other.id);
+    db.prepare("UPDATE articles SET brief = ? WHERE id = ?").run(`![](/api/files/${brief}/display)`, other.id);
+    services.reading.deleteArticle(gone.id);
+    services.trash.purge(gone.id);
+    expect([file, brief, only].map((id) => db.prepare("SELECT 1 FROM files WHERE id = ?").pluck().get(id))).toEqual([1, 1, undefined]);
+  });
+
   it("answers a visitor with the same 401, whatever is in it", async () => {
     const { app, services } = await setup();
     const a = services.reading.createArticle({ title: "秘密", body: "x" });

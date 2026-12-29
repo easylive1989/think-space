@@ -1,35 +1,25 @@
-import { copyBoardLink, useBoardOpen, useIdleLoad, useNotice } from "../diagram/board-page";
+import { useBoardOpen, useNotice } from "../diagram/board-page";
 import { DIAGRAM_PHONE } from "../diagram/phone";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { useLocation } from "wouter";
 import {
   addNextVariable, addVariable, connectVariables, findLoopLink, DIAGRAM_COLORS, LOOP_ADD_LINKS_MAX, LOOP_PASTE_MAX,
   loopItemsOf, loopMermaid, loopsOf, newElementId, parseLoopPaste, pasteLoops, removeLoopItems, reverseLoopLinks, setLoopColor,
   setLoopDelay, setLoopNote, setLoopSign, setLoopText,
-  type AgentJob, type DiagramColor, type LoopChange, type LoopItem, type LoopNode, type LoopSign, type SpaceGroupRecord,
+  type AgentJob, type DiagramColor, type LoopChange, type LoopItem, type LoopNode, type LoopSign,
   loopDiagramOf,
 } from "@think/shared";
-import { api } from "../api/client";
 import { useAuth } from "../auth/auth";
-import { CanvasTitle } from "../canvas/CanvasTitle";
-import { CanvasNav } from "../canvas/CanvasNav";
-import { InfoPanel, type InfoTab } from "../canvas/InfoPanel";
-import { saveSpaceChange } from "../canvas/space-save";
+import type { InfoTab } from "../canvas/InfoPanel";
 import { compose, invertChanges, plainItem, sameItem } from "../diagram/element-doc";
-import { typeAhead } from "../diagram/early-keys";
-import type { EditEnd } from "../diagram/NodeEditor";
+import { DiagramDialogs, DiagramHead, useBoardClipboard, useDiagramFrame, useInitialFocus, ZoomTools } from "../diagram/DiagramFrame";
+import { useNodeEditing } from "../diagram/use-node-editing";
 import { useBoardSync } from "../diagram/use-board-sync";
 import { reviewItems } from "../diagram/board-review";
 import { useDiagramAgent } from "../diagram/use-diagram-agent";
 import { useCover, usePanelHead } from "../diagram/use-overlay";
-import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
-import { EditSpaceDialog, type SpacePatch } from "../pages/EditSpaceDialog";
 import type { SpaceElements } from "../pages/space-load";
-import { SearchDialog } from "../search/SearchDialog";
-import { onSearchRequest } from "../shell/search-event";
-import { SyncLight } from "../shell/SyncLight";
 import type { BoardPanel } from "../space-panel/board-panel";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { useMedia } from "../ui/use-media";
@@ -49,22 +39,6 @@ import { useLeaving } from "../ui/leaving";
  * it is the panel beside what is read instead.
  */
 
-/** the editor's code, once loaded (it is loaded while the page is idle, so the first key typed already has it) */
-let editorModule: typeof import("../diagram/NodeEditor") | null = null;
-const loadEditor = () => import("../diagram/NodeEditor").then((m) => { editorModule = m; return m; });
-
-interface Editing {
-  id: string;
-  select: "all" | "end";
-  /** what made the variable for this edit (it goes again if nothing is typed) */
-  created: LoopChange[];
-  /** the variable as it was when the edit started */
-  start: LoopNode;
-  /** the words to start from, when they are not the variable's (a key typed before the editor's code was there) */
-  text?: string;
-  nonce: number;
-}
-
 const Swatch = ({ color }: { color: DiagramColor | "white" }) => (
   <span className="diagram-swatch" style={{ background: color === "white" ? "var(--bg)" : `var(--note-${color})` }} />
 );
@@ -79,7 +53,6 @@ const noop = () => {};
 
 export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: BoardPanel }) {
   const { owner } = useAuth();
-  const [, navigate] = useLocation();
   const space = data.space;
   const [doc] = useState(() => createLoopDoc(loopItemsOf(data.elements)));
   useSyncExternalStore(doc.subscribe, doc.version);
@@ -105,19 +78,9 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
   const litShown = lit && loops.some((l) => l.key === lit) ? lit : null;
 
   // ---- where the page starts: ?focus=<variable or link> selects it; in a panel, the panel says
-  const [initialFocus] = useState(() => {
-    const id = panel ? panel.focus : new URLSearchParams(window.location.search).get("focus");
-    return id && (diagram.byId.has(id) || diagram.linkById.has(id)) ? id : null;
-  });
-  useEffect(() => {
-    if (!panel && new URLSearchParams(window.location.search).has("focus")) history.replaceState(history.state, "", window.location.pathname);
-  }, [panel]);
+  const initialFocus = useInitialFocus(panel, (id) => diagram.byId.has(id) || diagram.linkById.has(id));
   const [selected, setSelectedState] = useState<string[]>(() => (owner && initialFocus ? [initialFocus] : []));
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const editingRef = useRef<Editing | null>(null);
-  editingRef.current = editing;
   const [connecting, setConnecting] = useState<{ from: string; target: string | null } | null>(null);
-  const [editorReady, setEditorReady] = useState(!!editorModule);
   const [zoom, setZoom] = useState(1);
   const { notice, showNotice } = useNotice();
 
@@ -130,15 +93,7 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
   const pickedLinks = shown.filter((id) => diagram.linkById.has(id));
   const setSelected = useCallback((ids: string[]) => setSelectedState(ids), []);
 
-  // the editor's code, loaded while nothing else is going on
-  useIdleLoad(owner, !!editorModule, () => void loadEditor().then(() => setEditorReady(true), () => {}));
-
-  // ---- the space itself (its name and group, which the edit dialog changes)
-  const [info, setInfo] = useState(space);
-  const [editingSpace, setEditingSpace] = useState(false);
-  const [groups, setGroups] = useState<SpaceGroupRecord[]>([]);
-  useEffect(() => { if (owner) api.listGroups().then(setGroups, () => {}); }, [owner]);
-  const [searching, setSearching] = useState(false);
+  const frame = useDiagramFrame(space, owner, !!panel);
   const [infoPanel, setInfoPanelState] = useState<InfoTab | null>(null);
 
   // ---- 迴路: a card at the right, or a drawer at the bottom (a phone, a narrow panel); it, 資訊 and AI 生成 take turns
@@ -164,6 +119,40 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
     });
   };
 
+  const nodeEdit = useNodeEditing<LoopNode, LoopChange>({
+    owner, spaceId: space.id, editorClass: "loop-editor", wordsClass: "loop-text",
+    node: (id) => { const n = doc.get(id); return n && !n.deleted && n.kind === "node" ? plainItem(n) as LoopNode : null; },
+    onStart(id) {
+      setConnecting(null);
+      setSelectedState([id]);
+    },
+    write: (id, text) => doc.apply(setLoopText(doc.diagram(), id, text), { history: false }),
+    settle(e, how, text) {
+      const now = doc.get(e.id);
+      if (!now || now.deleted) return how;
+      // (as on a mind map: what was changed elsewhere since is neither taken back nor kept for 復原)
+      const made = e.created.filter((c) => {
+        const it = doc.get(c.id);
+        return c.id === e.id || sameItem(it && !it.deleted ? it : null, c.after);
+      });
+      if (how === "cancel" || (text.trim() === "" && e.created.length > 0)) {
+        // as it was before: a variable made for this edit goes again, with its link
+        doc.apply(invertChanges(compose([...made, { id: e.id, before: e.start, after: plainItem(now) }])), { history: false });
+        const from = e.created.find((c) => c.after?.kind === "link")?.after;
+        setSelectedState(e.created.length && from?.kind === "link" ? [from.data.from] : e.created.length ? [] : [e.id]);
+        return how === "tab" ? "commit" : how;
+      }
+      doc.apply(setLoopText(doc.diagram(), e.id, text === e.start.text ? text : text.trim()), { history: false });
+      doc.record([...made, { id: e.id, before: e.start, after: plainItem(doc.get(e.id)!) }]);
+      return how;
+    },
+    after(id, how) {
+      sync.editEnded(id);
+      if (how !== "outside") focusView();
+      if (how === "tab" && doc.diagram().byId.has(id)) addNextAndEdit(id);
+    },
+  });
+
   // ---- AI 生成: the agent writes the diagram on the server; each write (and each undo) is taken in as it lands, and
   // with the panel shut a toast says what it did. Its panel, 迴路 and 資訊 take turns.
   const wroteNow = (job: AgentJob) => {
@@ -179,24 +168,20 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
   const connectingRef = useRef(connecting);
   connectingRef.current = connecting;
   const ai = useDiagramAgent({
-    spaceId: space.id, owner, inPanel: !!panel, phone, pageEl, headEl,
-    infoOpen: !!infoPanel,
-    // opening it shuts 資訊 and 迴路
-    closeInfo: () => { setInfoPanelState(null); setListOpenState(false); },
+    spaceId: space.id, owner, inPanel: !!panel, pageEl, headEl,
     pull: () => sync.pull(), left: () => sync.left.current,
     took: (job) => {
       const wrote = wroteNow(job);
       // the variables it added, else the links, else what it changed; never while a variable is typed in, nor while
       // one to link to is being picked (連到…)
       const pick = loopAgentPick(wrote);
-      if (pick.length && !editingRef.current && !connectingRef.current) showItems(pick);
+      if (pick.length && !nodeEdit.now() && !connectingRef.current) showItems(pick);
       return loopAgentWriteText(wrote);
     },
     undoRefused: t("loop.undoStale"),
     show: (ids) => view.current?.reveal(ids),
     showNotice,
   });
-  const cover = listCover;
   /** 看改了哪裡: what a message wrote that is still here */
   const showAgentJob = (job: AgentJob) => {
     const w = wroteNow(job);
@@ -207,29 +192,19 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
   };
 
   // ---- saving, and what was changed elsewhere (another tab, the think CLI): taken in, nothing to reload
-  const editorText = useRef<() => string | null>(() => null);
-  const syncEditor = useRef<() => void>(() => {});
-  const endEditRef = useRef<(how: EditEnd, text: string) => void>(() => {});
   const sync = useBoardSync<LoopItem>({
     data, owner, panel, doc, adapter: loopAdapter, merge: mergeLoop,
-    editing: () => editingRef.current?.id ?? null,
-    syncEditor: () => syncEditor.current(),
-    endEditOnLeave: () => {
-      const e = editingRef.current;
-      if (e) endEditRef.current("outside", editorText.current() ?? e.text ?? e.start.text);
-    },
+    editing: () => nodeEdit.now()?.id ?? null,
+    syncEditor: nodeEdit.sync,
+    endEditOnLeave: nodeEdit.finish,
     conflictNotice: (n) => t("loop.conflict", { n }),
     lostConfirm: (n) => t("loop.lost", { n }),
     showNotice,
     // what AI 生成 wrote is taken in as its own (not 有新的變更)
     beforePull: () => ai.recheck(),
-    onSpace: (s) => setInfo((i) => ({ ...i, name: s.name, groupId: s.groupId })),
+    onSpace: frame.onSpace,
   });
   const { queue, watch, flushAll, mayLeave, go } = sync;
-
-  // the ribbon's 搜尋 opens this diagram's own search (in a panel, the page beside it has its own)
-  const inPanel = !!panel;
-  useEffect(() => (owner && !inPanel ? onSearchRequest(() => setSearching(true)) : undefined), [owner, inPanel]);
 
   /** a variable or link of this diagram: selected and brought to the middle */
   const focusItem = useCallback((id: string) => {
@@ -242,10 +217,6 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
 
   const { onMention, openSummary, openSearchResult } = useBoardOpen(space.id, focusItem, go);
 
-  const copyLink = () => copyBoardLink(space.id, showNotice);
-  const saveSpace = (patch: SpacePatch) => saveSpaceChange(watch, info, () => api.updateSpace(space.id, patch));
-  const goBack = async () => { if (await mayLeave()) navigate(backTo("/spaces"), { state: BACK }); };
-
   // ---- changing the diagram
   const focusView = () => view.current?.focus();
   useEffect(() => { if (owner && !panel) view.current?.focus(true); }, []);
@@ -256,20 +227,12 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
     return true;
   };
 
-  const startEdit = (id: string, select: "all" | "end", created: LoopChange[] = [], text?: string) => {
-    const node = doc.get(id);
-    if (!node || node.deleted || node.kind !== "node") return;
-    setConnecting(null);
-    setEditing({ id, select, created, start: plainItem(node) as LoopNode, text, nonce: Date.now() });
-    setSelectedState([id]);
-    if (!editorModule) void loadEditor().then(() => setEditorReady(true), () => {});
-  };
   /** a variable on its own (＋ 變數, 新增變數), then typing in it */
   const addAndEdit = () => {
     const id = newElementId();
     const created = addVariable(doc.diagram(), id);
     doc.apply(created, { history: false });
-    startEdit(id, "end", created);
+    nodeEdit.start(id, "end", created);
   };
   /** the next variable after one, with a + link to it, then typing in it */
   const addNextAndEdit = (from: string) => {
@@ -277,47 +240,8 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
     const created = addNextVariable(doc.diagram(), from, id, newElementId());
     if (!created.some((c) => c.id === id)) return;
     doc.apply(created, { history: false });
-    startEdit(id, "end", created);
+    nodeEdit.start(id, "end", created);
   };
-
-  const syncText = useCallback((text: string) => {
-    const e = editingRef.current;
-    if (!e) return;
-    doc.apply(setLoopText(doc.diagram(), e.id, text), { history: false });
-  }, [doc]);
-  syncEditor.current = () => {
-    const text = editorText.current();
-    if (text !== null) syncText(text);
-  };
-
-  const endEdit = useCallback((how: EditEnd, text: string) => {
-    const e = editingRef.current;
-    if (!e) return;
-    editingRef.current = null;
-    editorText.current = () => null;
-    setEditing(null);
-    const now = doc.get(e.id);
-    const made = e.created.filter((c) => {
-      const it = doc.get(c.id);
-      return c.id === e.id || sameItem(it && !it.deleted ? it : null, c.after);
-    });
-    if (now && !now.deleted) {
-      if (how === "cancel" || (text.trim() === "" && e.created.length > 0)) {
-        // as it was before: a variable made for this edit goes again, with its link
-        doc.apply(invertChanges(compose([...made, { id: e.id, before: e.start, after: plainItem(now) }])), { history: false });
-        const from = e.created.find((c) => c.after?.kind === "link")?.after;
-        setSelectedState(e.created.length && from?.kind === "link" ? [from.data.from] : e.created.length ? [] : [e.id]);
-        if (how === "tab") how = "commit";
-      } else {
-        doc.apply(setLoopText(doc.diagram(), e.id, text === e.start.text ? text : text.trim()), { history: false });
-        doc.record([...made, { id: e.id, before: e.start, after: plainItem(doc.get(e.id)!) }]);
-      }
-    }
-    sync.editEnded(e.id);
-    if (how !== "outside") focusView();
-    if (how === "tab" && doc.diagram().byId.has(e.id)) addNextAndEdit(e.id);
-  }, [doc, queue]);
-  endEditRef.current = endEdit;
 
   const undo = () => { const back = doc.undo(); if (back) selectAfter(back); };
   const redo = () => { const again = doc.redo(); if (again) selectAfter(again); };
@@ -387,11 +311,7 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
     const d = doc.diagram();
     if (e.key === "Escape" && litShown && !connecting) { setLit(null); if (!owner) return; }
     if (!owner) return;
-    if (editingRef.current) {
-      // (once it is there the editor has the keyboard: this is only while its code is on the way)
-      if (!editorReady) { editingRef.current = typeAhead(editingRef.current, e); setEditing(editingRef.current); }
-      return;
-    }
+    if (nodeEdit.takesKey(e)) return;
     if (connecting) {
       if (e.key === "Escape") { e.preventDefault(); setConnecting(null); }
       else if (e.key === "Enter" && connecting.target) { e.preventDefault(); linkVars(connecting.from, connecting.target); }
@@ -415,42 +335,34 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
       return;
     }
     if (e.key === "Tab" && !e.shiftKey && !e.altKey) { e.preventDefault(); addNextAndEdit(active); return; }
-    if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); startEdit(active, "end"); return; }
+    if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); nodeEdit.start(active, "end"); return; }
     // a key that types: the editor opens on it in this same keydown and takes the key, replacing the words
     if ((e.key.length === 1 && !e.altKey && e.key !== " ") || e.key === "Process") {
-      if (!editorModule) {
+      if (!nodeEdit.loaded()) {
         e.preventDefault();
-        startEdit(active, "end", [], e.key === "Process" ? undefined : e.key);
+        nodeEdit.start(active, "end", [], e.key === "Process" ? undefined : e.key);
         return;
       }
-      flushSync(() => startEdit(active, "all"));
+      flushSync(() => nodeEdit.start(active, "all"));
     }
   };
 
   // ---- the clipboard: what is selected as Mermaid; Mermaid (or lines of text) pasted as variables and links
-  const diagramHasFocus = () => !editingRef.current && !!document.activeElement?.closest(".loop-viewport");
   const clip = useRef({ shown, pickedVars });
   clip.current = { shown, pickedVars };
-  useEffect(() => {
-    if (!owner) return;
-    const copy = (e: ClipboardEvent, cut: boolean) => {
+  useBoardClipboard(owner, {
+    hasFocus: () => !nodeEdit.now() && !!document.activeElement?.closest(".loop-viewport"),
+    onCopy(e, cut) {
       const d = doc.diagram();
       const { shown: picked, pickedVars: vars } = clip.current;
-      if (!diagramHasFocus() || !picked.length) return;
+      if (!picked.length) return;
       // links alone: the variables at their ends
       const from = vars.length ? vars : [...new Set(picked.flatMap((id) => { const l = d.linkById.get(id); return l ? [l.data.from, l.data.to] : []; }))];
       e.clipboardData?.setData("text/plain", loopMermaid(d, { from }));
       e.preventDefault();
-      if (cut) {
-        const next = afterRemoval(d, picked);
-        doc.apply(removeLoopItems(d, picked));
-        setSelectedState(next && doc.diagram().byId.has(next) ? [next] : []);
-      }
-    };
-    const onCopy = (e: ClipboardEvent) => copy(e, false);
-    const onCut = (e: ClipboardEvent) => copy(e, true);
-    const onPaste = (e: ClipboardEvent) => {
-      if (!diagramHasFocus()) return;
+      if (cut) remove(picked);
+    },
+    onPaste(e) {
       const read = parseLoopPaste(e.clipboardData?.getData("text/plain") ?? "");
       if (!read || !read.paste.nodes.length) return;
       e.preventDefault();
@@ -460,23 +372,8 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
       doc.apply(changes);
       setSelectedState(nodes.length ? [...nodes.slice(1), nodes[0]!] : []);
       view.current?.reveal(nodes);
-    };
-    document.addEventListener("copy", onCopy);
-    document.addEventListener("cut", onCut);
-    document.addEventListener("paste", onPaste);
-    return () => {
-      document.removeEventListener("copy", onCopy);
-      document.removeEventListener("cut", onCut);
-      document.removeEventListener("paste", onPaste);
-    };
-  }, [owner, doc, showNotice]);
-
-  const Editor = editorReady ? editorModule?.default : undefined;
-  const editor = editing && (Editor ? (
-    <Editor key={`${editing.id}:${editing.nonce}`} className="loop-editor" initialText={editing.text ?? editing.start.text}
-      select={editing.text === undefined ? editing.select : "end"} spaceId={space.id} onSync={syncText} onEnd={endEdit}
-      onText={(read) => { editorText.current = read; }} />
-  ) : <span className="loop-text">{editing.text ?? editing.start.text}</span>);
+    },
+  });
 
   // what a menu picks leaves the keyboard on the diagram (the menu gives it back to its button first), so Tab goes on
   const colorItems = (divided = false): MenuItem[] => (["white", ...DIAGRAM_COLORS] as const).map((c, i) => ({
@@ -514,11 +411,7 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
         {loops.length ? t("loop.loopsCount", { n: `${loops.length}${found.more ? "+" : ""}` }) : t("loop.loops")}
       </button>
       <button type="button" className="sm" onClick={() => view.current?.fit()}>{t("diagram.showAll")}</button>
-      <div className="diagram-zoom" role="group" aria-label={t("diagram.zoom")}>
-        <button type="button" className="icon-only sm" aria-label={t("diagram.zoomOut")} title={t("diagram.zoomOut")} onClick={() => view.current?.zoomBy(1 / 1.2)}>−</button>
-        <span aria-live="polite">{Math.round(zoom * 100)}%</span>
-        <button type="button" className="icon-only sm" aria-label={t("diagram.zoomIn")} title={t("diagram.zoomIn")} onClick={() => view.current?.zoomBy(1.2)}>{t("diagram.plus")}</button>
-      </div>
+      <ZoomTools className="diagram-zoom" zoom={zoom} view={view} />
     </div>
   );
 
@@ -532,10 +425,10 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
     <div ref={pageEl} className={`canvas-page diagram-page loop-page${panel ? " in-panel" : ""}${owner ? "" : " visitor"}${reviewing ? " diagram-reviewing" : ""}`}>
       <LoopDiagramView ref={view} diagram={drawn} loops={drawnLoops} names={names} hidden={hidden} lit={reviewing ? null : litShown} onLight={light}
         spaceId={space.id} editable={owner && !reviewing} selected={reviewing ? NONE : shown} onSelect={reviewing ? noop : setSelected}
-        editing={editing?.id ?? null} editor={editor} connecting={connecting}
+        editing={nodeEdit.editing?.id ?? null} editor={nodeEdit.element} connecting={connecting}
         onConnectTarget={(id) => setConnecting((c) => (c ? { ...c, target: id } : c))}
-        onConnect={linkVars} onConnectCancel={() => setConnecting(null)} onKeyDown={reviewing ? noop : onKeyDown} onEdit={(id) => startEdit(id, "end")}
-        onAddNext={addNextAndEdit} onMention={onMention} onZoom={setZoom} initialFocus={initialFocus} remember={!panel} cover={cover} />
+        onConnect={linkVars} onConnectCancel={() => setConnecting(null)} onKeyDown={reviewing ? noop : onKeyDown} onEdit={(id) => nodeEdit.start(id, "end")}
+        onAddNext={addNextAndEdit} onMention={onMention} onZoom={setZoom} initialFocus={initialFocus} remember={!panel} cover={listCover} />
       {diagram.nodes.length === 0 && (
         <div className="empty-state loop-empty">
           <p>{t("loop.empty")}</p>
@@ -547,26 +440,12 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
           )}
         </div>
       )}
-      <div className="diagram-head" ref={headEl}>
-        <div className="canvas-head">
-          <div className="canvas-title">
-            {owner && !panel && <button className="back" aria-label={t("diagram.allBoards")} title={t("diagram.allBoards")} onClick={() => void goBack()}>←</button>}
-            <CanvasTitle spaceName={info.name} compact={!!panel} groupName={owner ? groups.find((g) => g.id === info.groupId)?.name : undefined}
-              onEdit={owner ? () => setEditingSpace(true) : undefined}
-              onCopyLink={owner && !__TRIAL__ ? () => void copyLink() : undefined}
-              // the tools have them, except on a phone
-              onShowAll={phone ? () => view.current?.fit() : undefined}
-              more={phone ? [
-                ...(owner && !reviewing ? [{ label: t("loop.addVariable"), run: addAndEdit }] : []),
-                { label: t("loop.loops"), run: () => setListOpen(true) },
-              ] : undefined} />
-            {owner && !panel && <SyncLight placement="canvas" />}
-          </div>
-          <CanvasNav onSearch={owner ? () => setSearching(true) : undefined}
-            onToggleInfo={owner ? () => setInfoPanel((t) => (t ? null : activeIsVar ? "card" : "space")) : undefined} />
-        </div>
-        {!phone && tools}
-      </div>
+      <DiagramHead className="diagram-head" frame={frame} headEl={headEl} phone={phone} tools={tools} showNotice={showNotice} mayLeave={mayLeave}
+        onShowAll={() => view.current?.fit()} onToggleInfo={() => setInfoPanel((t) => (t ? null : activeIsVar ? "card" : "space"))}
+        more={[
+          ...(owner && !reviewing ? [{ label: t("loop.addVariable"), run: addAndEdit }] : []),
+          { label: t("loop.loops"), run: () => setListOpen(true) },
+        ]} />
       {connecting && (
         <div className="notice diagram-notice diagram-connect-note" role="status">
           {t("loop.connectHint")}
@@ -574,13 +453,13 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
         </div>
       )}
       {notice && !connecting && <div className={`notice diagram-notice${notice.ok ? " ok" : " warn"}`} role="status">{notice.text}</div>}
-      {owner && phone && active && !editing && !connecting && !listOpen && !ai.open && (
+      {owner && phone && active && !nodeEdit.editing && !connecting && !listOpen && !ai.open && (
         <div className="diagram-phone-bar" role="toolbar" aria-label={activeIsVar ? t("loop.variable") : t("loop.link")}>
           {activeIsVar ? (
             <>
               <button type="button" onClick={() => addNextAndEdit(active)}>{t("loop.next")}</button>
               <button type="button" onClick={startConnect} disabled={pickedVars.length !== 1}>{t("loop.linkTo")}</button>
-              <button type="button" onClick={() => startEdit(active, "end")}>{t("diagram.edit")}</button>
+              <button type="button" onClick={() => nodeEdit.start(active, "end")}>{t("diagram.edit")}</button>
               <button type="button" onClick={() => remove()}>{t("ui.delete")}</button>
             </>
           ) : (
@@ -605,23 +484,15 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
         context: () => ({ selected: shownRef.current }),
         // the server reads the diagram as it is saved: what was changed here goes first
         beforeSend: async () => {
-          const e = editingRef.current;
-          if (e) endEditRef.current("outside", editorText.current() ?? e.text ?? e.start.text);
+          nodeEdit.finish();
           await flushAll(false);
           return queue?.hasUnsaved() ? t("loop.agentUnsaved") : null;
         },
         onShow: showAgentJob,
       })}
-      {editingSpace && (
-        <EditSpaceDialog space={info} groups={groups} save={saveSpace} onClose={() => setEditingSpace(false)}
-          onSaved={(saved) => { setInfo(saved); setEditingSpace(false); }} />
-      )}
-      {searching && <SearchDialog onClose={() => setSearching(false)} onOpen={(target) => void openSearchResult(target)} here={space.id} />}
-      {owner && infoPanel && (
-        <InfoPanel tab={infoPanel} onTab={setInfoPanel} elementId={shown.length === 1 && activeIsVar ? active : null} shareable={false}
-          spaceId={space.id} refreshKey={sync.lastSavedAt} onOpen={(s) => void openSummary(s, s.id)} onGo={() => {}}
-          onClose={() => setInfoPanel(null)} under={panel ? "stacked" : "row"} items={{ tab: t("loop.infoTab"), pick: t("loop.infoPick"), arrows: false }} />
-      )}
+      <DiagramDialogs frame={frame} watch={watch} refreshKey={sync.lastSavedAt} infoTab={infoPanel} onInfoTab={setInfoPanel}
+        elementId={shown.length === 1 && activeIsVar ? active : null} words={{ tab: t("loop.infoTab"), pick: t("loop.infoPick") }}
+        onOpenSummary={(s) => void openSummary(s, s.id)} onOpenResult={(target) => void openSearchResult(target)} />
     </div>
   );
 }

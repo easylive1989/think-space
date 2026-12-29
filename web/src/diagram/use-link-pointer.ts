@@ -1,3 +1,4 @@
+import { useEdgeScroll } from "./use-edge-scroll";
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import type { Box } from "./use-viewport";
 
@@ -11,7 +12,6 @@ import type { Box } from "./use-viewport";
 
 /** how far a mouse moves before a press becomes a drag */
 const DRAG_START = 4;
-const EDGE_SCROLL = 40;
 
 type Item = { node?: string; link?: string; loop?: string };
 
@@ -34,8 +34,6 @@ export interface LinkPointerOptions {
   onPlus(id: string): void;
   onMention(id: string): void;
   onEdit(id: string): void;
-  /** a double click on a link opens it too */
-  editLinks: boolean;
   /** a loop diagram's marks: a click lights one, or puts the light out */
   marks?: { lit: string | null; onLight(key: string | null): void };
 }
@@ -48,8 +46,8 @@ export function useLinkPointer(o: LinkPointerOptions) {
   const lastPointer = useRef<string>("mouse");
   const [panning, setPanning] = useState(false);
   const [linking, setLinking] = useState<{ from: string; x: number; y: number; over: string | null } | null>(null);
-  const edgeScroll = useRef<{ frame: number; dx: number; dy: number; x: number; y: number } | null>(null);
   const { viewport, editable, connecting, marks } = o;
+  const edgeScroll = useEdgeScroll(viewport);
 
   /** the box under a point of the screen */
   const boxAt = (clientX: number, clientY: number) => {
@@ -62,32 +60,9 @@ export function useLinkPointer(o: LinkPointerOptions) {
     const over = boxAt(clientX, clientY);
     setLinking({ from, x: p.x, y: p.y, over: over === from ? null : over });
   };
-  const stopEdgeScroll = () => {
-    if (edgeScroll.current) cancelAnimationFrame(edgeScroll.current.frame);
-    edgeScroll.current = null;
-  };
-  const edgeScrollFor = (clientX: number, clientY: number, from: string) => {
-    const el = viewport.current!;
-    const r = el.getBoundingClientRect();
-    const speed = (d: number) => (d < EDGE_SCROLL ? Math.ceil((EDGE_SCROLL - d) / 4) : 0);
-    const dx = speed(clientX - r.left) ? -speed(clientX - r.left) : speed(r.right - clientX);
-    const dy = speed(clientY - r.top) ? -speed(clientY - r.top) : speed(r.bottom - clientY);
-    if (!dx && !dy) { stopEdgeScroll(); return; }
-    const was = edgeScroll.current;
-    if (was) { Object.assign(was, { dx, dy, x: clientX, y: clientY }); return; }
-    const step = () => {
-      const s = edgeScroll.current;
-      if (!s) return;
-      el.scrollLeft += s.dx;
-      el.scrollTop += s.dy;
-      linkTo(s.x, s.y, from);
-      s.frame = requestAnimationFrame(step);
-    };
-    edgeScroll.current = { frame: requestAnimationFrame(step), dx, dy, x: clientX, y: clientY };
-  };
   const endPress = () => {
     press.current = null;
-    stopEdgeScroll();
+    edgeScroll.stop();
     setPanning(false);
     setLinking(null);
   };
@@ -144,7 +119,7 @@ export function useLinkPointer(o: LinkPointerOptions) {
     if (e.pointerType !== "mouse") return;
     p.moved = true;
     linkTo(e.clientX, e.clientY, p.from);
-    edgeScrollFor(e.clientX, e.clientY, p.from);
+    edgeScroll.at(e.clientX, e.clientY, (x, y) => linkTo(x, y, p.from));
   };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     const p = press.current;
@@ -192,8 +167,7 @@ export function useLinkPointer(o: LinkPointerOptions) {
   const onDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     if (!editable || connecting || target.closest("a.mention, button, input")) return;
-    const item = itemOf(target);
-    const id = item?.node ?? (o.editLinks ? item?.link : undefined);
+    const id = itemOf(target)?.node;
     if (id) o.onEdit(id);
   };
 

@@ -32,11 +32,6 @@ const tocOf = (nodes: OutlineNode[]): TocItem[] =>
 const round = (x: number, places: number) => Math.round(x * 10 ** places) / 10 ** places;
 
 /**
- * A PDF in pdf.js's own viewer: pages drawn only around the one in view, a text layer to select and search, the book's
- * own links and outline, and its highlights drawn over the text layer as each page's is drawn. Lazy: the only module
- * that brings in pdf.js's viewer.
- */
-/**
  * what is read: a book of the 書庫 (its file, where it was left, whether it has a cover), or a PDF article of 文件
  * (`fileUrl`, where it was left as `progress`; never given a cover)
  */
@@ -44,6 +39,11 @@ export type PdfReaderProps = Omit<FormatReaderProps, "book" | "look"> & {
   book: Pick<EbookRecord, "id" | "progress" | "coverFileId"> & { fileUrl?: string };
 };
 
+/**
+ * A PDF in pdf.js's own viewer: pages drawn only around the one in view, a text layer to select and search, the book's
+ * own links and outline, and its highlights drawn over the text layer as each page's is drawn. Lazy: the only module
+ * that brings in pdf.js's viewer.
+ */
 export default function PdfReader({ book, mark, part, highlights, phone, control, events }: PdfReaderProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const on = useRef(events);

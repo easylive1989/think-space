@@ -90,15 +90,6 @@ export function reverseLoopLinks(d: Diagram, ids: Iterable<string>): LoopChange[
   return out;
 }
 
-/** a link's ends moved to other variables (its sign, delay and place kept); nothing when to itself or there already */
-export function relinkLoop(d: Diagram, id: string, from: string, to: string): LoopChange[] {
-  const l = d.linkById.get(id) as LoopLink | undefined;
-  if (!l || from === to || !d.byId.has(from) || !d.byId.has(to)) return [];
-  if (l.data.from === from && l.data.to === to) return [];
-  if (findLoopLink(d, from, to)) return [];
-  return [update(l, withData(l, { from, to }))];
-}
-
 export function setLoopText(d: Diagram, id: string, text: string): LoopChange[] {
   const n = d.byId.get(id) as LoopNode | undefined;
   const next = text.slice(0, LOOP_TEXT_MAX);
@@ -206,7 +197,3 @@ export function pasteLoops(d: Diagram, paste: LoopPaste, newId: () => string): {
   }
   return { changes: [...fresh.map(made), ...links], nodes: [...new Set(paste.nodes.map((n) => idOf.get(n.key)!))], byKey: idOf };
 }
-
-/** what takes changes back */
-export const invertLoop = (changes: readonly LoopChange[]): LoopChange[] =>
-  [...changes].reverse().map((c) => ({ id: c.id, before: c.after, after: c.before }));

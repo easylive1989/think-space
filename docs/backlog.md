@@ -6,12 +6,20 @@ P1–P9 都已完成並上線。這份清單是各階段最終審查時「延後
 
 ## 等使用者決定或親自做
 
+- [ ] **全專案 review（2026-12-29）留下、還沒做的：**
+  - 同一來源的兩個對話改同一篇文章或白板時，後一份提議會蓋掉前一份（只比文章的版本，不比提議自己的；要讓讀到的內容帶提議的版本）。
+  - connector 的 refresh token 只記得上一代，偷的人連換兩次就偵測不到重用。
+  - CLI 新增的元素不知道已刪元素的最高順序，復原刪除後疊放順序可能不對（伺服器的呼叫端已經有傳 `topIndex`）。
+  - `read_other_space` 與沒有換行的長文沒有大小上限，會塞滿 AI 的 context。
+  - 重複的程式：三份檔案回應（ETag／Range／R2 補檔）、三種卡片的 plan 函式、OpenAI 兩支與 Claude 四支的串流處理、`cli/src/commands.ts` 拆檔。
+  - 共用卡片有一份在垃圾桶時取消共用，還原後兩份不再同步。
+  - 試用版清空垃圾桶時存檔失敗，圖片會先不見。
 - [ ] **連結 Google 帳號時再問一次密碼（2026-11-20 的 review；2026-12-09 管理頁拿掉後更新）：** 有密碼的網站上如果有 XSS，可以趁擁有者開著分頁把攻擊者的 Google 帳號綁到主帳號（`POST /api/auth/google/link` 只要 session），之後用它登入。擁有者還能用密碼登入再換回來；沒有密碼的網站已經不能換 Google 帳號（409 `google_only`）。做法：連結前再輸入一次密碼。
 
 - [ ] **本機安裝 `think` 與 skills：** `bash cli/scripts/install.sh`，會裝全域指令並把 skills 連結到 `~/.claude/skills/`。使用者上次選擇先不要。
 - [ ] **P8 真機驗收：**
   - 電腦：登入、新增卡片、上傳圖片，導覽列的同步 icon 是綠的。
-  - 無痕視窗：首頁只有「這裡的內容要用分享的連結打開」；用分享的連結打開公開 space，隱藏的打不開。
+  - 無痕視窗：首頁與任何網址都只看到「這裡的內容只有擁有者看得到」。
   - 手機：捲動長卡片、點提及、按「顯示全部」、搜尋。
 - [ ] **看一下線上的「Think Space e2e 測試」space：** 確認 AI 整理的排版合意（隱藏 space）。
 - [ ] **書庫的 iPhone 實機驗收：** 上線後在 iPhone Safari 上傳一本 PDF 與一本 EPUB（最好有一本直排的）、打開、PDF 雙指縮放、EPUB 左右滑動與點兩側翻頁、點中間叫出工具列、選取文字送到 space。開發環境只用 Chromium 的手機尺寸測過，而且雲端環境的中文字型畫不好直排。
@@ -23,15 +31,13 @@ P1–P9 都已完成並上線。這份清單是各階段最終審查時「延後
 
 - [ ] **AI 翻譯沒保護縮排四格的程式碼：** `server/src/domain/translation.ts` 的 `protect` 保護 ``` 與 ~~~ 圍起來的程式碼（含清單裡縮排的），但不認得只靠縮排四格的程式碼區塊（和清單的接續段落分不開），這種程式碼會被送去翻。剪輯與存網址存下來的都是 ``` 圍起來的，所以先不處理。
 - [ ] **`perf` e2e 在 main（b07250d）就失敗：** 雙擊長便利貼後 5 秒內沒有進入編輯（`web/e2e/scenarios/perf.ts` 的 `once`，等 `.tiptap` 取得焦點）。原因還沒查。2026-11-01 做 AI 翻譯時發現，和翻譯無關。 2026-12-25 在雲端開發環境單獨跑 3 次都過，沒有重現。
-- [ ] **`pdf-reader` e2e 時好時壞，在 main（e8cb3c7）也一樣：** 最常卡在「讀到最後」後 reload 書庫，等不到那本書的「讀完了」（`web/e2e/scenarios/pdf-reader.ts` 第 164 行；伺服器的 progress 已經是 1）。偶爾是拖曳選取 PDF 兩行時只選到「認知」兩個字（第 228 行）。2026-12-15 在 main 單獨跑 3 次壞了 2 次，之後連續 6 次都過，原因還沒查。做「送到文章」時發現，和那次的修改無關。 2026-12-25 在雲端開發環境跑 14 次都過，沒有重現，原因仍不明。
-- [ ] **`highlights` e2e 在 main（341e283）就失敗：** 第 4 步改成藍色之後馬上點那段畫線，文章上還讀不到藍色的畫線（`web/e2e/highlight-helpers.ts` 的 `paintedAt` 拿不到 `think-hl-blue`）。可能是情境少等了重畫，原因還沒查。2026-11-09 拿掉 Notion 時發現，和那次的修改無關。 2026-12-25 在雲端開發環境跑 14 次都過，沒有重現。
+- [ ] **`pdf-reader` e2e 時好時壞，在 main（e8cb3c7）也一樣：** 最常卡在「讀到最後」後 reload 書庫，等不到那本書的「讀完了」（`web/e2e/scenarios/pdf-reader.ts` 第 164 行；伺服器的 progress 已經是 1）。2026-12-15 在 main 單獨跑 3 次壞了 2 次，之後連續 6 次都過，原因還沒查。做「送到文章」時發現，和那次的修改無關。 2026-12-25 在雲端開發環境跑 14 次都過，沒有重現，原因仍不明。
+- [x] `highlights` e2e 改成藍色之後讀不到藍色的畫線：情境少等了重畫，已補上等待。
 
 - [ ] **心智圖：用輸入法直接打字開始改節點（2026-11-26）：** 選取節點後直接打注音、拼音時，編輯器在同一個 keydown 換上並取得焦點（`mindmap/MindMapPage.tsx` 的 `onKeyDown`，`e.key === "Process"`），組字可能從第二個字才開始（各瀏覽器、輸入法不一樣，開發環境只有 Chromium、沒有真的輸入法）。用 `F2`、雙擊或手機的「編輯」開始就沒有這個問題。要在 macOS 與 iPad 的注音實機試過再決定要不要改。
 - [ ] **心智圖：沒有真的觸控板與手機實機試過（2026-11-26）：** 兩指捏合縮放、單指捲動、點選與底部那一列在 Chromium 的手機模擬過（e2e `mindmap`），iOS Safari 的捲動慣性與捏合要在 iPhone 上看。
 
 ## 之後要刪的暫時程式
-
-- [ ] **舊的 `ts_session` cookie 換成 `__Host-ts_session`（2026-11-19）：** `server/src/http/app.ts` 在 https 時，沒有 `__Host-ts_session` 的瀏覽器照收舊名字的 `ts_session`，收了就換成 `__Host-` 並清掉舊的；登出時兩個都清（`auth-routes.ts` 的 `endSession`）。session 最多 30 天，所以 2026-12-20 以後還沒換過的都已經過期，可以把這段拿掉（http 開發用的 `ts_session` 名字留著）。
 
 - [ ] **框卡、純文字轉便利貼（2026-11-18 統一卡片時加的）：** `server/src/db/schema.ts` 的 `turnShapeCardsIntoStickies` 開資料庫時把帶 `customData.shape` 的便利貼轉成一般便利貼，`CanvasService.save`（`domain/canvas.ts` 的 `withoutCardShapes`）與畫布（`element-mapping.ts`）收到舊分頁寫的也轉（共用的 `shared/src/elements.ts` 的 `plainSticky`）。正式站部署一陣子、確認 `elements` 沒有 `$.customData.shape` 之後可以刪。設計見 [docs/superpowers/specs/2026-11-18-unified-cards-design.md](superpowers/specs/2026-11-18-unified-cards-design.md)。
 - [ ] **文字卡轉便利貼（2026-11-01 拿掉文字卡時加的）：** `server/src/db/schema.ts` 開資料庫時把 `kind = 'markdown'` 的元素轉成便利貼。正式站已經跑過，Notion 同步也在 2026-11-09 拿掉了（不會再從 Notion 讀到舊的文字卡），先確認正式站的 `elements` 沒有 `kind = 'markdown'` 就可以刪，連同 `ELEMENT_KINDS` 裡只給讀舊資料用的 `"markdown"`，以及搜尋結果的 `markdown: "文字卡"` 標籤（`web/src/search/SearchResults.tsx`）。設計見 [docs/superpowers/specs/2026-11-01-remove-text-cards-design.md](superpowers/specs/2026-11-01-remove-text-cards-design.md)。
@@ -43,7 +49,6 @@ P1–P9 都已完成並上線。這份清單是各階段最終審查時「延後
 - [ ] `update` 會遞增 Excalidraw 的 `version`，但 `buildArrow` 的綁定、`routeArrow`、刪除時的連帶修改不會。目前無害，日後若依版本合併會出問題。
 - [ ] `think apply` 在寫入前就上傳圖片；後面的操作失敗時，那些檔案會留著沒被用到。
 - [ ] `think read` 沒有考慮 `angle`，旋轉過的圖形回報的是未旋轉的範圍。
-- [ ] 公開 space 改成隱藏或刪除後，開著的訪客分頁會每 10 秒收到 404 並一直輪詢下去。
 
 ## 畫布與編輯（P4、P5）
 
@@ -69,7 +74,7 @@ P1–P9 都已完成並上線。這份清單是各階段最終審查時「延後
 - [ ] 存網址的圖片仍連到原網站，原網站拿掉或擋外連就看不到。
 - [x] PR C：RSS 訂閱與收件匣、OPML 匯入。
 - [ ] 訂閱只能 30 分鐘一起抓，不能每個訂閱設不同頻率；抓失敗不會退避，下一輪照樣抓。
-- [ ] 每次解析（網頁、feed、OPML）都開一個新的 worker thread，而且都載入完整的擷取程式；訂閱很多時背景 CPU 偏高，可以改成常駐的 worker。
+- [ ] 每次解析（網頁、feed、OPML）都開一個新的 worker thread（只載入那個工作用到的程式）；訂閱很多時背景 CPU 偏高，可以改成常駐的 worker。
 - [ ] OPML 匯入在一個請求裡逐一訂閱（最多 200 個），很多個時要等好幾分鐘，畫面沒有進度。
 - [ ] 收件匣一次最多列 500 則，沒有分頁。
 - [ ] 收件匣的條目只有摘要，要「存成文章」才抓全文；只在 feed 裡有全文、原網頁要登入的網站存不到正文。
@@ -115,7 +120,6 @@ P1–P9 都已完成並上線。這份清單是各階段最終審查時「延後
 ## 共用卡片
 
 - [ ] 已經存在、內容一模一樣的卡片不會自動合併成共用；只能用「加到這個 space」重新放一張。
-- [ ] 訪客開著的公開 space 裡，共用卡被別的 space 改寫時，訪客看到的是「有新的變更，重新整理以查看」，不會自動換內容（為了不讓訪客分辨卡片是不是和隱藏的 space 共用）。
 - [ ] 開著的畫布最慢 10 秒才換上別的 space 改的內容；同時在兩邊改同一張卡，後存的會被擋成衝突，那一邊要重新整理才會換上另一邊的內容（不會自動換，免得蓋掉還沒存的修改）。
 - [ ] 開著的畫布換上別的 space 改的內容時，整個畫布的復原（undo）紀錄會清空（只清那張卡的紀錄，Excalidraw 沒有提供）。
 - [ ] 從畫布標題的「編輯 space…」改名稱或公開時，`PATCH /api/spaces/<id>` 只回 space、不回 revision，畫布用 `updatedAt` 有沒有變推斷自己讓 revision 加了一（`canvas/space-save.ts`）。同時有元素在存、而兩個回應的順序和伺服器處理的順序相反時，可能誤報一次「這個 space 有新的變更」。要根治就讓 PATCH 回應帶 revision。

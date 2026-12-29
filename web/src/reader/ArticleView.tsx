@@ -3,16 +3,15 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { useLocation } from "wouter";
 import { createPortal } from "react-dom";
 import { isBoardEmbedId } from "@think/shared";
-import type { ArticleRecord, HighlightColor, HighlightInput, HighlightItem } from "@think/shared";
+import type { ArticleRecord, HighlightColor, HighlightInput } from "@think/shared";
 import { mentionIds, renderMarkdown, type CodeHighlighter } from "../cards/markdown";
 import { useMathRenderer } from "../cards/use-math";
 import { summaryView } from "../cards/mention-view";
 import { highlightQuotes } from "../cards/highlight-quote";
 import { mentionResolver, useMentionSummaries } from "../cards/mention-resolver";
 import { anchorQuote, articleLocator, articleText } from "../highlights/article-anchor";
-import { HighlightMenu } from "../highlights/HighlightMenu";
 import { createPainter, rangeAt } from "../highlights/paint";
-import { clipQuote, highlightFailure, type DocHighlights } from "../highlights/use-doc-highlights";
+import { clipQuote, type DocHighlights } from "../highlights/use-doc-highlights";
 import type { SpacePanelHandle } from "../space-panel/use-space-panel";
 import { Chevron, ExternalIcon } from "./icons";
 import { rememberVideoFolded, SHORT_SCREEN, videoFolded } from "./video-fold";
@@ -22,7 +21,9 @@ import { ArticleVideo, type MediaControl } from "./ArticleVideo";
 import { ArticleAudio } from "./ArticleAudio";
 import { BoardEmbed } from "./BoardEmbed";
 import { ArticleGists } from "./ArticleGists";
-import { SendQuoteDialog } from "./SendQuoteDialog";
+import { NO_HIGHLIGHTS } from "./no-highlights";
+import { HighlightActions, useHighlightActions, type Quoting } from "../reading/HighlightActions";
+import { useFlushOnLeave } from "../reading/reading-place";
 import { articlePictureAt } from "./article-picture";
 import type { BookPicture } from "../books/epub-picture";
 import { clockOf, createPlayedSaver } from "./played";
@@ -101,12 +102,6 @@ export interface ArticleControl {
   heading?(index: number): void;
 }
 
-/** an inbox article's: none drawn, none made */
-const NO_HIGHLIGHTS: DocHighlights = {
-  items: [], notice: null, dismiss() {}, say() {}, add() {}, recolor() {}, remove() {}, refresh() {},
-  create: () => Promise.reject(new Error("no highlights here")),
-};
-
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 
 /**
@@ -173,23 +168,13 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
     }));
   }, [html]);
   useEffect(() => setOpened(new Set()), [article.id]);
-  const [quoting, setQuoting] = useState<{ quote: string; highlight: HighlightItem | ((color: HighlightColor) => Promise<HighlightItem>) } | null>(null);
-  const [tapped, setTapped] = useState<{ id: string; at: { top: number; left: number } } | null>(null);
   /** a picture of the article, opened large */
   const [picture, setPicture] = useState<BookPicture | null>(null);
-  /** 送到…: the dialog asks where */
-  const send = (q: NonNullable<typeof quoting>) => setQuoting(q);
-  /** 放進白板 or 放進文章: into the board or article beside the article, when what is there can take it */
-  const takes = toPanel?.panelTakes() ?? null;
-  const put = (q: NonNullable<typeof quoting>) => {
-    const sending = toPanel?.sendToPanel(q.highlight) ?? null;
-    if (!sending) { setQuoting(q); return; }
-    if (typeof q.highlight === "function") unselect();
-    sending.then(
-      (item) => { if (item) { highlights.refresh(item.highlight.id); onQuoted?.(); } },
-      (err) => highlights.say(highlightFailure(err, t(takes === "article" ? "reader.notPutInArticle" : "reader.notSent"))),
-    );
+  const unselect = () => {
+    document.getSelection()?.removeAllRanges();
+    clearSelected();
   };
+  const actions = useHighlightActions({ highlights, panel: toPanel, unselect, onQuoted });
 
   // its highlights, drawn where their words are now; drawn again as the page is (mentions renamed, the article saved)
   const painter = useMemo(() => createPainter(), []);
@@ -270,18 +255,7 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
     setResumeAt(article.playedTo ?? 0);
     setStarted(false);
   }, [article.id]);
-  useEffect(() => {
-    if (!media) return;
-    const away = () => { if (document.visibilityState === "hidden") played.flush(true); };
-    const leave = () => played.flush(true);
-    document.addEventListener("visibilitychange", away);
-    window.addEventListener("pagehide", leave);
-    return () => {
-      document.removeEventListener("visibilitychange", away);
-      window.removeEventListener("pagehide", leave);
-      played.flush(true);
-    };
-  }, [played, media]);
+  useFlushOnLeave(played, media);
   const fromStart = () => {
     setResumeAt(0);
     mediaControl.current?.seek(0);
@@ -319,10 +293,6 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
     onShown?.();
   }, [at, items !== null, highlightable]);
 
-  const unselect = () => {
-    document.getSelection()?.removeAllRanges();
-    clearSelected();
-  };
   /**
    * the selection as a highlight, where it is in the article. The words kept as selected may be gone, the article
    * drawn again since (a mention in it looked up), and the range kept moved to where they were (a range follows the
@@ -344,14 +314,14 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
     else highlights.say(LOST);
     unselect();
   };
-  const sendSelected = (s: NonNullable<typeof selected>, to: typeof send) => {
+  const quotingOf = (s: NonNullable<typeof selected>): Quoting | null => {
     const input = highlightOf(s, "yellow");
     if (!input) {
       highlights.say(LOST);
       unselect();
-      return;
+      return null;
     }
-    to({ quote: s.text, highlight: (color) => highlights.create({ ...input, color }) });
+    return { quote: s.text, highlight: (color) => highlights.create({ ...input, color }) };
   };
 
   const onClick = (e: MouseEvent) => {
@@ -375,9 +345,8 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
     const shownLarge = articlePictureAt(e.target);
     if (shownLarge) { setPicture(shownLarge); return; }
     const hit = rangeAt(drawn.current, e.clientX, e.clientY);
-    setTapped(hit ? { id: hit.id, at: { top: hit.rect.bottom + 8, left: e.clientX } } : null);
+    actions.setTapped(hit ? { id: hit.id, at: { top: hit.rect.bottom + 8, left: e.clientX } } : null);
   };
-  const tappedItem = tapped && items?.find((i) => i.highlight.id === tapped.id);
 
   const resume = !started && resumeAt > 0 && (
     <p className="article-media-resume muted">
@@ -426,28 +395,9 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
           onExpand={(on) => setOpened((now) => { const next = new Set(now); if (on) next.add(b.key); else next.delete(b.key); return next; })} />,
         b.el, b.key,
       ))}
-      {selected && !quoting && highlightable && (
-        <HighlightMenu at={selected}
-          onColor={(color) => highlightSelected(selected, color)}
-          onSend={() => sendSelected(selected, send)}
-          {...(takes ? { put: takes, onPut: () => sendSelected(selected, put) } : {})} />
-      )}
-      {tapped && tappedItem && !selected && !quoting && (
-        <HighlightMenu at={tapped.at} color={tappedItem.highlight.color} onClose={() => setTapped(null)}
-          onColor={(color) => { highlights.recolor(tappedItem, color); setTapped(null); }}
-          onSend={() => { send({ quote: tappedItem.highlight.quote, highlight: tappedItem }); setTapped(null); }}
-          {...(takes ? { put: takes, onPut: () => { put({ quote: tappedItem.highlight.quote, highlight: tappedItem }); setTapped(null); } } : {})}
-          onDelete={() => { highlights.remove(tappedItem); setTapped(null); }} />
-      )}
+      <HighlightActions actions={actions} selected={highlightable && selected
+        ? { at: selected, onColor: (color) => highlightSelected(selected, color), quoting: () => quotingOf(selected) } : null} />
       {picture && <Suspense fallback={null}><PictureZoom picture={picture} label={t("reader.picture")} onClose={() => setPicture(null)} /></Suspense>}
-      {quoting && (
-        <SendQuoteDialog quote={quoting.quote} highlight={quoting.highlight} onClose={() => setQuoting(null)}
-          onSent={(item) => {
-            if (typeof quoting.highlight === "function") unselect();
-            highlights.refresh(item.highlight.id);
-            onQuoted?.();
-          }} />
-      )}
     </article>
   );
 }

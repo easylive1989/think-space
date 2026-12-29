@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { ElementSummary } from "@think/shared";
-import { createMentionResolver } from "../src/cards/mention-resolver";
+import { createMentionResolver, openMention } from "../src/cards/mention-resolver";
 
 const flush = () => new Promise((r) => setTimeout(r, 5));
 const deletedAll = (calls: string[][]) => async (ids: string[]): Promise<ElementSummary[]> => {
@@ -58,5 +58,41 @@ describe("mention resolver", () => {
     fail = false;
     await flush();
     expect(r.get("a")).toEqual({ status: "deleted", id: "a" });
+  });
+});
+
+describe("a mention clicked", () => {
+  const ok = (id: string) => ({ status: "ok", id, kind: "article", title: "T" }) as unknown as ElementSummary;
+
+  it("opens at once when it is known, and once the server says when it is not yet", async () => {
+    const r = createMentionResolver({ lookup: async (ids) => ids.map(ok), setTimer: (fn) => setTimeout(fn, 0) });
+    const open = vi.fn();
+    openMention("a", open, r);
+    expect(open).not.toHaveBeenCalled();
+    await flush();
+    expect(open.mock.calls).toEqual([[ok("a")]]);
+    openMention("a", open, r);
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not take the reader away from a page opened meanwhile", async () => {
+    const r = createMentionResolver({ lookup: async (ids) => ids.map(ok), setTimer: (fn) => setTimeout(fn, 0) });
+    const open = vi.fn();
+    openMention("a", open, r);
+    history.pushState(null, "", "/elsewhere");
+    await flush();
+    history.replaceState(null, "", "/");
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("says nothing is known when the server never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const r = createMentionResolver({ lookup: async () => { throw new Error("offline"); }, setTimer: (fn) => setTimeout(fn, 0) });
+      const open = vi.fn();
+      openMention("a", open, r);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(open.mock.calls).toEqual([[undefined]]);
+    } finally { vi.useRealTimers(); }
   });
 });

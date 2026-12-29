@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import type { BookCategoryRecord } from "@think/shared";
 import { api, ApiError } from "../api/client";
 import { t } from "../i18n";
+import { isImeKey } from "../ui/ime";
 
 /** the option that turns the select into a box for a new category's name */
 const NEW = "\u0000new";
@@ -56,7 +57,7 @@ export function CategorySelect({ id, value, categories, onChange, onBlur, onAdde
   if (adding) {
     // its own Enter (not the form's around it); not while an input method is still composing the words
     const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); void add(); }
+      if (e.key === "Enter" && !isImeKey(e)) { e.preventDefault(); void add(); }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
     };
     return (

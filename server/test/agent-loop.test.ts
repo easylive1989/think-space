@@ -81,13 +81,28 @@ describe("the agent's loop", () => {
     expect((await run(model)).end.ok).toBe(true);
   });
 
-  it("at the last step asks, without tools, how far it got", async () => {
+  it("at the last step asks how far it got, its tools named and none of them to be called", async () => {
     const model = scripted([call("a", "echo", { say: "1" }), call("b", "echo", { say: "2" }), { text: "做到第二步", calls: [], stop: "end" }]);
     const { end } = await run(model, { maxSteps: 2 });
     expect(end).toEqual({ ok: true, text: "做到第二步", limited: true });
     const last = model.asked.at(-1)!;
-    expect(last.tools).toEqual([]);
+    expect(last.tools).toEqual(model.asked[0]!.tools);
+    expect(last.wordsOnly).toBe(true);
+    expect(model.asked[0]!.wordsOnly).toBeUndefined();
     expect(last.turns.at(-1)).toEqual({ role: "user", text: OUT_OF_STEPS });
+  });
+
+  it("lets a turn the provider paused at the last step go on as it was, with nothing said after it, and not for ever", async () => {
+    const paused: AgentStep = { text: "查", calls: [], stop: "pause", carry: ["searching"] };
+    const model = scripted([call("a", "echo", { say: "1" }), paused, call("b", "echo", { say: "2" }), { text: "做完了", calls: [], stop: "end" }]);
+    expect((await run(model, { maxSteps: 2 })).end).toEqual({ ok: true, text: "查\n\n做完了", limited: true });
+    expect(model.asked[2]!.turns.at(-1)).toEqual({ role: "assistant", text: "查", calls: [], carry: ["searching"] });
+    expect(model.asked[2]!.wordsOnly).toBeUndefined();
+    expect(model.asked[3]!.turns.at(-1)).toEqual({ role: "user", text: OUT_OF_STEPS });
+
+    const always = scripted(Array.from({ length: 20 }, () => paused));
+    expect((await run(always, { maxSteps: 2 })).end).toMatchObject({ ok: true, limited: true });
+    expect(always.asked).toHaveLength(5);
   });
 
   it("says each time it asks the model, and what the answer used, also when it then fails", async () => {

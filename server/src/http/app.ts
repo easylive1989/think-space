@@ -75,7 +75,7 @@ export interface AppDeps {
   checkHealth?: () => boolean;
   /**
    * whose app this is (多帳號: an app per account, chosen by host); the primary account (Paul's) unless given. Only the
-   * primary account takes the password, THINK_API_TOKEN and logins from before accounts
+   * primary account takes the password and THINK_API_TOKEN
    */
   account?: AppAccount;
   /** Google 登入, shared by every account's app (多帳號 Task 2); absent: password only */
@@ -124,17 +124,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   // THINK_API_TOKEN is the primary account's
   const apiToken = account.primary ? deps.config.apiToken : null;
   app.use("*", async (c, next) => {
-    const secure = deps.config.cookieSecure;
-    const own = getCookie(c, sessionCookie(secure));
-    // a browser signed in before the __Host- cookie still has ts_session: taken only while it has no __Host- one (so
-    // a ts_session another host set cannot shadow it), and moved over to __Host- below
-    const before = secure && own === undefined ? getCookie(c, SESSION_COOKIE) : undefined;
-    const session = verifySessionToken(own ?? before, deps.config.sessionSecret, deps.now(), deps.sessions.current(),
-      account.id, { legacy: account.primary });
-    if (session && before !== undefined) {
-      startSession(c, { config: deps.config, now: deps.now, sessions: deps.sessions, account });
-      deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
-    }
+    const session = verifySessionToken(getCookie(c, sessionCookie(deps.config.cookieSecure)), deps.config.sessionSecret,
+      deps.now(), deps.sessions.current(), account.id);
     let owner = session;
     const auth = c.req.header("authorization");
     // the Claude connector's access tokens are good on /mcp alone (it checks them itself), and are no wrong guess here

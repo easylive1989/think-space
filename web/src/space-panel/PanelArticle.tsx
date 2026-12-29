@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject,
 import { createPortal } from "react-dom";
 import type { ArticleRecord } from "@think/shared";
 import { api, ApiError } from "../api/client";
-import { mentionResolver } from "../cards/mention-resolver";
+import { openMention } from "../cards/mention-resolver";
 import { summaryTarget, type SearchTarget } from "../search/SearchResults";
 import { deviceStorage } from "../ui/device-storage";
 import { Loading } from "../ui/Loading";
@@ -109,7 +109,7 @@ export function PanelArticle({ articleId, onGo, actions, control }: {
               onDrop={() => { dropDraft(deviceStorage(), ready.id); setDraft(null); }} />
           )}
           <ArticleView key={ready.id} article={ready} inbox
-            onMention={(id) => { const s = mentionResolver.get(id); if (s?.status === "ok") onGo(summaryTarget(s)); }} />
+            onMention={(id) => openMention(id, (s) => { if (s?.status === "ok") onGo(summaryTarget(s)); })} />
         </>
       )}
     </div>

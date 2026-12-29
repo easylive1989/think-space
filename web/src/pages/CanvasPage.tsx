@@ -18,7 +18,7 @@ import { openInSafari } from "../ui/home-screen-links";
 import { useNoFocusZoom } from "../ui/no-focus-zoom";
 import { CardView } from "../cards/CardView";
 import { editingCard } from "../cards/card-store";
-import { mentionResolver } from "../cards/mention-resolver";
+import { mentionResolver, openMention } from "../cards/mention-resolver";
 import { copyBoardLink } from "../diagram/board-page";
 import { articleOf, boardOf, pageOf, CARD_LINK_PREFIX, cardData, filesForScene, fromRecord, hasForeignImage, isCard, isEmbed, sortForScene, type CardKind } from "../canvas/element-mapping";
 import { newArticleCard, newBoardCard, newCard, newEmbed } from "../canvas/new-card";
@@ -49,9 +49,9 @@ import { HighlightDialog } from "../highlights/HighlightDialog";
 import { useAgent, type AgentWrote } from "../ai/use-agent";
 import { useBoardReview } from "../ai/use-board-review";
 import ProposalPreview from "../canvas/ProposalPreview";
-import type { AgentJob } from "@think/shared";
+import { centerOf, insertAtCenter, retitle } from "../canvas/insert";
+import type { ElementRecord, AgentJob } from "@think/shared";
 
-/** AI 生成's panel: loaded only when it is opened */
 /** a write of AI 生成 another canvas is busy with is read again this often, a few times */
 const AGENT_RETRY_MS = 3000;
 const AGENT_RETRIES = 5;
@@ -83,12 +83,9 @@ interface Loaded {
   quoteCards: Record<string, string>;
 }
 
-/** cards, and the web pages and videos EmbedView shows; one function for the canvas's lifetime (P1) */
-/** what a trial's board says when an image is dropped or pasted on it (the trial keeps no files) */
-
 /** what of the page stays in sight and reach while a proposal is looked at (styles.css hides the rest) */
-const REVIEW_SHOWN = ".canvas-preview, .diagram-review, .agent-dock, .toast, .canvas-stale, dialog";
-/** how wide the board is for the proposal's bar to stand beside the AI panel */
+const REVIEW_SHOWN = ".canvas-preview, .diagram-review, .toast, .canvas-stale, dialog";
+/** cards, and the web pages and videos EmbedView shows; one function for the canvas's lifetime (P1) */
 const validateEmbeddable = (link: string) => link.startsWith(CARD_LINK_PREFIX) || parseEmbedUrl(link) !== null;
 /** cards carry an internal thinkspace:// link; Excalidraw's link icon must not open it. Another site's, in the home-screen app, opens in Safari */
 const onLinkOpen: NonNullable<ExcalidrawProps["onLinkOpen"]> = (el, event) => {
@@ -491,7 +488,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
   openRef.current = open;
 
   const onMention = useCallback((targetId: string) => {
-    void openRef.current(mentionResolver.get(targetId), targetId);
+    openMention(targetId, (summary) => void openRef.current(summary, targetId));
   }, []);
 
   /** a card's 共 N 個 space: selects the card (as a click on it would) and shows where else it is */
@@ -584,13 +581,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
   const addCard = (kind: CardKind) => {
     const excalidraw = apiRef.current;
     if (!excalidraw) return;
-    const s = excalidraw.getAppState();
-    const center = { x: s.width / 2 / s.zoom.value - s.scrollX, y: s.height / 2 / s.zoom.value - s.scrollY };
-    const created = newCard(kind, center);
-    excalidraw.updateScene({
-      elements: [...excalidraw.getSceneElementsIncludingDeleted(), created],
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
+    const created = insertAtCenter(excalidraw, (center) => newCard(kind, center), false);
     const inScene = excalidraw.getSceneElements().find((el) => el.id === created.id);
     if (inScene) startEditing(inScene);
   };
@@ -598,77 +589,53 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
 
   const addEmbed = (embed: { url: string; title: string }) => {
     setEmbedding(false);
-    const excalidraw = apiRef.current;
-    if (!excalidraw) return;
-    const s = excalidraw.getAppState();
-    const center = { x: s.width / 2 / s.zoom.value - s.scrollX, y: s.height / 2 / s.zoom.value - s.scrollY };
-    const created = newEmbed(embed, center);
-    excalidraw.updateScene({
-      elements: [...excalidraw.getSceneElementsIncludingDeleted(), created],
-      appState: { selectedElementIds: { [created.id]: true } },
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
+    if (apiRef.current) insertAtCenter(apiRef.current, (center) => newEmbed(embed, center));
   };
 
   /** another space found by search, as a board card (白板卡) in the middle of the screen, selected; saved as any card */
   const addBoard = (spaceId: string) => {
-    const excalidraw = apiRef.current;
-    if (!excalidraw) return;
-    const s = excalidraw.getAppState();
-    const center = { x: s.width / 2 / s.zoom.value - s.scrollX, y: s.height / 2 / s.zoom.value - s.scrollY };
-    const created = newBoardCard(spaceId, center);
-    excalidraw.updateScene({
-      elements: [...excalidraw.getSceneElementsIncludingDeleted(), created],
-      appState: { selectedElementIds: { [created.id]: true } },
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
+    if (apiRef.current) insertAtCenter(apiRef.current, (center) => newBoardCard(spaceId, center));
   };
   /** the spaces this one shows a board card of, as the search opens */
   const boardsHere = () => new Set((apiRef.current?.getSceneElements() ?? []).flatMap((el) => boardOf(el) ?? []));
 
   /** an article found by search, as an article card (文章卡) in the middle of the screen, selected; saved as any card */
   const addArticle = (articleId: string) => {
-    const excalidraw = apiRef.current;
-    if (!excalidraw) return;
-    const s = excalidraw.getAppState();
-    const center = { x: s.width / 2 / s.zoom.value - s.scrollX, y: s.height / 2 / s.zoom.value - s.scrollY };
-    const created = newArticleCard(articleId, center);
-    excalidraw.updateScene({
-      elements: [...excalidraw.getSceneElementsIncludingDeleted(), created],
-      appState: { selectedElementIds: { [created.id]: true } },
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
+    if (apiRef.current) insertAtCenter(apiRef.current, (center) => newArticleCard(articleId, center));
   };
   /** the articles this space shows an article card of, as the search opens */
   const articlesHere = () => new Set((apiRef.current?.getSceneElements() ?? []).flatMap((el) => articleOf(el) ?? []));
 
-  /** a card found by search, shown here too as a copy of the same card, in the middle of the screen */
-  const addHere = async (found: SpaceTargetSummary) => {
-    const excalidraw = apiRef.current;
-    if (!excalidraw || !queue) return;
-    const s = excalidraw.getAppState();
-    const center = { x: s.width / 2 / s.zoom.value - s.scrollX, y: s.height / 2 / s.zoom.value - s.scrollY };
-    watch.ownSaveStarted();
-    let placed: Awaited<ReturnType<typeof api.placeCard>>;
-    try {
-      placed = await api.placeCard(space.id, found.id, center);
-    } catch (err) {
-      watch.ownSaveFailed();
-      showNotice(err instanceof ApiError && err.code === "already_in_space" ? t("canvas.cardAlready") : t("canvas.placeFailed"));
-      return;
-    }
-    watch.noteOwnSave(placed.revision);
-    const created = fromRecord(placed.element);
+  /** a card the server put on this board shown and selected; `copies`: all of it, here and in other spaces */
+  const showPlaced = (excalidraw: ExcalidrawImperativeAPI, queue: SaveQueue, element: ElementRecord, copies: readonly CardPlacement[]) => {
+    const created = fromRecord(element);
     // the server has it already: nothing to save
-    queue.adopt([{ el: created, serverVersion: placed.element.version }]);
+    queue.adopt([{ el: created, serverVersion: element.version }]);
     // in z-order: at the end, an index the server gave below a deleted element's here would be renumbered (and saved)
     excalidraw.updateScene({
       elements: sortForScene([...excalidraw.getSceneElementsIncludingDeleted(), created]),
       appState: { selectedElementIds: { [created.id]: true } },
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
-    const copies = found.placements ?? [{ id: found.id, spaceId: found.spaceId, spaceName: found.spaceName }];
     shared.set(created.id, copies.filter((p) => p.spaceId !== space.id));
+  };
+
+  /** a card found by search, shown here too as a copy of the same card, in the middle of the screen */
+  const addHere = async (found: SpaceTargetSummary) => {
+    const excalidraw = apiRef.current;
+    if (!excalidraw || !queue) return;
+    watch.ownSaveStarted();
+    let placed: Awaited<ReturnType<typeof api.placeCard>>;
+    try {
+      placed = await api.placeCard(space.id, found.id, centerOf(excalidraw));
+    } catch (err) {
+      watch.ownSaveFailed();
+      showNotice(err instanceof ApiError && err.code === "already_in_space" ? t("canvas.cardAlready") : t("canvas.placeFailed"));
+      return;
+    }
+    watch.noteOwnSave(placed.revision);
+    const copies = found.placements ?? [{ id: found.id, spaceId: found.spaceId, spaceName: found.spaceName }];
+    showPlaced(excalidraw, queue, placed.element, copies);
     showNotice(t("canvas.placed"), true);
   };
 
@@ -676,12 +643,10 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
   const placeHighlight = async ({ id, placements }: { id: string; placements: CardPlacement[] }): Promise<boolean> => {
     const excalidraw = apiRef.current;
     if (!excalidraw || !queue) return false;
-    const s = excalidraw.getAppState();
-    const center = { x: s.width / 2 / s.zoom.value - s.scrollX, y: s.height / 2 / s.zoom.value - s.scrollY };
     watch.ownSaveStarted();
     let placed: Awaited<ReturnType<typeof api.placeHighlight>>;
     try {
-      placed = await api.placeHighlight(space.id, id, center);
+      placed = await api.placeHighlight(space.id, id, centerOf(excalidraw));
     } catch (err) {
       watch.ownSaveFailed();
       showNotice(err instanceof ApiError && err.code === "already_in_space" ? t("canvas.highlightAlready")
@@ -690,16 +655,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
     }
     watch.noteOwnSave(placed.revision);
     quotes.add(placed.element.id, id);
-    const created = fromRecord(placed.element);
-    // the server has it already: nothing to save
-    queue.adopt([{ el: created, serverVersion: placed.element.version }]);
-    // in z-order: at the end, an index the server gave below a deleted element's here would be renumbered (and saved)
-    excalidraw.updateScene({
-      elements: sortForScene([...excalidraw.getSceneElementsIncludingDeleted(), created]),
-      appState: { selectedElementIds: { [created.id]: true } },
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
-    shared.set(created.id, placements.filter((p) => p.spaceId !== space.id));
+    showPlaced(excalidraw, queue, placed.element, placements);
     showNotice(t("canvas.highlightPlaced"), true);
     return true;
   };
@@ -1056,24 +1012,14 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
   }, []);
 
   const setEmbedTitle = (title: string) => {
-    const excalidraw = apiRef.current;
-    if (!excalidraw || !selectedEmbed) return;
-    excalidraw.updateScene({
-      elements: excalidraw.getSceneElementsIncludingDeleted().map((el) =>
-        el.id === selectedEmbed.id ? newElementWith(el, { customData: { ...el.customData, title: title.trim() } }) : el),
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
+    if (!apiRef.current || !selectedEmbed) return;
+    retitle(apiRef.current, selectedEmbed.id, title.trim());
     setSelectedEmbed({ id: selectedEmbed.id, title: title.trim() });
   };
 
   const setImageTitle = (title: string) => {
-    const excalidraw = apiRef.current;
-    if (!excalidraw || !selectedImage) return;
-    excalidraw.updateScene({
-      elements: excalidraw.getSceneElementsIncludingDeleted().map((el) =>
-        el.id === selectedImage.id ? newElementWith(el, { customData: { ...el.customData, title } }) : el),
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-    });
+    if (!apiRef.current || !selectedImage) return;
+    retitle(apiRef.current, selectedImage.id, title);
     setSelectedImage({ id: selectedImage.id, title });
   };
 

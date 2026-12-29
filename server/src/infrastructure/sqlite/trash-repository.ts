@@ -7,6 +7,7 @@ import { indexArticle } from "./article-repository";
 import { indexElement, unindexElement } from "./element-index";
 import { reindexHighlightsOf } from "./highlight-repository";
 import { droppedId } from "./backup-store";
+import { FILE_NAMING_COLUMNS } from "./unused-file-repository";
 
 interface ArticleRow { id: string; title: string; folder_id: string | null; deleted_at: number }
 interface SpaceRow { id: string; name: string; kind: string | null; group_id: string | null; deleted_at: number }
@@ -17,6 +18,19 @@ interface StoredFile { kind: "image" | "video" | "page" | "pdf"; id: string; for
 const TRASHED_ARTICLE = "deleted = 1 AND deleted_at IS NOT NULL AND inbox_since IS NULL";
 const TRASHED_SPACE = "deleted = 1 AND deleted_at IS NOT NULL";
 const IDS = "(SELECT value FROM json_each(@ids))";
+const OF_THEIRS = `scope IN ('article', 'space') AND scope_id IN ${IDS}`;
+/** the rows that do not go with the ones going (@ids), of each table that has any; every row of another table stays */
+const STAYS: Partial<Record<string, string>> = {
+  articles: `id NOT IN ${IDS}`,
+  article_translations: `article_id NOT IN ${IDS}`,
+  article_versions: `article_id NOT IN ${IDS}`,
+  article_version_parts: `article_id NOT IN ${IDS}`,
+  elements: `space_id NOT IN ${IDS}`,
+  spaces: `id NOT IN ${IDS}`,
+  agent_jobs: `NOT (${OF_THEIRS})`,
+  agent_changes: `job_id NOT IN (SELECT id FROM agent_jobs WHERE ${OF_THEIRS})`,
+  agent_proposals: `NOT (${OF_THEIRS})`,
+};
 
 /**
  * The trash (垃圾桶, docs/superpowers/specs/2026-12-03-trash-design.md): deleted articles and spaces, read, restored
@@ -63,22 +77,9 @@ export function createSqliteTrashRepository(db: Database.Database): TrashReposit
   const page = db.prepare<[string], number>("SELECT bytes FROM html_pages WHERE id = ?").pluck();
   const pdf = db.prepare<[string], number>("SELECT bytes FROM pdf_files WHERE id = ?").pluck();
   // named anywhere but in the ones going (@ids: their ids as JSON, @id: the file's id)
-  const usedElsewhere = db.prepare<[{ ids: string; id: string }], number>(`SELECT
-    EXISTS (SELECT 1 FROM articles WHERE id NOT IN ${IDS} AND (instr(body, @id) OR instr(title, @id) OR pdf_id = @id))
-    OR EXISTS (SELECT 1 FROM article_version_parts WHERE article_id NOT IN ${IDS} AND instr(text, @id))
-    OR EXISTS (SELECT 1 FROM article_versions WHERE article_id NOT IN ${IDS} AND instr(title, @id))
-    OR EXISTS (SELECT 1 FROM article_translations WHERE article_id NOT IN ${IDS} AND (instr(body, @id) OR instr(title, @id)))
-    OR EXISTS (SELECT 1 FROM elements WHERE space_id NOT IN ${IDS} AND (instr(data, @id) OR instr(text, @id)))
-    OR EXISTS (SELECT 1 FROM spaces WHERE id NOT IN ${IDS} AND cover_file_id = @id)
-    OR EXISTS (SELECT 1 FROM books WHERE cover_file_id = @id)
-    OR EXISTS (SELECT 1 FROM listed_books WHERE cover_file_id = @id)
-    OR EXISTS (SELECT 1 FROM excalidraw_library WHERE instr(items, @id))
-    OR EXISTS (SELECT 1 FROM agent_jobs WHERE NOT (scope IN ('article', 'space') AND scope_id IN ${IDS})
-      AND (instr(text, @id) OR instr(reply, @id) OR instr(steps, @id)))
-    OR EXISTS (SELECT 1 FROM agent_changes c JOIN agent_jobs j ON j.id = c.job_id
-      WHERE NOT (j.scope IN ('article', 'space') AND j.scope_id IN ${IDS}) AND instr(c.before, @id))
-    OR EXISTS (SELECT 1 FROM agent_proposals WHERE NOT (scope IN ('article', 'space') AND scope_id IN ${IDS})
-      AND instr(content, @id))`).pluck();
+  const usedElsewhere = db.prepare<[{ ids: string; id: string }], number>(`SELECT ${Object.entries(FILE_NAMING_COLUMNS)
+    .map(([table, columns]) => `EXISTS (SELECT 1 FROM ${table} WHERE ${STAYS[table] ? `${STAYS[table]} AND ` : ""}(${
+      columns.map((c) => `instr(COALESCE(${c}, ''), @id)`).join(" OR ")}))`).join(" OR ")}`).pluck();
   const articleBytes = db.prepare<[{ ids: string }], number>(`SELECT COALESCE(SUM(length(CAST(title AS BLOB)) + length(CAST(body AS BLOB))), 0)
     FROM articles WHERE id IN ${IDS}`).pluck();
   const spaceBytes = db.prepare<[{ ids: string }], number>(`SELECT COALESCE(SUM(length(CAST(text AS BLOB)) + length(CAST(data AS BLOB))), 0)

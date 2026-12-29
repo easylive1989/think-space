@@ -10,6 +10,8 @@ for (const [net, bits] of [
 for (const [net, bits] of [
   ["::", 96], ["::ffff:0:0:0", 96], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64],
   ["2001:db8::", 32], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8],
+  // 6to4 and Teredo: an IPv4 address inside, which may be any of the above
+  ["2002::", 16], ["2001::", 32],
 ] as const) blocked.addSubnet(net, bits, "ipv6");
 
 /** the IPv4 address inside an IPv4-mapped IPv6 one (::ffff:a.b.c.d or ::ffff:xxxx:xxxx) */

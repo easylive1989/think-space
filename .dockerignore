@@ -7,7 +7,6 @@ data
 .git
 .superpowers
 .claude
-spike
 docs
 deploy
 !deploy/litestream

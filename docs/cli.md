@@ -206,6 +206,7 @@ JSON 陣列，依序執行，最後一次寫入。`ref` 是自己取的暫時名
 - 輸出的 JSON 最前面多 `"proposed": { "places": N, "url": "…" }`，stderr 寫「還沒有寫入：已提出 N 處修改的提議，到 <網址> …」，exit code 是 0。把網址給使用者。
 - 之後的 `think read`、`think article read` 讀到的是含提議的內容（`"proposed": true`），所以可以接著做；再寫一次是接著改同一份提議。
 - 那裡有別人的提議在等（網站的 AI 生成、connector）時是 `proposal_waiting`，有 AI 生成在跑是 `ai_busy`，都什麼都不寫。
+- 多出來的參數、不認得的選項一律拒絕，什麼都不做（例如忘了加引號的 `think space create 讀書 筆記`）；名稱本身以 `--` 開頭時，前面加一個 `--`（`think space create -- --名稱`）。
 - 要直接寫入：加 `--yes`（放在指令的哪裡都行），或設環境變數 `THINK_YES=1`（給排程的腳本）。
 - 新的東西照舊直接做，不用 `--yes`：`think space create`、`think article create`、`think article save`、`think inbox add`、`think file upload`、`think page upload`。HTML 文章的內文、`think article translation set`、`think card place|unshare`、刪除也照舊直接做。
 
@@ -223,7 +224,7 @@ JSON 陣列，依序執行，最後一次寫入。`ref` 是自己取的暫時名
 
 - 提及：`[[元素 id|顯示文字]]`，可跨 space。在筆記（文章）的 markdown 表格裡要自己寫成 `[[元素 id\|顯示文字]]`（變色是 `{{red\|…}}`），CLI 不會轉換。
 - 提及整個 space：把元素 id 換成 space id（`think spaces` 可查），例如 `[[<space id>|原子習慣]]`。點擊會打開那個 space；畫布上顯示為 space 名稱（虛線底線）。
-- 文字部分變色（便利貼與筆記）：`{{red|股票市場}}表現不佳`。顏色只有 `red`、`orange`、`yellow`、`green`、`teal`、`blue`、`purple`、`pink`、`brown`、`gray`，其他名稱不算標記、照原樣顯示。一個標記不能跨行、不能巢狀。搜尋會忽略標記。
+- 文字部分變色（便利貼與筆記）：`{{red|股票市場}}表現不佳`。顏色只有 `red`、`orange`、`yellow`、`green`、`teal`、`blue`、`indigo`、`purple`、`pink`、`brown`、`gray`，其他名稱不算標記、照原樣顯示。一個標記不能跨行、不能巢狀。搜尋會忽略標記。
 - 文字底色（便利貼與筆記）：`=={yellow}重點==`。顏色只有 `yellow`、`green`、`blue`、`pink`、`purple`、`gray`；可以和字色一起用：`=={yellow}{{red|重點}}==`。一個標記不能跨行，搜尋會忽略標記。
 - 文字卡（markdown 卡）2026-11-01 拿掉了：沒有新增文字卡的指令，`apply` 的 `"type": "card"` 會回錯誤。長的 markdown 用 `think article create` 存成筆記。
 - 圖片：SVG、PNG、JPEG、WebP、GIF。SVG 會轉成點陣圖，文字用 `sans-serif`，伺服器有中英文字型。

@@ -8,6 +8,7 @@ import { mentionSuggest } from "./mention-suggest";
 import { editingCard } from "./card-store";
 import { escapeCommits, keyboardIsolation, useCommitOutside, useUnchangedAsIs } from "./use-commit-outside";
 import { TextColorBar } from "./TextColorBar";
+import { isImeKey } from "../ui/ime";
 
 /** ms of typing before the words so far go to the board, and so to the server */
 const SYNC_MS = 1500;
@@ -88,7 +89,7 @@ export function StickyEditor(props: {
   }, [editor]);
 
   const onTitleKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (isImeKey(e)) return;
     if (e.key === "Enter" || e.key === "ArrowDown") {
       e.preventDefault();
       editor?.commands.focus("start");

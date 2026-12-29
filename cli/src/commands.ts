@@ -194,7 +194,6 @@ async function textFrom(ctx: Ctx, allowStdin: boolean): Promise<string | undefin
 const spaceUrl = (api: Api, id: string) => `${api.url}/s/${id}`;
 
 function report(ctx: Ctx, draft: Draft, out: Record<string, unknown>) {
-  for (const w of draft.warnings) ctx.io.stderr(`警告：${w}\n`);
   printJson(ctx.io, { ...out, url: spaceUrl(ctx.api, draft.space.id) });
 }
 

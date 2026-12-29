@@ -1,3 +1,4 @@
+import { useEdgeScroll } from "../diagram/use-edge-scroll";
 import {
   forwardRef, memo, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
   type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode,
@@ -58,14 +59,10 @@ export interface MindViewProps {
   initialFocus?: string | null;
   /** opened again, the board is where it was left (not in a panel) */
   remember?: boolean;
-  /** how much of the viewport's right and bottom a panel over it covers (AI 生成's): a node brought into view or to
-   * the middle, and the whole map fitted, go in the rest */
-  cover?: { right: number; bottom: number };
 }
 
 /** how far a mouse moves before a press on a node becomes a drag */
 const DRAG_START = 4;
-const EDGE_SCROLL = 40;
 
 const depthClass = (depth: number) => (depth === 0 ? "centre" : depth === 1 ? "main" : "branch");
 
@@ -84,7 +81,6 @@ export const MindMapView = forwardRef<MindViewHandle, MindViewProps>(function Mi
     has: (id) => tree.byId.has(id),
     active: selected.at(-1) ?? null,
     home: () => tree.root.id,
-    cover: props.cover,
     initialFocus: props.initialFocus,
     ...(props.remember ? { remember: props.spaceId } : {}),
     onZoom: (z) => latest.current.onZoom(z),
@@ -121,39 +117,16 @@ export const MindMapView = forwardRef<MindViewHandle, MindViewProps>(function Mi
   const lastPointer = useRef<string>("mouse");
   const [drag, setDrag] = useState<{ ids: string[]; drop: Drop | null; x: number; y: number } | null>(null);
   const [panning, setPanning] = useState(false);
-  const edgeScroll = useRef<{ frame: number; dx: number; dy: number; x: number; y: number } | null>(null);
+  const edgeScroll = useEdgeScroll(viewport);
 
   const dragTo = (clientX: number, clientY: number, ids: string[]) => {
     const p = toMap(clientX, clientY);
     const drop = dropTarget(layoutRef.current, tree, ids, p);
     setDrag({ ids, drop, x: clientX, y: clientY });
   };
-  const stopEdgeScroll = () => {
-    if (edgeScroll.current) cancelAnimationFrame(edgeScroll.current.frame);
-    edgeScroll.current = null;
-  };
-  const edgeScrollFor = (clientX: number, clientY: number, ids: string[]) => {
-    const el = viewport.current!;
-    const r = el.getBoundingClientRect();
-    const speed = (d: number) => (d < EDGE_SCROLL ? Math.ceil((EDGE_SCROLL - d) / 4) : 0);
-    const dx = speed(clientX - r.left) ? -speed(clientX - r.left) : speed(r.right - clientX);
-    const dy = speed(clientY - r.top) ? -speed(clientY - r.top) : speed(r.bottom - clientY);
-    if (!dx && !dy) { stopEdgeScroll(); return; }
-    const was = edgeScroll.current;
-    if (was) { Object.assign(was, { dx, dy, x: clientX, y: clientY }); return; }
-    const step = () => {
-      const s = edgeScroll.current;
-      if (!s) return;
-      el.scrollLeft += s.dx;
-      el.scrollTop += s.dy;
-      dragTo(s.x, s.y, ids);
-      s.frame = requestAnimationFrame(step);
-    };
-    edgeScroll.current = { frame: requestAnimationFrame(step), dx, dy, x: clientX, y: clientY };
-  };
   const endPress = () => {
     press.current = null;
-    stopEdgeScroll();
+    edgeScroll.stop();
     setDrag(null);
     setPanning(false);
   };
@@ -204,7 +177,7 @@ export const MindMapView = forwardRef<MindViewHandle, MindViewProps>(function Mi
       p.ids = topmost(tree, p.ids.filter((id) => id !== tree.root.id));
     }
     dragTo(e.clientX, e.clientY, p.ids);
-    edgeScrollFor(e.clientX, e.clientY, p.ids);
+    edgeScroll.at(e.clientX, e.clientY, (x, y) => dragTo(x, y, p.ids));
   };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     const p = press.current;

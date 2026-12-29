@@ -32,8 +32,12 @@ export type AgentTurn =
 export interface AgentStepRequest {
   system: string;
   turns: AgentTurn[];
-  /** none: the model may only answer in words */
   tools: AgentToolSpec[];
+  /**
+   * the model may only answer in words. The tools are named all the same: a conversation that called them is not one a
+   * provider takes without them, and what it cached of it starts with them
+   */
+  wordsOnly?: boolean;
   maxTokens: number;
   /**
    * the provider's own web search may be used (Claude's web_search server tool, OpenAI's web_search): the provider

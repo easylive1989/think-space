@@ -41,7 +41,7 @@
    - 寫入帶版本檢查（`base`，對不上回衝突），任何一方都不能默默蓋掉另一方。
    - 改擁有者現有的內容時，AI、connector 與 CLI 預設只提議，擁有者同意才寫入。
 3. **隱私：沒有公開的東西**，所有內容都只有擁有者看得到（細節見 [ADR 0056](docs/adr/0056-private-only.md) 與 [docs/architecture.md「隱私的細項」](docs/architecture.md#隱私的細項)）：
-   - 訪客打任何擁有者的 API 一律同一個 401、檔案一律和不存在的一樣 404，不管東西存不存在；訪客開任何網址都只看到 `VisitorLanding`，不打 API（除了 `/api/auth/me`）。
+   - 訪客打任何擁有者的 API 一律同一個 401、檔案一律和不存在的一樣 404，不管東西存不存在；訪客開任何網址都只看到 `VisitorLanding`（書庫與卡片頁是同一句話，畫在各自的頁面裡），不打 API（除了 `/api/auth/me`）。
    - 只讀的 token 不能寫入；秘密、AI key、session 不進任何 API 回應、log 與匯出檔。
    - 一個網站一個擁有者：別的網站、別的帳號的 cookie、token 送到這個主機和沒帶一樣。
    - 新功能的 API 一律只有擁有者能用，訪客同一個 401，並加進 e2e `privacy`（`npm run e2e -w web -- privacy`）。
@@ -58,6 +58,7 @@ npm run build -w trial                      # 試用版的 Service Worker（tria
 npm run build:site -w trial                 # 整個試用站（trial/dist/site）；node trial/scripts/check-site.mjs 檢查
 bash deploy/test-deploy.sh                  # 部署腳本檢查（dry run）
 bash deploy/test-deploy-failures.sh         # 部署失敗與回滾路徑
+bash deploy/test-pick-commit.sh              # 部署時挑哪個 commit
 bash deploy/test-image.sh                   # build Docker image 並檢查（需要 Docker）
 ```
 

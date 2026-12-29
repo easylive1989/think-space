@@ -78,7 +78,7 @@ export function createClaudeAgent(opts: { baseURL?: string } = {}): AgentModel {
               // Claude's own search: Anthropic searches the web, our server never does
               ...(request.webSearch ? [{ type: "web_search_20250305" as const, name: "web_search" as const, max_uses: WEB_SEARCHES }] : []),
             ],
-            tool_choice: { type: "auto" as const },
+            tool_choice: { type: request.wordsOnly ? "none" as const : "auto" as const },
           } : {}),
           messages: claudeMessages(request.turns),
         }, { signal });
@@ -93,8 +93,8 @@ export function createClaudeAgent(opts: { baseURL?: string } = {}): AgentModel {
           return typeof query === "string" ? [query] : [];
         });
         const searched = searches.length ? { searches } : {};
-        // cut off in the middle of a call: its input is not whole
-        if (message.stop_reason === "max_tokens") return { text, calls: [], stop: "cut_off", usage, ...searched };
+        // cut off (its own limit, or the model's context is full), maybe in the middle of a call: its input is not whole
+        if (message.stop_reason === "max_tokens" || message.stop_reason === "model_context_window_exceeded") return { text, calls: [], stop: "cut_off", usage, ...searched };
         // a long turn of searches paused: sent back as it is, Claude goes on
         if (message.stop_reason === "pause_turn") return { text, calls: [], carry: message.content, stop: "pause", usage, ...searched };
         return { text, calls, carry: message.content, stop: calls.length ? "tool" : "end", usage, ...searched };

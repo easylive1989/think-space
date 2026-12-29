@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runAgentLoop, type AgentTool } from "../src/application/agent-loop";
 import type { AgentModel } from "../src/application/agent-model";
@@ -24,6 +26,31 @@ const providers: [string, () => AgentModel, string, string, () => any[]][] = [
   ["Claude", () => createClaudeAgent({ baseURL: claude.url }), FAKE_CLAUDE_KEY, FAKE_CLAUDE_BUSY_KEY, () => claude.requests],
   ["OpenAI", () => createOpenAiAgent({ baseURL: openai.url, retryMs: [1, 1] }), FAKE_OPENAI_KEY, FAKE_OPENAI_BUSY_KEY, () => openai.requests],
 ];
+
+it("takes an answer the model's full context cut short as cut off, not as whole", async () => {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    const send = (type: string, data: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+    send("message_start", { message: { id: "m", type: "message", role: "assistant", model: "x", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 0 } } });
+    send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+    send("content_block_delta", { index: 0, delta: { type: "text_delta", text: "寫到一半" } });
+    send("content_block_stop", { index: 0 });
+    send("message_delta", { delta: { stop_reason: "model_context_window_exceeded", stop_sequence: null }, usage: { output_tokens: 3 } });
+    send("message_stop", {});
+    res.end();
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const end = await runAgentLoop({
+      model: createClaudeAgent({ baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }),
+      config: { provider: "anthropic", apiKey: FAKE_CLAUDE_KEY, model: "m-1", effort: "low" }, system: SYSTEM,
+      turns: [{ role: "user", text: "寫長一點" }], tools: [], signal: new AbortController().signal, onText: () => {}, onStep: () => {},
+    });
+    expect(end).toMatchObject({ ok: false, reason: "cut_off", text: "寫到一半" });
+  } finally {
+    server.close();
+  }
+});
 
 describe.each(providers)("the agent with %s", (name, model, key, busyKey, requests) => {
   const go = (said: string, apiKey = key, maxSteps?: number, webSearch?: boolean, steps: { tool: string; summary: string }[] = []) => {

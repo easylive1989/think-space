@@ -86,7 +86,7 @@ export async function startServer(opts: {
   // database and files where they always were
   const accountsDb = openAccountsDb(accountsDbPathOf(config.dbPath));
   const directory = createAccountDirectory({
-    accounts: createSqliteAccountRepository(accountsDb), now: Date.now, transaction: (fn) => accountsDb.transaction(fn)(),
+    accounts: createSqliteAccountRepository(accountsDb), now: Date.now,
   });
   directory.ensurePrimary({ dbPath: config.dbPath, filesDir: config.filesDir, hosts: config.primaryHosts });
   // other accounts' folders are beside the primary account's database

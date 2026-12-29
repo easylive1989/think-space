@@ -25,6 +25,11 @@ beforeEach(() => {
 });
 
 describe("search", () => {
+  it("reads a NUL in the query as a gap, not as an error", () => {
+    expect(ids(s.search("認知\0偏誤會讓", "owner", { limit: 10 }))).toEqual(["p1"]);
+    expect(s.search("\0", "owner", { limit: 10 }).elements).toEqual([]);
+  });
+
   it("skips Excalidraw's own text, free or inside its shapes, but keeps arrow labels, whichever is saved first", () => {
     const shape = (id: string, type: string): ElementInput => ({ id, kind: "shape", text: "", data: { type } });
     const label = (id: string, containerId: string, text: string): ElementInput => ({

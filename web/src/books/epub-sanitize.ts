@@ -5,7 +5,8 @@
  * in the CSP (a browser bug, a future change) does not become a book running as the owner.
  */
 
-const DOCUMENT_TYPES = ["application/xhtml+xml", "text/html", "image/svg+xml"] as const;
+/** plain XML too: an element of the XHTML namespace in it runs like one of a chapter */
+const DOCUMENT_TYPES = ["application/xhtml+xml", "text/html", "image/svg+xml", "application/xml", "text/xml"] as const;
 export type EbookDocumentType = (typeof DOCUMENT_TYPES)[number];
 
 const isEbookDocumentType = (type: unknown): type is EbookDocumentType =>

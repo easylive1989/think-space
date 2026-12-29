@@ -20,11 +20,14 @@ export function readDraft(storage: Pick<Storage, "getItem"> | null, articleId: s
   }
 }
 
-export function writeDraft(storage: Store | null, articleId: string, draft: ArticleDraft): void {
+/** false when it could not be kept */
+export function writeDraft(storage: Store | null, articleId: string, draft: ArticleDraft): boolean {
   try {
     storage?.setItem(key(articleId), JSON.stringify(draft));
+    return !!storage;
   } catch {
-    // full or blocked: the leave-page warning still guards it
+    // full or blocked: the editor says so, and the leave-page warning still guards it
+    return false;
   }
 }
 

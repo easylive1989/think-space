@@ -34,6 +34,7 @@ describe("the trial's database kept in IndexedDB", () => {
     // 清空重來 leaves an empty one, and the generation goes on
     expect(await store.clear()).toBe(3);
     expect(await store.load()).toEqual({ bytes: bytes(), generation: 3 });
+    expect(await store.previous()).toBeUndefined();
     await expect(store.save(bytes(9), 2)).rejects.toBeInstanceOf(StaleGeneration);
     expect(await store.save(bytes(9), 3)).toBe(4);
   });

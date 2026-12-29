@@ -19,6 +19,10 @@ describe("inWorker: a page", () => {
   it("gives up on a page that takes too long, leaving the server free", async () => {
     await expect(inWorker("clipPage", [html, "https://example.com/a"], { deadlineMs: 1 })).rejects.toMatchObject({ code: "too_large" });
   });
+
+  it("refuses one of more elements than there is memory for, however short", async () => {
+    await expect(inWorker("cleanHtml", ["<i>".repeat(500_001)])).rejects.toMatchObject({ code: "too_large", message: "too_large: too many elements" });
+  });
 });
 
 describe("inWorker", () => {

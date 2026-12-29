@@ -24,6 +24,21 @@ function commandHelp(c: Command): string {
     "", "範例：", ...c.examples.map((e) => `  ${e}`)].join("\n") + "\n";
 }
 
+/** how many words a command takes, by its usage: its <words> that are no option's value; any number with "...", or for search */
+export function wordsTaken(c: Pick<Command, "name" | "usage">): number {
+  if (c.name === "search" || c.usage.includes("...]")) return Infinity;
+  const usage = c.usage.split("\n")[0]!.slice(c.usage.indexOf("think ")).replace(/--[a-z-]+ <[^>]*>/g, "");
+  return usage.match(/<[^>]*>/g)?.length ?? 0;
+}
+
+/** what a page's title or a server's answer may hold that a terminal would act on (escape sequences): shown, never run */
+const shown = (s: string, as: (ch: string) => string) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, as);
+const forTerminal = (io: Io): Io => ({
+  ...io,
+  stdout: (s) => io.stdout(shown(s, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`)),
+  stderr: (s) => io.stderr(shown(s, () => "\ufffd")),
+});
+
 /** how many single-character edits turn a into b */
 function distance(a: string, b: string): number {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
@@ -47,6 +62,11 @@ function arrangeArgs(rest: string[], options: Command["options"]): string[] {
   const positionals: string[] = [];
   for (let i = 0; i < rest.length; i++) {
     const token = rest[i]!;
+    // after a bare "--" everything is words
+    if (token === "--") {
+      positionals.push(...rest.slice(i + 1));
+      break;
+    }
     const m = /^--([A-Za-z][A-Za-z-]*)(=.*)?$/.exec(token);
     const spec = m ? options[m[1]!] : undefined;
     if (m && spec) {
@@ -71,7 +91,8 @@ function findCommand(argv: string[]): { command: Command; rest: string[] } | nul
 }
 
 /** runs one `think` command; returns the exit code */
-export async function main(argv: string[], io: Io): Promise<number> {
+export async function main(argv: string[], rawIo: Io): Promise<number> {
+  const io = forTerminal(rawIo);
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h" || argv[0] === "help") {
     io.stdout(`${TOP_HELP}\n`);
     return 0;
@@ -100,6 +121,10 @@ export async function main(argv: string[], io: Io): Promise<number> {
       });
     } catch (err) {
       throw new CliError(`${err instanceof Error ? err.message : String(err)}\n\n${commandHelp(command)}`);
+    }
+    const extra = parsed.positionals.slice(wordsTaken(command));
+    if (extra.length) {
+      throw new CliError(`多出來的參數：${extra.join(" ")}（有空白的名稱要用引號包起來）。什麼都沒有做。\n\n${commandHelp(command)}`);
     }
     const settings = { ...loadSettings(io.env), ...(yes ? { yes: true } : {}) };
     const api = createApi(io, settings);

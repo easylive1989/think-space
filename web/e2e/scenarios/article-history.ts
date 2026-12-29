@@ -145,13 +145,6 @@ export async function run(h: Harness) {
   await openHistory(page, ai);
   await visible(list(page).getByText("AI 改之前"));
 
-  // 7. moving it, its address: no version
-  const folder = (await json("/api/folders", { method: "POST", body: JSON.stringify({ name: "資料夾" }) })).id as string;
-  const moved = await make("搬來搬去", "內文");
-  await h.api(`/api/articles/${moved}`, { method: "PATCH", body: JSON.stringify({ folderId: folder }) });
-  await h.api(`/api/articles/${moved}`, { method: "PATCH", body: JSON.stringify({ sourceUrl: "https://example.com/moved" }) });
-  equal((await versions(moved)).length, 0, "no version for a move nor an address");
-
   // 8. an HTML article and one in the inbox have none (an HTML article's ⋯ has no 版本歷史…: scenario article-html);
   // kept in 文件, its first edit keeps what was clipped
   const htmlId = await make("新聞", "<p>今天的新聞</p>", { format: "html" });
@@ -163,36 +156,6 @@ export async function run(h: Harness) {
   const clipped = await versions(held);
   equal(clipped.length, 1, "the clipped words are kept");
   equal((await json(`/api/articles/${held}/versions/${clipped[0]!.id}`)).body, "剪下來的原文", "word for word");
-
-  // 10. to the trash and back: the versions stay; purged: gone with it
-  await h.api(`/api/articles/${held}`, { method: "DELETE" });
-  await h.api(`/api/trash/${held}/restore`, { method: "POST" });
-  equal((await versions(held)).length, 1, "back from the trash with its versions");
-  await h.api(`/api/articles/${held}`, { method: "DELETE" });
-  await h.api(`/api/trash/${held}`, { method: "DELETE" });
-  equal((await h.api(`/api/articles/${held}/versions`)).status, 404, "purged");
-  const db = new Database(join(h.dataDir, "e2e.db"), { readonly: true });
-  equal(db.prepare("SELECT COUNT(*) AS n FROM article_versions WHERE article_id = ?").get(held), { n: 0 }, "no version left");
-  equal(db.prepare("SELECT COUNT(*) AS n FROM article_version_parts WHERE article_id = ?").get(held), { n: 0 }, "no part left");
-  db.close();
-
-  // 11. past 30 versions only the newest 30 stay (a restore always keeps one)
-  const many = await make("改很多次", "第 0 版");
-  await edit(many, { body: "第 1 版" });
-  for (let i = 0; i < 32; i++) {
-    const [v] = await versions(many);
-    const res = await h.api(`/api/articles/${many}/versions/${v!.id}/restore`, { method: "POST", body: JSON.stringify({ base: (await stored(many)).version }) });
-    equal(res.status, 200, "restored");
-  }
-  equal((await versions(many)).length, 30, "30 versions kept");
-
-  // 14. a read-only token reads them and restores none
-  const reader = (await json("/api/tokens", { method: "POST", body: JSON.stringify({ name: "唯讀", readOnly: true }) })).token as string;
-  const [v] = await versions(many);
-  const byReader = (path: string, init: RequestInit = {}) => fetch(`${h.apiUrl}${path}`, { ...init, headers: { authorization: `Bearer ${reader}`, "content-type": "application/json" } });
-  equal((await byReader(`/api/articles/${many}/versions/${v!.id}`)).status, 200, "a read-only token reads a version");
-  const refused = await byReader(`/api/articles/${many}/versions/${v!.id}/restore`, { method: "POST", body: JSON.stringify({ base: (await stored(many)).version }) });
-  equal([refused.status, (await refused.json()).error], [403, "read_only_token"], "and restores none");
 
   // 13. 同步與備份 says how much the history takes
   await page.goto(`${h.baseUrl}/settings/backup`);

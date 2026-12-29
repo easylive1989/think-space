@@ -27,6 +27,8 @@ case "$cmd" in
   *"test -f"*".stopped"*) case " ${STUB_STOPPED:-} " in *" ${who#-} "*) echo yes ;; *) echo no ;; esac ;;
   # like the real "docker inspect … | cut -d: -f2": just the tag, empty (and still exit 0) without a container
   *"{{.Config.Image}}"*) [ -z "${STUB_NO_INSPECT:-}" ] || exit 255; who=""; [[ "$cmd" =~ think-space-([a-z0-9-]+)\ 2 ]] && who="-${BASH_REMATCH[1]}"; [ -s "$STUB_DIR/running$who" ] && cut -d: -f2 "$STUB_DIR/running$who" ;;
+  # which version the image called "latest" is
+  *"{{.ID}} {{.Tag}}"*) echo "${STUB_LATEST_IS:-}" ;;
   # the server's shell runs the whole command, "|| true" included
   *"cat "*".previous-tag"*"|| true"*) [ -s "$STUB_DIR/previous$who" ] && cat "$STUB_DIR/previous$who" ;;
   *"cat "*".previous-tag"*) [ -s "$STUB_DIR/previous$who" ] && cat "$STUB_DIR/previous$who" || { echo "cat: .previous-tag: No such file" >&2; exit 1; } ;;
@@ -34,6 +36,7 @@ case "$cmd" in
   *"THINK_TAG="*"docker compose"*"up -d"*)
     # compose itself fails for one site and version (a bad compose file, a full disk): nothing is started
     if [ -n "$who" ] && [ "$who" = "-${STUB_UP_FAIL_INSTANCE:-}" ] && [[ "$cmd" == *"THINK_TAG=${STUB_UP_FAIL_TAG:-none} "* ]]; then echo "compose: cannot start" >&2; exit 1; fi
+    if [ -z "$who" ] && [[ "$cmd" == *"THINK_TAG=${STUB_UP_FAIL_MAIN:-none} "* ]]; then echo "compose: cannot start" >&2; exit 1; fi
     echo "$cmd" | sed -E 's/.*THINK_TAG=([^ ]+) .*/\1/' > "$STUB_DIR/up$who" ;;
   *"{{.State.Health.Status}}"*)
     bad="${STUB_BAD_TAG:-}"; [ -n "$who" ] && { bad=""; [ "$who" = "-${STUB_BAD_INSTANCE:-}" ] && bad="${STUB_BAD_INSTANCE_TAG:-}"; }
@@ -114,6 +117,65 @@ s4() {
 }
 s4 || true
 
+# 4b. … unless its image is one that was deployed: that version is what it goes back to
+s4b() {
+  scenario
+  echo "think-space:latest" > "$STUBS/running"
+  OUT=$(STUB_LATEST_IS=old1234 STUB_BAD_TAG=$SHA deploy deploy) && { fail "unhealthy deploy should fail"; return; }
+  [ "$(cat "$STUBS/up")" = old1234 ] || fail "did not go back to the version that ran as latest"
+}
+export STUB_LATEST_IS STUB_UP_FAIL_MAIN
+s4b || true
+
+# 4c. compose cannot start the new version: back to the one before, not a site left down
+s4c() {
+  scenario
+  echo "think-space:old1234" > "$STUBS/running"
+  OUT=$(STUB_UP_FAIL_MAIN=$SHA deploy deploy) && { fail "a deploy compose could not start should fail"; return; }
+  [ "$(cat "$STUBS/up" 2>/dev/null)" = old1234 ] || { fail "the site was not put back on old1234"; return; }
+  case "$OUT" in *"rolled back to think-space:old1234"*) ;; *) fail "rollback outcome not reported" ;; esac
+}
+s4c || true
+
+# 4c'. … and when that is the version already running (deployed again), it is left running
+s4c2() {
+  scenario
+  echo "think-space:$SHA" > "$STUBS/running"
+  OUT=$(STUB_UP_FAIL_MAIN=$SHA deploy deploy) && { fail "a deploy compose could not start should fail"; return; }
+  if grep -q "compose.* down" "$STUBS/log"; then fail "the running site was taken down"; return; fi
+}
+s4c2 || true
+
+# 4d. a deploy that failed does not become, or change, what "rollback" goes back to; one that worked does
+s4d() {
+  scenario
+  echo "think-space:old1234" > "$STUBS/running"; echo old0001 > "$STUBS/previous"
+  OUT=$(STUB_BAD_TAG=$SHA deploy deploy) && { fail "unhealthy deploy should fail"; return; }
+  [ "$(cat "$STUBS/previous")" = old0001 ] || { fail "a failed deploy changed what rollback goes back to"; return; }
+  OUT=$(deploy deploy) || { fail "healthy deploy failed"; return; }
+  [ "$(cat "$STUBS/previous")" = old1234 ] || fail "the version before was not recorded"
+}
+s4d || true
+
+# 4e. restart starts the running version again under its own name, also when it was started by hand as latest
+s4e() {
+  scenario
+  OUT=$(deploy restart) && { fail "restart without a container should fail"; return; }
+  if grep -q "up -d" "$STUBS/log"; then fail "restart without a container started something"; return; fi
+  echo "think-space:latest" > "$STUBS/running"; echo "think-space:old1234" > "$STUBS/running-alice"
+  OUT=$(STUB_LATEST_IS=old5678 deploy restart) || { fail "restart failed"; return; }
+  grep -q "THINK_TAG=old5678 .*up -d --force-recreate" "$STUBS/log" || { fail "not restarted with its own version"; return; }
+  if grep -q "THINK_INSTANCE=" "$STUBS/log"; then fail "restart touched someone else's site"; return; fi
+  scenario; echo "think-space:old1234" > "$STUBS/running-alice"
+  OUT=$(deploy restart alice) || { fail "restart alice failed"; return; }
+  grep -q "THINK_INSTANCE=alice THINK_TAG=old1234 .*up -d --force-recreate" "$STUBS/log" || { fail "alice was not restarted"; return; }
+  [ ! -e "$STUBS/up" ] || { fail "restart alice restarted Paul's"; return; }
+  OUT=$(STUB_STOPPED=alice deploy restart alice) && fail "restart started a stopped site"
+  return 0
+}
+export STUB_STOPPED
+s4e || true
+
 # 5. healthy on the server but the site does not answer (PRIMARY_HOSTS without this host): back to the version before
 s5() {
   scenario
@@ -136,12 +198,13 @@ unset_stubs() { STUB_INSTANCES="" STUB_STOPPED="" STUB_BAD_INSTANCE="" STUB_BAD_
 # 6. one person's container never gets healthy: only that one goes back, the others get the new version, and the
 #    deploy fails naming it
 s6() {
-  three
+  three; echo old0001 > "$STUBS/previous-bob"
   OUT=$(STUB_BAD_INSTANCE=bob STUB_BAD_INSTANCE_TAG=$SHA deploy deploy) && { fail "a deploy with an unhealthy site should fail"; return; }
   [ "$(cat "$STUBS/up")" = "$SHA" ] || { fail "Paul's site was not left on the new version"; return; }
   [ "$(cat "$STUBS/up-alice")" = "$SHA" ] || { fail "alice did not get the new version"; return; }
   [ "$(cat "$STUBS/up-bob")" = old1234 ] || { fail "bob was not rolled back"; return; }
-  [ "$(cat "$STUBS/previous-bob")" = old1234 ] || { fail "bob's previous version was not recorded in his folder"; return; }
+  [ "$(cat "$STUBS/previous-bob")" = old0001 ] || { fail "bob's failed deploy changed what his rollback goes back to"; return; }
+  [ "$(cat "$STUBS/previous-alice")" = old1234 ] || { fail "alice's previous version was not recorded in her folder"; return; }
   [ "$(cat "$STUBS/up-carol")" = "$SHA" ] || { fail "carol, after bob, did not get the new version"; return; }
   case "$OUT" in *"not for: bob"*) ;; *) fail "the site that failed is not named" ;; esac
   case "$OUT" in *"not for:"*alice*|*"not for:"*carol*) fail "a site that deployed is named as failed" ;; esac

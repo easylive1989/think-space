@@ -1,4 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fill, t } from "../src/i18n";
 import { pickLocale, htmlLang, excalidrawLang, intlTag, setLocaleFrom } from "../src/i18n/locale";
 import { formatTime, compareNames } from "../src/i18n/format";
@@ -30,6 +32,16 @@ describe("t", () => {
     // @ts-expect-error nav.inbox has no parameters
     t("nav.inbox", { n: 1 });
     expect(t("nav.inbox")).toBe("收件匣");
+  });
+
+  it("has no message left behind that nothing shows", () => {
+    const code = (dir: string): string => readdirSync(dir, { withFileTypes: true }).map((e) => {
+      const path = join(dir, e.name);
+      if (e.isDirectory()) return e.name === "node_modules" ? "" : code(path);
+      return /\.tsx?$/.test(e.name) && !/i18n[\\/](zh-Hant|en)\.ts$/.test(path) ? readFileSync(path, "utf8") : "";
+    }).join("\n");
+    const used = new Set([join(import.meta.dirname, "../src"), join(import.meta.dirname, "../../trial/src")].flatMap((dir) => code(dir).match(/["'`][\w.-]+["'`]/g) ?? []).map((k) => k.slice(1, -1)));
+    expect(Object.keys(zhHant).filter((key) => !used.has(key))).toEqual([]);
   });
 
   it("every message is a string with no stray braces", () => {

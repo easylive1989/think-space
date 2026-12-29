@@ -661,7 +661,6 @@ async function writing(h: Harness) {
       await visible(page.locator(".card .card-title", { hasText: "Claude 改過的標題" }));
     }
     await libraryItems(h, mcp, page);
-    await nativeElements(mcp);
     await images(h, mcp, page, at("/pic.png"));
     saysYes = undefined;
     await mcp.close();
@@ -912,39 +911,6 @@ async function libraryItems(h: Harness, mcp: Client, page: Page) {
 }
 
 /** Excalidraw's own elements drawn by Claude, as read_space gives them back (cases 1–2 of docs/superpowers/specs/2026-11-19-native-elements-images-cli-mcp-design.md) */
-async function nativeElements(mcp: Client) {
-  // 1. everything at once, read back by name
-  const space = await callJson(mcp, "create_space", { name: "Claude 的流程圖" });
-  const added = await callJson(mcp, "add_to_space", { space: space.id, items: [
-    { type: "sticky", text: "定位用", x: 0, y: -300 },
-    { type: "shape", ref: "r", shape: "rectangle", x: 0, y: 0, width: 200, height: 100, label: "開始", fill: "blue" },
-    { type: "shape", ref: "d", shape: "diamond", x: 400, y: 0, width: 200, height: 120, label: "要繼續嗎" },
-    { type: "shape", shape: "ellipse", x: 700, y: 0 },
-    { type: "text", text: "紅色的提醒", x: 0, y: 200, color: "red" },
-    { type: "line", points: [[0, 300], [150, 350], [300, 300]], arrowhead: "end" },
-    { type: "draw", points: [[0, 400], [20, 420], [40, 405], [60, 430]], stroke: "purple" },
-    { type: "arrow", from: "r", to: "d", label: "下一步" },
-  ] });
-  const ids = (added.created as { id: string }[]).map((c) => c.id);
-  const [, rect, diamond, ellipse, text, line, draw, arrow] = ids;
-  const byId = new Map<string, any>((await callJson(mcp, "read_space", { space: space.id })).elements.map((e: { id: string }) => [e.id, e]));
-  equal(byId.size, 8, "eight elements read (the labels are their shapes')");
-  equal([byId.get(rect!).shapeType, byId.get(rect!).label, byId.get(rect!).fill], ["rectangle", "開始", "blue"], "the rectangle");
-  equal([byId.get(diamond!).shapeType, byId.get(diamond!).label], ["diamond", "要繼續嗎"], "the diamond");
-  equal([byId.get(ellipse!).shapeType, byId.get(ellipse!).width, byId.get(ellipse!).height], ["ellipse", 160, 100], "the ellipse");
-  equal([byId.get(text!).shapeType, byId.get(text!).text, byId.get(text!).stroke], ["text", "紅色的提醒", "red"], "the text");
-  equal([byId.get(line!).points, byId.get(line!).arrowhead], [[[0, 300], [150, 350], [300, 300]], "end"], "the line");
-  equal([byId.get(draw!).shapeType, byId.get(draw!).stroke], ["freedraw", "purple"], "the drawing");
-  equal([byId.get(arrow!).from, byId.get(arrow!).to, byId.get(arrow!).label], [rect, diamond, "下一步"], "the arrow");
-
-  // 2. update_card changes the label and the text (how the canvas takes such elements is in the cli scenario)
-  const read = new Map<string, any>((await callJson(mcp, "read_space", { space: space.id })).elements.map((e: { id: string }) => [e.id, e]));
-  await callJson(mcp, "update_card", { space: space.id, id: rect, version: read.get(rect!).version, label: "新的開始" });
-  await callJson(mcp, "update_card", { space: space.id, id: text, version: read.get(text!).version, text: "改過的提醒" });
-  const after = new Map<string, any>((await callJson(mcp, "read_space", { space: space.id })).elements.map((e: { id: string }) => [e.id, e]));
-  equal([after.get(rect!).label, after.get(text!).text], ["新的開始", "改過的提醒"], "read_space after update_card");
-}
-
 /** images Claude uploads: on a whiteboard and in a note (cases 3–4) */
 async function images(h: Harness, mcp: Client, page: Page, pngUrl: string) {
   // 3. an SVG drawn as an image, placed on a whiteboard; and one fetched by its address

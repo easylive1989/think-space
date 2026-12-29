@@ -32,7 +32,9 @@ vi.mock("../src/reader/ArticleView", () => ({
   ),
 }));
 const mentions = vi.hoisted(() => ({ summary: undefined as unknown }));
-vi.mock("../src/cards/mention-resolver", () => ({ mentionResolver: { get: () => mentions.summary } }));
+vi.mock("../src/cards/mention-resolver", () => ({
+  openMention: (_id: string, open: (summary: unknown) => void) => open(mentions.summary),
+}));
 vi.mock("../src/auth/auth", () => ({ useAuth: () => ({ owner: true, loading: false }) }));
 
 const listed = (id: string, name: string, editedAt: number, kind?: "mindmap") =>

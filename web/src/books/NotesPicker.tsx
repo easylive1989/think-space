@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import type { ArticleListItem } from "@think/shared";
 import { NoteIcon } from "../reader/icons";
 import { t } from "../i18n";
+import { isImeKey } from "../ui/ime";
 
 /** a book's reading notes: one article, or none (a whiteboard is not offered since 2026-11-21) */
 export type Notes = { kind: "article"; id: string } | undefined;
@@ -60,6 +61,7 @@ export function NotesPicker({ notes, articles, busy, onPick }: {
           onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
           onKeyDown={(e) => {
+            if (isImeKey(e)) return;
             if (e.key === "Escape") { setOpen(false); if (notes) setPicking(false); }
             if (e.key === "Enter") {
               e.preventDefault();

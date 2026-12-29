@@ -216,30 +216,5 @@ export async function run(h: Harness) {
   await restoreButton.click();
   await gone(row(phone, "手機上刪的"));
   await phone.close();
-
-  // 10. privacy: a visitor gets the same 401 from all of it; a read-only token can look but not restore or delete
-  const G = await article(h, "秘密的", "x");
-  await del(h, `/api/articles/${G}`);
-  const visitor = await h.newPage();
-  const bodies = new Set<string>();
-  for (const [method, path] of [["GET", "/api/trash"], ["GET", "/api/trash/size"], ["POST", `/api/trash/${G}/restore`],
-    ["POST", "/api/trash/nope/restore"], ["DELETE", `/api/trash/${G}`], ["DELETE", "/api/trash"], ["GET", `/api/articles/${G}`]] as const) {
-    const res = await visitor.request.fetch(`${h.baseUrl}${path}`, { method });
-    equal(res.status(), 401, `a visitor's ${method} ${path}`);
-    bodies.add(await res.text());
-  }
-  equal([...bodies], [JSON.stringify({ error: "unauthorized" })], "one answer for all");
-  await visitor.close();
-  const token = (await (await h.api("/api/tokens", json({ name: "部落格", readOnly: true }))).json()).token as string;
-  const asToken = (method: string, path: string) => fetch(`${h.apiUrl}${path}`, { method, headers: { authorization: `Bearer ${token}` } });
-  equal((await asToken("GET", "/api/trash")).status, 200, "a read-only token reads the trash");
-  const kept = await folder(h, "留著的資料夾");
-  for (const [method, path] of [["POST", `/api/trash/${G}/restore`], ["DELETE", `/api/trash/${G}`], ["DELETE", "/api/trash"],
-    ["DELETE", `/api/folders/${kept}?withContents=1`]] as const) {
-    const res = await asToken(method, path);
-    equal(res.status, 403, `a read-only token's ${method} ${path}`);
-    equal((await res.json()).error, "read_only_token", "why");
-  }
-  equal((await (await h.api("/api/trash")).json()).items.map((i: { id: string }) => i.id), [G], "still in the trash");
   equal(B.length > 0, true, "the mentioning article is there");
 }

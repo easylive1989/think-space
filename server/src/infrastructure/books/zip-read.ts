@@ -10,7 +10,7 @@ export class ZipError extends Error {}
  * The files of a zip archive (an EPUB), read from its central directory: stored or deflated, each unpacked when asked
  * for and never past ZIP_ENTRY_MAX, nor all of them together past ZIP_TOTAL_MAX. Throws ZipError for what is no zip.
  */
-export function readZip(data: Uint8Array): { names: string[]; read(name: string): Buffer | undefined } {
+export function readZip(data: Uint8Array): { read(name: string): Buffer | undefined } {
   const buf = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
   // the end of central directory record: within the last 64 KB (its comment) and 22 bytes
   let end = -1;
@@ -36,7 +36,6 @@ export function readZip(data: Uint8Array): { names: string[]; read(name: string)
   }
   let unpacked = 0;
   return {
-    names: [...entries.keys()],
     read(name) {
       const e = entries.get(name);
       if (!e) return undefined;

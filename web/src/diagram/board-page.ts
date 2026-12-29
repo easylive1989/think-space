@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ElementSummary } from "@think/shared";
-import { mentionResolver } from "../cards/mention-resolver";
+import { openMention } from "../cards/mention-resolver";
 import { summaryTarget, type SearchTarget } from "../search/SearchResults";
 import { t } from "../i18n";
 
@@ -59,6 +59,6 @@ export function useBoardOpen(spaceId: string, focus: (id: string) => unknown, go
   };
   const openRef = useRef(openSummary);
   openRef.current = openSummary;
-  const onMention = useCallback((id: string) => { void openRef.current(mentionResolver.get(id), id); }, []);
+  const onMention = useCallback((id: string) => { openMention(id, (s) => void openRef.current(s, id)); }, []);
   return { onMention, openSummary, openSearchResult: openTarget };
 }

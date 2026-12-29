@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { openDb } from "../../src/db/open";
 import { createServices, type Services } from "../../src/services";
+import { DomainError } from "../../src/domain/errors";
 
 let t: number; let n: number; let db: ReturnType<typeof openDb>; let services: Services;
 beforeEach(() => {
@@ -22,6 +23,28 @@ describe("GroupService", () => {
     services.groups.create("G"); t = 2000;
     expect(services.groups.rename("s1", "H")).toEqual({ id: "s1", name: "H", createdAt: 1000, updatedAt: 2000 });
     expect(services.groups.rename("nope", "H")).toBeUndefined();
+  });
+
+  it("treats unchanged fields sent along with the group as no change to the space", () => {
+    services.groups.create("小說");
+    services.spaces.create("A");
+    t = 5000;
+    expect(services.spaces.update("s2", { groupId: "s1", name: "A" })).toMatchObject({ groupId: "s1", updatedAt: 1000 });
+  });
+
+  it("still updates the time when other fields change along with the group", () => {
+    services.groups.create("小說");
+    services.spaces.create("A");
+    t = 5000;
+    expect(services.spaces.update("s2", { groupId: "s1", name: "B" })).toMatchObject({ groupId: "s1", updatedAt: 5000 });
+  });
+
+  it("refuses a group that does not exist or was deleted", () => {
+    services.groups.create("小說");
+    services.spaces.create("A");
+    expect(() => services.spaces.update("s2", { groupId: "nope" })).toThrow(DomainError);
+    services.groups.delete("s1");
+    expect(() => services.spaces.update("s2", { groupId: "s1" })).toThrow(DomainError);
   });
 
   it("deleting a group ungroups its spaces without changing them", () => {

@@ -1,8 +1,9 @@
 import type Database from "better-sqlite3";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import type { ProcessedImage } from "./process";
+import { writeWhole } from "../infrastructure/files/disk";
 import { isFileId } from "./file-id";
 
 export { isFileId };
@@ -27,21 +28,12 @@ export function createFileStore(db: Database.Database, opts: { dir: string; now:
     return join(opts.dir, `${id}.${variant}.webp`);
   };
 
-  /** written to a temporary name first, so a reader never sees half a file */
-  async function writeAtomic(file: string, data: Buffer) {
-    const tmp = `${file}.${randomBytes(6).toString("hex")}.tmp`;
-    await writeFile(tmp, data);
-    await rename(tmp, file);
-  }
-
   const selectMeta = db.prepare<[string], FileMeta>("SELECT id, width, height, bytes, sha256 FROM files WHERE id = ?");
 
   return {
     async save(img, id = newId()) {
       if (!isFileId(id)) throw new Error(`invalid file id ${JSON.stringify(id)}`);
-      await mkdir(opts.dir, { recursive: true });
-      await writeAtomic(path(id, "display"), img.display);
-      await writeAtomic(path(id, "thumb"), img.thumb);
+      await Promise.all([writeWhole(path(id, "display"), img.display), writeWhole(path(id, "thumb"), img.thumb)]);
       const meta: FileMeta = { id, width: img.width, height: img.height, bytes: img.display.length, sha256: img.sha256 };
       db.prepare(`INSERT INTO files (id, width, height, bytes, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET width = excluded.width, height = excluded.height, bytes = excluded.bytes, sha256 = excluded.sha256`)

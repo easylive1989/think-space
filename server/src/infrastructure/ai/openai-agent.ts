@@ -72,7 +72,7 @@ export function createOpenAiAgent(opts: { baseURL?: string; retryMs?: number[] }
             // OpenAI's own search: OpenAI searches the web, our server never does
             ...(request.webSearch ? [{ type: "web_search" }] : []),
           ],
-          tool_choice: "auto",
+          tool_choice: request.wordsOnly ? "none" : "auto",
         } : {}),
         include: ["reasoning.encrypted_content"],
         stream: true,

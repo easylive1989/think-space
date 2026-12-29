@@ -34,7 +34,6 @@ export const DEFAULT_IMAGE_MODELS: Record<ImageProvider, string> = {
 };
 /** in this order when none is chosen: the first with a key draws */
 export const IMAGE_PROVIDERS: readonly ImageProvider[] = ["openai", "cloudflare"];
-export const isImageProvider = (v: unknown): v is ImageProvider => IMAGE_PROVIDERS.includes(v as ImageProvider);
 
 export const imageModel = (id: unknown): ImageModelInfo | undefined => IMAGE_MODELS.find((m) => m.id === id);
 

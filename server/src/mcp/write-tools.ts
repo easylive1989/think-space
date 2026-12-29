@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { DraftError, HIGHLIGHT_COLORS, LoopDraft, MindDraft, parseEmbedUrl, SpaceDraft, type HighlightColor, type HighlightDoc, type HighlightInput, type MindDraftNode, type SaveBatch, type SaveResult, SPACE_KINDS, type SpaceKind } from "@think/shared";
@@ -97,9 +98,12 @@ export function registerWriteTools(server: McpServer, { services, site, canWrite
     const f = all.find((x) => x.id === id);
     return f ? pathOf(f, all) : null;
   };
-  /** every writing tool: refused, changing nothing, for a connection the owner let read only */
-  /** the proposal this call's write went into (set by `canvas.save` and edit_article) */
-  let noted: { places: number; url: string } | undefined;
+  /** the proposal a call's write went into (set by `canvas.save` and edit_article): each call its own, a batch runs several at once */
+  const call = new AsyncLocalStorage<{ noted?: { places: number; url: string } }>();
+  const note = (noted: { places: number; url: string }) => {
+    const store = call.getStore();
+    if (store) store.noted = noted;
+  };
   /** the boards, as the tools below read and save them: with `proposes`, as proposed, and a save is a proposal */
   const canvas = {
     open: (_: "owner", id: string) => (proposes === undefined ? services.canvas.open("owner", id) : services.outside.board(id)),
@@ -108,16 +112,17 @@ export function registerWriteTools(server: McpServer, { services, site, canWrite
       if (proposes === undefined) return services.canvas.save(id, batch);
       const r = services.outside.saveBoard(proposes, id, batch);
       if (!r.ok) return { versions: {}, conflicts: r.conflicts, revision: 0 };
-      if (r.proposal) noted = { places: r.proposal.places, url: spaceUrl(id) };
+      if (r.proposal) note({ places: r.proposal.places, url: spaceUrl(id) });
       return { versions: r.versions, conflicts: [], revision: r.revision };
     },
   };
+  /** every writing tool: refused, changing nothing, for a connection the owner let read only */
   const writing = <A,>(run: (args: A) => Reply | Promise<Reply>) => async (args: A): Promise<Reply> => {
     if (!canWrite) return refusal(READ_ONLY_CONNECTION);
     try {
-      noted = undefined;
-      const reply = await run(args);
-      const said = noted as { places: number; url: string } | undefined;
+      const store: { noted?: { places: number; url: string } } = {};
+      const reply = await call.run(store, async () => run(args));
+      const said = store.noted;
       if (!said || "isError" in reply) return reply;
       // not written: said first, so it is not missed
       return answer({ proposed: true, proposal: said, note: PROPOSED_NOTE, ...(JSON.parse(reply.content[0]!.text) as object) });
@@ -175,7 +180,7 @@ export function registerWriteTools(server: McpServer, { services, site, canWrite
     const r = proposed === "direct" ? services.reading.updateArticle(id, { base: version, title, body, cause: "other" }) : proposed;
     if (!r) return refusal(`找不到文章「${id}」。`);
     const waits = proposed !== "direct" && proposed?.ok ? proposed.proposal : undefined;
-    if (waits) noted = { places: waits.places, url: articleUrl(id) };
+    if (waits) note({ places: waits.places, url: articleUrl(id) });
     if (!r.ok) return refusal(`這篇文章在你讀了之後被改過（現在是第 ${r.conflict.version} 版），沒有寫入。請先用 read_article 讀最新的內容再改。`);
     return answer({ id: r.article.id, title: r.article.title, version: r.article.version, url: articleUrl(r.article.id) });
   }));

@@ -337,6 +337,21 @@ describe("save queue", () => {
     expect(dispose).toHaveBeenCalledOnce();
   });
 
+  it("is let go in the background when its board was deleted: it can never be saved", async () => {
+    const { drainInBackground } = await import("../src/save/drain");
+    failNext(1, new TypeError("Failed to fetch"));
+    const q = makeQueue([el("a", 1)]);
+    const dispose = vi.spyOn(q, "dispose");
+    q.observe([el("a", 2)]); await q.flushNow();
+    drainInBackground(q);
+    failNext(1, new ApiError(404, "not_found", { error: "not_found" }));
+    await timers.runAll();
+    expect(dispose).toHaveBeenCalledOnce();
+    const closing = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(closing);
+    expect(closing.defaultPrevented).toBe(false);
+  });
+
   it("stops retrying when the space no longer exists", async () => {
     failNext(1, new ApiError(404, "not_found", { error: "not_found" }));
     const q = makeQueue([el("a", 1)]);

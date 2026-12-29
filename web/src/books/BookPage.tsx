@@ -1,5 +1,5 @@
 import { isQuotaFull, QUOTA_FULL } from "../api/quota";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import type { ArticleListItem, EbookRecord, BookEdit, BookRecord } from "@think/shared";
 import { api, ApiError } from "../api/client";
@@ -18,6 +18,7 @@ import { Loading } from "../ui/Loading";
 import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
 import { confirmFirst } from "../ui/confirm";
+import { isImeKey } from "../ui/ime";
 
 /** a book on the shelf without a file: what is known about it and its reading notes, not a reader (owner only) */
 export function BookPage({ params }: { params: { id?: string } }) {
@@ -36,6 +37,7 @@ export function BookPage({ params }: { params: { id?: string } }) {
 
 /** the fields saved on their own as they are left (a blur, Enter, or a pause in the slider) */
 type Field = "title" | "author" | "category" | "percent" | "finishedMonth";
+const FIELDS: readonly Field[] = ["title", "author", "category", "percent", "finishedMonth"];
 type Draft = Record<Field, string>;
 /** where a message shows: by a field, or by the part of the page it is about */
 type Place = Field | "cover" | "file" | "notes" | "delete";
@@ -87,6 +89,10 @@ function Book({ id }: { id: string }) {
   const bookRef = useRef(book);
   const draftRef = useRef(draft);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  /** saves on their way */
+  const unsent = useRef(0);
+  /** sends every field that differs from what is saved */
+  const saveAll = useRef(() => {});
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   const setBook = (b: BookRecord | null) => { bookRef.current = b; setBookState(b); };
@@ -113,6 +119,26 @@ function Book({ id }: { id: string }) {
     const all = timers.current;
     return () => { alive = false; for (const timer of all.values()) clearTimeout(timer); };
   }, [id]);
+
+  // going back, or the tab closed or put away, with a field still being typed in: no blur comes, so what is in it is
+  // sent now; and the tab asks first while something is not saved
+  useLayoutEffect(() => {
+    const send = () => saveAll.current();
+    const hidden = () => { if (document.visibilityState === "hidden") send(); };
+    const ask = (e: BeforeUnloadEvent) => {
+      send();
+      if (unsent.current > 0) { e.preventDefault(); e.returnValue = ""; }
+    };
+    window.addEventListener("pagehide", send);
+    window.addEventListener("beforeunload", ask);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", send);
+      window.removeEventListener("beforeunload", ask);
+      document.removeEventListener("visibilitychange", hidden);
+      send();
+    };
+  }, []);
 
   if (book === undefined) return <><SiteHeader title={t("books.books")} /><main><Loading /></main></>;
   if (book === null || !draft) {
@@ -146,11 +172,12 @@ function Book({ id }: { id: string }) {
       if (status[field] && "error" in status[field]!) say(field, undefined);
       return;
     }
+    unsent.current++;
     void run(async () => {
       const current = bookRef.current;
-      if (!current) return;
+      if (!current) { unsent.current--; return; }
       try {
-        const next = await api.editBook(current.id, current.version, edit);
+        const next = await api.editBook(current.id, current.version, edit, { keepalive: true });
         setBook(next);
         const now = draftRef.current;
         // what the server keeps shows, unless the field changed again meanwhile
@@ -160,9 +187,15 @@ function Book({ id }: { id: string }) {
         if (err instanceof ApiError && err.status === 409) changedElsewhere(err);
         else if (err instanceof ApiError && err.status === 404) setBook(null);
         else say(field, { error: err instanceof ApiError ? ERRORS[err.code] ?? t("books.notSaved") : t("books.notSaved") });
+      } finally {
+        unsent.current--;
       }
     });
   }
+
+  saveAll.current = () => {
+    for (const field of FIELDS) if (field !== "title" || draftRef.current?.title.trim()) commit(field);
+  };
 
   const type = (field: Field, value: string, pause?: boolean) => {
     if (!draftRef.current) return;
@@ -177,6 +210,7 @@ function Book({ id }: { id: string }) {
     onChange: (e: { target: { value: string } }) => type(field, e.target.value),
     onBlur: () => commit(field),
     onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (isImeKey(e)) return;
       if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
       if (e.key === "Escape" && bookRef.current) { type(field, draftOf(bookRef.current)[field]); say(field, undefined); }
     },

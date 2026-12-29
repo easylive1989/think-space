@@ -5,6 +5,7 @@ import { api, ApiError } from "../api/client";
 import { STICKY_COLORS } from "./new-card";
 import { iconProps } from "./icon-props";
 import { t } from "../i18n";
+import { isImeKey } from "../ui/ime";
 
 /** edits the selected image's or embed's title; commits once, on Enter or when leaving the field, only if it changed */
 function TitleField({ label, title, onCommit }: { label: string; title: string; onCommit(title: string): void }) {
@@ -19,7 +20,7 @@ function TitleField({ label, title, onCommit }: { label: string; title: string; 
   return (
     <input aria-label={label} placeholder={label} value={value}
       onChange={(e) => setValue(e.target.value)}
-      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") commit(); }}
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && !isImeKey(e)) commit(); }}
       onBlur={commit} />
   );
 }

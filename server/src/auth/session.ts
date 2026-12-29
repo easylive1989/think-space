@@ -24,27 +24,17 @@ export function createSessionToken(secret: string, nowMs: number, ttlMs: number,
 }
 
 /**
- * Whether the token lets its holder in as the owner of this account. opts.legacy also takes the tokens made before
- * accounts, `<expiresAt>.<epoch>.<signature>`: only the primary account (Paul's, the one there was) should.
+ * Whether the token lets its holder in as the owner of this account.
  */
 export function verifySessionToken(
-  token: string | undefined, secret: string, nowMs: number, epoch: number, account: string, opts: { legacy?: boolean } = {},
+  token: string | undefined, secret: string, nowMs: number, epoch: number, account: string,
 ): boolean {
   if (!token) return false;
   const parts = token.split(".");
-  let expRaw: string, epochRaw: string, payload: string, sig: string;
-  if (parts.length === 4) {
-    const [e, ep, acc, s] = parts as [string, string, string, string];
-    if (acc !== account) return false;
-    [expRaw, epochRaw, sig] = [e, ep, s];
-    payload = `${e}.${ep}.${acc}`;
-  } else if (parts.length === 3 && opts.legacy) {
-    const [e, ep, s] = parts as [string, string, string];
-    [expRaw, epochRaw, sig] = [e, ep, s];
-    payload = `${e}.${ep}`;
-  } else {
-    return false;
-  }
+  if (parts.length !== 4) return false;
+  const [expRaw, epochRaw, acc, sig] = parts as [string, string, string, string];
+  if (acc !== account) return false;
+  const payload = `${expRaw}.${epochRaw}.${acc}`;
   if (!/^\d+$/.test(expRaw) || !/^\d+$/.test(epochRaw)) return false;
   const expected = Buffer.from(sign(secret, payload));
   const given = Buffer.from(sig);

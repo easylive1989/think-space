@@ -34,7 +34,6 @@ export class SpaceDraft {
   private lastIndex: string | null;
   /** the highlights shown here (their cards' card ids), and those this draft puts here */
   private highlightsHere = new Set<string>();
-  readonly warnings: string[] = [];
   /** ids of the elements this draft adds, in order (refs in `think apply` resolve to these) */
   readonly created: string[] = [];
 
@@ -337,7 +336,9 @@ export class SpaceDraft {
     }
   }
 
+  /** one already deleted in this draft (an arrow that went with its shape) is left as it is */
   delete(id: string) {
+    if (this.deletes.has(id)) return;
     const el = this.get(id);
     const data = dataOf(el);
     // added in this draft: never saved, so simply not added
@@ -395,9 +396,5 @@ export class SpaceDraft {
       upserts: [...this.upserts.values()], deletes: [...this.deletes],
       base: Object.fromEntries(ids.map((id) => [id, this.versions.get(id) ?? 0])), atomic: true,
     };
-  }
-
-  mentionsOf(text: string): string[] {
-    return [...new Set([...text.matchAll(MENTION_RE)].map((m) => m[1]!))];
   }
 }

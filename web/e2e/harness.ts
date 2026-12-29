@@ -43,6 +43,8 @@ export interface Harness {
   /** runs the think CLI against this server with the test API token; json is stdout parsed, when it is JSON */
   /** runs the CLI; it writes at once (THINK_YES) unless `proposes`: then as a person runs it, proposing what it changes */
   think(args: string[], opts?: { stdin?: string; proposes?: boolean }): Promise<{ code: number; stdout: string; stderr: string; json: any }>;
+  /** the server is killed (as a power cut does it: no goodbye) and started again on the same database, files and port */
+  restartServer(): Promise<void>;
   /** what a failure leaves to look at, saved in `to`: a picture and the address of each page still open, the server's and the preview's output */
   saveEvidence(to: string): Promise<void>;
   close(): Promise<void>;
@@ -140,6 +142,7 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
     const child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, detached: true, stdio: ["ignore", out, out] });
     closeSync(out);
     children.push(child);
+    return child;
   };
 
   // translations go to a fake Claude API on this machine, never to Anthropic (FAKE_CLAUDE_KEY is the key it takes)
@@ -152,8 +155,8 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
   // Google 登入 goes to a fake Google, never to Google
   const google = opts.google === false ? null : await startFakeGoogle();
   const apiPort = await freePort();
-  start("npx", ["tsx", "--import", pathToFileURL(resolve(import.meta.dirname, "offline.mjs")).href, "src/main.ts"], SERVER, {
-    ...(opts.password === false ? { OWNER_PASSWORD: "" } : { OWNER_PASSWORD: password }), SESSION_SECRET: randomBytes(32).toString("hex"), COOKIE_SECURE: "false",
+  const startServer = () => start("npx", ["tsx", "--import", pathToFileURL(resolve(import.meta.dirname, "offline.mjs")).href, "src/main.ts"], SERVER, {
+    ...(opts.password === false ? { OWNER_PASSWORD: "" } : { OWNER_PASSWORD: password }), SESSION_SECRET: sessionSecret, COOKIE_SECURE: "false",
     // the scenarios say which address they guess from in X-Forwarded-For, as a reverse proxy would
     TRUST_PROXY: "true",
     DB_PATH: join(dir, "e2e.db"), FILES_DIR: filesDir, PORT: String(apiPort),
@@ -167,6 +170,9 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
     ...(google ? { GOOGLE_CLIENT_ID: FAKE_GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: FAKE_GOOGLE_CLIENT_SECRET, GOOGLE_BASE_URL: google.url } : {}),
     ...opts.env,
   }, serverLog);
+  // the same all along, so who was signed in still is after restartServer
+  const sessionSecret = randomBytes(32).toString("hex");
+  let server = startServer();
   const apiUrl = `http://localhost:${apiPort}`;
   await waitFor(`${apiUrl}/api/auth/me`, serverLog);
 
@@ -219,6 +225,13 @@ export async function startHarness(opts: HarnessOptions = {}): Promise<Harness> 
     api: (path, init = {}) => fetch(`${apiUrl}${path}`, {
       ...init, headers: { "content-type": "application/json", cookie, ...(init.headers ?? {}) },
     }),
+    async restartServer() {
+      const ended = new Promise((resolve) => server.once("exit", resolve));
+      process.kill(-server.pid!, "SIGKILL");
+      await ended;
+      server = startServer();
+      await waitFor(`${apiUrl}/api/auth/me`, serverLog);
+    },
     async saveEvidence(to) {
       mkdirSync(to, { recursive: true });
       copyFileSync(serverLog, join(to, "server.log"));

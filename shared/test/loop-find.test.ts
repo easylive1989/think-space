@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildLoopLink, buildLoopNode, loopDiagramOf, type LoopItem, type LoopSign } from "../src/loop-diagram";
-import { loopKey, loopsByLink, loopsOf } from "../src/loop-find";
+import { loopKey, loopsOf } from "../src/loop-find";
 
 let n = 0;
 const order = () => `a${(n++).toString(36).padStart(4, "0")}`;
@@ -42,11 +42,10 @@ describe("loops", () => {
     expect(shown(diagram("A B C D", ["A+B", "B+A", "C+D", "D+C", "B+C"]))).toEqual(["R1:A>B", "R2:C>D"]);
   });
 
-  it("numbers fewer variables first, then by the order they were made in; lists each link's loops", () => {
+  it("numbers fewer variables first, then by the order they were made in", () => {
     const d = diagram("A B C D", ["A+B", "B+C", "C+A", "C+D", "D-C", "B-A"]);
     const { loops } = loopsOf(d);
     expect(loops.map((l) => `${l.label}:${l.nodes.join("")}`)).toEqual(["B1:AB", "B2:CD", "R1:ABC"]);
-    expect(loopsByLink(loops).get("AB")!.map((l) => l.label)).toEqual(["B1", "R1"]);
   });
 
   it("stops at the most it lists, or after so many steps, and says there are more", () => {

@@ -44,7 +44,7 @@ export function createVideoService(deps: { store: VideoStore; files: VideoFiles;
       if (!format) throw new VideoError("unsupported_video");
       const sha256 = createHash("sha256").update(data).digest("hex");
       const known = store.bySha(sha256);
-      if (known && (await files.size(known.id, known.format)) !== undefined) return { video: known, existing: true };
+      if (known && (await files.size(known.id, known.format)) === known.bytes) return { video: known, existing: true };
       const video: Video = known ?? { id: deps.newId(), format, bytes: data.length, sha256, createdAt: deps.now() };
       // the file first: a row never points at nothing
       await files.save(video.id, video.format, data);

@@ -11,6 +11,7 @@ import { draggingFiles, UPLOAD_ACCEPT } from "./doc-upload";
 import { t } from "../i18n";
 import { showSiteOnly } from "../trial/site-only";
 import { MakeRoom } from "../ui/MakeRoom";
+import { isImeKey } from "../ui/ime";
 
 const DRAG_TYPE = "application/x-think-tree";
 
@@ -57,6 +58,7 @@ function RenameInput({ initial, onDone }: { initial: string; onDone(name: string
     <input className="tree-rename" aria-label={t("reader.folderName")} autoFocus value={value} onFocus={(e) => e.target.select()}
       onChange={(e) => setValue(e.target.value)} onBlur={() => finish(value)}
       onKeyDown={(e) => {
+        if (isImeKey(e)) return;
         if (e.key === "Enter") finish(value);
         if (e.key === "Escape") finish(null);
       }} />

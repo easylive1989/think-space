@@ -4,6 +4,7 @@ import { primaryTargets, SearchResults, useSearch, type SearchTarget } from "./S
 import { keepSearchQuery, onSearchQuery, searchQuery } from "../shell/search-event";
 import { t } from "../i18n";
 import { useLeaving } from "../ui/leaving";
+import { isImeKey } from "../ui/ime";
 
 /** what the search covers, worded the same wherever it is offered (only to the owner) */
 const SEARCH_HINT = t("search.placeholder");
@@ -69,7 +70,7 @@ export function SearchDialog({ onClose, onOpen, here, onAddHere, onAddHighlight,
     if (e.key === "Escape") { e.preventDefault(); onClose(); }
     else if (e.key === "ArrowDown" && targets.length) { e.preventDefault(); setActive((a) => (a + 1) % targets.length); }
     else if (e.key === "ArrowUp" && targets.length) { e.preventDefault(); setActive((a) => (a - 1 + targets.length) % targets.length); }
-    else if (e.key === "Enter" && !e.nativeEvent.isComposing && targets[active]) { e.preventDefault(); open(targets[active]); }
+    else if (e.key === "Enter" && !isImeKey(e) && targets[active]) { e.preventDefault(); open(targets[active]); }
   };
 
   return (

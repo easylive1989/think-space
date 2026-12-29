@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildLoopChart, buildLoopLink, buildLoopNode, LOOP_KEY_MAX, loopDiagramOf, type LoopItem } from "../src/loop-diagram";
 import {
-  addNextVariable, addVariable, connectVariables, invertLoop, loopOrdersAfter, loopWords, pasteLoops, relinkLoop,
+  addNextVariable, addVariable, connectVariables, loopOrdersAfter, loopWords, pasteLoops,
   removeLoopItems, reverseLoopLinks, setLoopColor, setLoopDelay, setLoopNote, setLoopSign, setLoopText, type LoopChange,
 } from "../src/loop-ops";
 
@@ -82,14 +82,6 @@ describe("loop diagram actions", () => {
     expect(reverseLoopLinks(both, ["ab", "bx"]).map((c) => c.id)).toEqual(["ab", "bx"]);
   });
 
-  it("moves a link's ends, never onto itself or onto a link there", () => {
-    const d = diagram();
-    expect(relinkLoop(d, "ab", "a", "x")[0]!.after).toMatchObject({ data: { from: "a", to: "x", sign: "+" } });
-    expect(relinkLoop(d, "ab", "a", "a")).toEqual([]);
-    expect(relinkLoop(d, "ab", "b", "x")).toEqual([]);
-    expect(relinkLoop(d, "ab", "a", "b")).toEqual([]);
-  });
-
   it("sets words, color, sign and delay only where they change", () => {
     const d = diagram();
     expect(setLoopText(d, "a", "閱讀量")).toEqual([]);
@@ -159,12 +151,5 @@ describe("loop diagram actions", () => {
     const orders = changes.map((c) => (c.after!.data as { order: string }).order);
     expect([...orders].sort()).toEqual(orders);
     expect(orders[0]! > "a4").toBe(true);
-  });
-
-  it("takes changes back", () => {
-    const list = items();
-    const changes = [...addNextVariable(diagram(list), "b", "n", "bn"), ...setLoopSign(diagram(list), ["ab"], "-")];
-    const back = apply(apply(list, changes), invertLoop(changes));
-    expect(back.sort((p, q) => (p.id < q.id ? -1 : 1))).toEqual(list.sort((p, q) => (p.id < q.id ? -1 : 1)));
   });
 });

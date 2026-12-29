@@ -178,15 +178,3 @@ export function loopsOf<T extends Like>(d: LoopDiagram<T>, o: { max?: number; bu
   });
   return { loops, more };
 }
-
-/** the loops each link is on, in the order listed */
-export function loopsByLink(loops: readonly FoundLoop[]): Map<string, FoundLoop[]> {
-  const by = new Map<string, FoundLoop[]>();
-  for (const loop of loops) for (const id of loop.links) {
-    const list = by.get(id);
-    if (list) list.push(loop);
-    else by.set(id, [loop]);
-  }
-  return by;
-}
-
