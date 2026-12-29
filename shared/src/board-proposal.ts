@@ -1,3 +1,4 @@
+import { mindDeclined } from "./mind-declined";
 import type { ElementInput } from "./model";
 import { plainText } from "./text-color";
 
@@ -110,21 +111,49 @@ const moved = (before: ElementInput | null | undefined, after: ElementInput | nu
 };
 
 
-const parentOf = (e: ElementInput | null | undefined): string | undefined => {
-  const parent = e?.kind === "node" ? (e.data as { parent?: unknown } | null)?.parent : undefined;
-  return typeof parent === "string" ? parent : undefined;
+/** a board's element, as far as what it hangs from goes */
+export type BoardPlace = Pick<ElementInput, "id" | "data">;
+
+/** a mind map node's parent, "" for the centre; undefined for anything else */
+const hangsFrom = (e: Pick<ElementInput, "data"> | null | undefined): string | undefined => {
+  const data = e?.data as { type?: unknown; parent?: unknown } | null | undefined;
+  if (data?.type !== "mind") return undefined;
+  return typeof data.parent === "string" ? data.parent : "";
 };
-/** how long a chain of parents is followed looking for a ring */
-const RING_MAX = 10_000;
+
+/**
+ * on a mind map, what `out` leaves out and what has to go with it, so that the map written has no loop and no node
+ * under one that is not there (mind-declined.ts, proved). `board`: every element the board has; a loop may go through
+ * nodes the proposal does not touch
+ */
+function mindLeftOut(p: BoardProposalContent, out: ReadonlySet<string>, board: Iterable<BoardPlace>): Set<string> {
+  const was = new Map<string, string>();
+  const put = (map: Map<string, string>, id: string, e: Pick<ElementInput, "data"> | null | undefined) => {
+    const parent = hangsFrom(e);
+    if (parent === undefined) map.delete(id);
+    else map.set(id, parent);
+  };
+  for (const e of board) put(was, e.id, e);
+  for (const id of Object.keys(p.after)) put(was, id, p.before[id]);
+  const next = new Map(was);
+  for (const id of Object.keys(p.after)) put(next, id, p.after[id]);
+  // (one hung from by name alone counts as there: whether it is is not known here, and applying refuses it if it is not)
+  for (const parent of [...was.values(), ...next.values()]) {
+    if (parent && !was.has(parent) && !next.has(parent)) { was.set(parent, ""); next.set(parent, ""); }
+  }
+  return mindDeclined([...new Set([...was.keys(), ...next.keys()])], was, next, [...out]);
+}
 
 /**
  * Leaving out some of a proposal's changes (`declined`: the elements kept as the board has them) leaves out what
  * cannot be without them too: what would point at a node not added after all (its links, its children), and the
  * deleting of a node that something kept still points at. On a free board what was drawn for one another goes
  * together: a shape and the words in it, and a shape moved with the arrows drawn to where it would be (a new arrow, an
- * arrow led another way). All of them, the given ones too.
+ * arrow led another way). On a mind map the moves left in may go round in a ring (a under b under a): another of them
+ * is left out too. All of them, the given ones too. `board`: every element of the board as it is, which a mind map's
+ * ring may go through; without it only the proposal's own are known.
  */
-export function declinedWith(p: BoardProposalContent, declined: Iterable<string>): Set<string> {
+export function declinedWith(p: BoardProposalContent, declined: Iterable<string>, board: Iterable<BoardPlace> = []): Set<string> {
   const out = new Set([...declined].filter((id) => id in p.after));
   const now = (id: string) => (out.has(id) ? p.before[id] : p.after[id]) ?? null;
   for (let again = true; again;) {
@@ -158,15 +187,9 @@ export function declinedWith(p: BoardProposalContent, declined: Iterable<string>
         again = true;
       }
     }
-    // a mind map's nodes moved under one another: with one of the moves left out the rest may go round in a ring
-    // (a under b under a), so another of them is left out too
-    for (const id of Object.keys(p.after)) {
-      const ring = [id];
-      for (let at = parentOf(now(id)); at !== undefined && at in p.after && !ring.includes(at) && ring.length <= RING_MAX; at = parentOf(now(at))) ring.push(at);
-      const back = parentOf(now(ring.at(-1)!));
-      const also = back === id ? ring.find((r) => !out.has(r)) : undefined;
-      if (also === undefined) continue;
-      out.add(also);
+    for (const id of mindLeftOut(p, out, board)) {
+      if (!(id in p.after) || out.has(id)) continue;
+      out.add(id);
       again = true;
     }
   }

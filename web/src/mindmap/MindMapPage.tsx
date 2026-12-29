@@ -161,6 +161,7 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     },
     undoRefused: t("mind.undoStale"),
     show: (ids) => view.current?.reveal(ids),
+    board: () => doc.all().filter((n) => !n.deleted),
     showNotice,
   });
 

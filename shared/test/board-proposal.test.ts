@@ -73,6 +73,15 @@ describe("leaving out some of a board proposal", () => {
     expect([...declinedWith(p, [])]).toEqual([]);
   });
 
+  it("finds a ring that goes through a node the proposal does not touch", () => {
+    // root ─ a ─ b ─ c; proposed: c under the root, a under c. Without c's move: a under c under b under a
+    const p = { before: { a: node("a", "root"), c: node("c", "b") }, after: { a: node("a", "c"), c: node("c", "root") } };
+    const board = [node("root"), node("a", "root"), node("b", "a"), node("c", "b")];
+    expect([...declinedWith(p, ["c"], board)].sort()).toEqual(["a", "c"]);
+    expect([...declinedWith(p, ["a"], board)]).toEqual(["a"]);
+    expect([...declinedWith(p, [], board)]).toEqual([]);
+  });
+
   // a free board: an arrow is bound to shapes at its ends, words are in a shape, and a shape lists what is bound to it
   const shape = (id: string, bound: string[] = [], more: Record<string, unknown> = {}) =>
     el(id, "shape", "", { type: "rectangle", boundElements: bound.map((b) => ({ id: b, type: "arrow" })), ...more });

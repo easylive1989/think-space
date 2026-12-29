@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { openAsk, useAskLaunch, useAskPlace, useAskPlaceNone } from "../shell/ask-launch";
-import type { AgentJob, AgentStart } from "@think/shared";
+import type { AgentJob, AgentStart, BoardPlace } from "@think/shared";
 import { useAgent } from "../ai/use-agent";
 import { useBoardReview } from "../ai/use-board-review";
 import { reviewCss } from "./board-review";
@@ -52,6 +52,8 @@ export interface DiagramAgentOptions {
   showNotice(text: string): void;
   /** a change of a proposal looked at on the board: brought into view (when it is drawn) */
   show(ids: string[]): void;
+  /** the diagram's elements as they are (a mind map's) */
+  board?(): readonly BoardPlace[];
 }
 
 export function useDiagramAgent(opts: DiagramAgentOptions) {
@@ -98,7 +100,7 @@ export function useDiagramAgent(opts: DiagramAgentOptions) {
     left: () => o.current.left(),
     showNotice: (text) => o.current.showNotice(text),
     show: (step) => { if (step.kind !== "chart") o.current.show([step.id]); },
-    pageEl, canDecline: true,
+    pageEl, canDecline: true, board: () => o.current.board?.() ?? [],
   });
   const openReview = review.open;
   const steps = review.steps;

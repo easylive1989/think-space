@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import type { BoardProposalView } from "@think/shared";
+import type { BoardPlace, BoardProposalView } from "@think/shared";
 import { ApiError } from "../api/client";
 import { reopened, reviewSteps, type ReviewStep } from "../diagram/board-review";
 import { t } from "../i18n";
@@ -25,6 +25,8 @@ export interface BoardReviewOptions {
   show(step: ReviewStep): void;
   /** within it nothing is cut from or pasted into the board behind what is drawn */
   pageEl: RefObject<HTMLElement | null>;
+  /** the board's elements as they are: what a mind map's nodes the proposal does not touch hang from */
+  board?(): readonly BoardPlace[];
   /** single changes can be left out (not on a free board yet) */
   canDecline: boolean;
 }
@@ -61,7 +63,7 @@ export function useBoardReview(agent: ReturnType<typeof useAgent>, opts: BoardRe
     setReview((r) => (r && r.proposal.id !== waitingId ? null : r));
     if (Date.now() - endedAt.current < JUST_ENDED_MS) { endedAt.current = 0; void opener.current(false); }
   }, [agent.running, waitingId]);
-  const steps = review ? reviewSteps(review.proposal, review.declined) : [];
+  const steps = review ? reviewSteps(review.proposal, review.declined, opts.board?.()) : [];
   const at = review ? Math.min(review.at, steps.length - 1) : 0;
   const step = review ? steps[at] : undefined;
   const stepRef = useRef(step);
@@ -95,7 +97,7 @@ export function useBoardReview(agent: ReturnType<typeof useAgent>, opts: BoardRe
   }, [reviewing]);
   const move = (by: number) => setReview((r) => r && { ...r, at: (Math.min(r.at, steps.length - 1) + by + steps.length) % steps.length });
   const decline = () => setReview((r) => (r && step ? {
-    ...r, declined: step.declined ? reopened(r.proposal, r.declined, step.id) : [...r.declined, step.id],
+    ...r, declined: step.declined ? reopened(r.proposal, r.declined, step.id, o.current.board?.()) : [...r.declined, step.id],
   } : r));
   const left = steps.filter((s) => !s.declined).length;
   const decide = async (all: "apply" | "reject") => {

@@ -137,3 +137,4 @@
 | [0126](0126-typed-words-are-kept.md) | 2026-12-29 | 文章與書的頁面：還沒送出的不會默默不見，注音的 Enter 只選字 | 採用 |
 | [0127](0127-deploy-newest-tested.md) | 2026-12-29 | 部署永遠放上 main 最新、測試通過的 commit，重啟也走部署腳本 | 採用 |
 | [0128](0128-sticky-markdown.md) | 2026-12-29 | 便利貼的內文是 markdown | 採用 |
+| [0129](0129-partial-mind-proposals-proved.md) | 2026-12-29 | 只同意心智圖的部分提議時不會繞成一圈，並證明 | 採用 |

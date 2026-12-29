@@ -236,7 +236,7 @@ export function createSpaceAgentHost(deps: BoardDeps & {
     apply(spaceId, proposal: AgentProposalRecord, wrote, only?: AgentPick) {
       const whole = proposal.content as BoardProposal;
       // without some of it: those elements, and what cannot be without them, stay as the board has them
-      const declined = declinedWith(whole, only?.declined ?? []);
+      const declined = only?.declined?.length ? declinedWith(whole, only.declined, opened(spaceId).elements) : new Set<string>();
       const board = declined.size ? withoutDeclined(whole, declined) : whole;
       const places = declined.size ? proposedIds(board).filter((id) => showsChange(board.before[id], board.after[id])).length : proposal.places;
       if (!proposedIds(board).length) return "nothing";
