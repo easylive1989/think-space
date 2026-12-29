@@ -48,7 +48,7 @@ export async function run(h: Harness) {
   await visible(page.locator(".article-read"));
   await stays(page, side, at, "an article opened");
   const further = await scrollTo(page, side, row(30));
-  await page.getByRole("link", { name: `回到${name(43)}` }).or(page.locator(".inbox-back")).first().click();
+  await page.getByRole("link", { name: "回到收件匣" }).click();
   await visible(heading(43));
   await stays(page, side, further, "‹ back to the source");
   await page.goBack();
@@ -57,7 +57,7 @@ export async function run(h: Harness) {
 
   // 2. another area and back: where it was
   await page.locator('.app-ribbon [data-area="books"]').click();
-  await eventually(() => new URL(page.url()).pathname, "/books", "the books");
+  await eventually(async () => new URL(page.url()).pathname, "/books", "the books");
   await page.goBack();
   await visible(page.locator(".article-read"));
   await eventually(topOf(side), further, "back from another area");
@@ -76,7 +76,7 @@ export async function run(h: Harness) {
   // 4. a phone: the column is over the page, closes as a source is picked, and is where it was when opened again
   const phone = await h.newPage({ loggedIn: true, device: "phone" });
   await phone.goto(`${h.baseUrl}/inbox`);
-  const toggle = phone.locator(".inbox-toggle-row .side-toggle");
+  const toggle = phone.locator(".inbox-side-open");
   await toggle.click();
   const drawer = phone.locator(".inbox-side");
   const its = drawer.getByRole("link", { name: new RegExp(name(40)) });
