@@ -95,8 +95,12 @@ export function createTrialDb(options: TrialDbOptions) {
     ...(options.images ? { images: options.images } : {}),
     ...(options.filesLimitBytes ? { filesLimitBytes: options.filesLimitBytes } : {}),
   });
-  /** a database just opened: the files it does not know of are let go before it answers */
+  /** the files a database does not know of are let go: before one just opened answers, and once a delete is saved */
   const tidy = async (db: TrialDatabase) => { if (options.files) await dropStrayFiles(db, options.files); };
+  const tidyLater = () => inTurn(async () => {
+    const now = await state;
+    if (now?.kind === "ready") await tidy(now.db);
+  }).catch((err) => console.warn(`the trial could not let go of its files: ${(err as Error).message}`));
 
   let state: Promise<State> | undefined;
   let queue: Promise<unknown> = Promise.resolve();
@@ -241,7 +245,7 @@ export function createTrialDb(options: TrialDbOptions) {
     const saved = save(current, db.export());
     if (read) {
       // the inbox expiring old items and the like: kept with the next save should this one not make it
-      const behind = saved.catch((err) => {
+      const behind = saved.then(tidyLater, (err) => {
         console.warn(`the trial could not save: ${(err as Error).message}`);
         // another worker saved: what is in memory is not what is kept, so read that again
         if (err instanceof StaleGeneration) void inTurn(forget);
@@ -251,6 +255,7 @@ export function createTrialDb(options: TrialDbOptions) {
     }
     try {
       await saved;
+      if (deleting) await tidy(db).catch((err) => console.warn(`the trial could not let go of its files: ${(err as Error).message}`));
       return res;
     } catch (err) {
       console.warn(`the trial could not save: ${(err as Error).message}`);

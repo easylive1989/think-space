@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildTrialWorker } from "../scripts/build.mjs";
+import { TRIAL_WORKER_PACKAGES } from "../src/worker-packages";
 import { servesHost, trialHostsFrom } from "../src/hosts";
 
 describe("the trial's Service Worker build", () => {
@@ -15,6 +16,9 @@ describe("the trial's Service Worker build", () => {
     const code = readFileSync(sw, "utf8");
     // the hosts it works on are the ones it was built for: no others slip in
     expect(code).toContain('["try.thinkspace.page"]');
+    // what it carries is the list its licenses page credits
+    const bundled = Object.keys(metafile.inputs).flatMap((input) => input.match(/node_modules\/((?:@[^/]+\/)?[^/]+)/)?.[1] ?? []);
+    expect([...new Set(bundled)].sort()).toEqual([...TRIAL_WORKER_PACKAGES].sort());
   }, 60_000);
 
   it("works on the hosts it is built for only", () => {

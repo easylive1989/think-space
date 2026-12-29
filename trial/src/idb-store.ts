@@ -88,6 +88,8 @@ export function createIdbStore(idb: IDBFactory = indexedDB): TrialStore & { prev
         const current = await done(kv.get("db") as IDBRequest<Saved | undefined>);
         const next = (current?.generation ?? 0) + 1;
         await done(kv.put({ bytes: new Uint8Array(0), generation: next } satisfies Saved, "db"));
+        // the copy from before an upgrade is the visitor's words too
+        await done(kv.delete("previous"));
         return next;
       });
     },

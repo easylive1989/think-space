@@ -58,6 +58,7 @@ npm run build -w trial                      # 試用版的 Service Worker（tria
 npm run build:site -w trial                 # 整個試用站（trial/dist/site）；node trial/scripts/check-site.mjs 檢查
 bash deploy/test-deploy.sh                  # 部署腳本檢查（dry run）
 bash deploy/test-deploy-failures.sh         # 部署失敗與回滾路徑
+bash deploy/test-pick-commit.sh              # 部署時挑哪個 commit
 bash deploy/test-image.sh                   # build Docker image 並檢查（需要 Docker）
 ```
 

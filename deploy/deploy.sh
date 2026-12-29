@@ -2,12 +2,15 @@
 # Builds Think Space here (arm64, like the VPS), ships the image over ssh and restarts it there.
 #   deploy/deploy.sh [deploy]   build, upload, restart, wait for health, roll back on failure
 #   deploy/deploy.sh rollback   go back to the image that ran before the last deploy
+#   deploy/deploy.sh restart    start the running version again, after .env was changed (never "docker compose up" by hand:
+#                               it starts "latest", which says nothing about which version that is)
 #   deploy/deploy.sh status     container state, counts and how the backup to R2 is doing
 # Other people's sites, one container each beside Paul's (docs/superpowers/specs/2026-12-10-instances-design.md); a deploy
 # moves every running one to the new version after Paul's, and takes back only the ones that fail:
 #   deploy/deploy.sh add <name> --email <owner's Google email> [--quota <500M|2G|bytes>]   make its folder and .env on the server (500M unless --quota)
 #   deploy/deploy.sh up <name>         start it (or bring it to the version Paul's site runs)
 #   deploy/deploy.sh stop <name>       stop it and keep its data; deploys leave it alone until the next up
+#   deploy/deploy.sh restart <name>    the version it runs once more, after its .env was changed
 #   deploy/deploy.sh rollback <name>   that site back to the version before its last deploy
 # DRY_RUN=1 prints the commands instead of running them. SKIP_URL_CHECK=1 skips the public URL check
 # (before Caddy and the Cloudflare Tunnel know the site). THINK_BUILD=remote ships the commit's source and builds on the VPS
@@ -58,6 +61,17 @@ wait_healthy() {
 
 up() { remote "cd $DIR && THINK_TAG=$1 $COMPOSE up -d && docker tag think-space:$1 think-space:latest"; }
 
+# The version a container runs ($1), or nothing when there is no container; $2: what a dry run pretends. One started by
+# hand runs "latest", which names no version: the image itself says which one that is. Nothing when no tag says.
+# Fails when the server does not answer.
+running_tag() {
+  local tag
+  tag=$(ask "docker inspect -f '{{.Config.Image}}' $1 2>/dev/null | cut -d: -f2" "$2") || return 1
+  # shellcheck disable=SC2016
+  [ "$tag" != latest ] || tag=$(ask 'id=$(docker inspect -f "{{.Image}}" '"$1"'); docker images --no-trunc think-space --format "{{.ID}} {{.Tag}}" | grep -v " latest$" | grep -F "$id " | head -n 1 | cut -d" " -f2' "") || return 1
+  echo "$tag"
+}
+
 # --- other people's sites ---
 # a name is a DNS label and a folder: nothing else gets into a command or a path
 valid_name() {
@@ -106,16 +120,17 @@ site_reachable() {
 # anything else is left as it is: a container that is healthy, or that ran before, is not taken away from its owner.
 roll_out() {
   local name=$1 tag=$2 ran previous why
-  ran=$(ask "docker inspect -f '{{.Config.Image}}' think-space-$name 2>/dev/null | cut -d: -f2" "") \
+  ran=$(running_tag "think-space-$name" "") \
     || { echo "$name: the server did not answer: nothing was changed"; return 1; }
-  # "latest" (an image started by hand) names no particular version, so it cannot be gone back to
   previous=$ran
-  if [ "$previous" = latest ] || [ "$previous" = "$tag" ]; then previous=""; fi
-  if [ -n "$previous" ]; then remote "echo $previous > $INSTANCES/$name/.previous-tag" || true; fi
+  if [ "$previous" = "$tag" ]; then previous=""; fi
   if ! site_up "$name" "$tag"; then why=start
   elif ! wait_healthy "think-space-$name"; then why=health
   elif ! site_reachable "$name"; then why=url
-  else return 0
+  else
+    # only a version that was left for a better one is one to go back to
+    if [ -n "$previous" ]; then remote "echo $previous > $INSTANCES/$name/.previous-tag" || true; fi
+    return 0
   fi
   show_logs "think-space-$name" "$(site_at "$name") $(site_compose "$name") logs --tail 80" || true
   if [ -n "$previous" ]; then
@@ -156,16 +171,13 @@ deploy() {
   fi
   run "scp deploy/compose.yml deploy/compose.instance.yml deploy/Caddyfile.think-space $HOST:$DIR/"
 
-  local previous; previous=$(ask "docker inspect -f '{{.Config.Image}}' think-space 2>/dev/null | cut -d: -f2" "")
-  # "latest" (an image started by hand) names no particular version, so it cannot be gone back to
-  [ "$previous" = latest ] && previous=""
-  if [ -n "$previous" ] && [ "$previous" != "$tag" ]; then remote "echo $previous > $DIR/.previous-tag"; fi
+  local previous; previous=$(running_tag think-space "")
 
   # back to the version before; stop: when there is none, a stopped container is clearer than one restarting forever
   roll_back() {
     if [ -n "$previous" ] && [ "$previous" != "$tag" ]; then
       echo "rolling back to $previous"
-      up "$previous"
+      up "$previous" || true
       if wait_healthy; then echo "rolled back to think-space:$previous"; else echo "the previous version is not healthy either"; fi
     elif [ "${1:-}" = stop ]; then
       remote "cd $DIR && $COMPOSE down"
@@ -175,7 +187,12 @@ deploy() {
     fi
   }
 
-  up "$tag"
+  # compose itself can fail after it took the old container away (a bad compose file, a full disk): back too
+  if ! up "$tag"; then
+    echo "think-space:$tag could not be started"
+    roll_back stop
+    exit 1
+  fi
   if ! wait_healthy; then
     show_logs think-space "cd $DIR && $COMPOSE logs --tail 80"
     roll_back stop
@@ -193,6 +210,8 @@ deploy() {
     fi
     echo
   fi
+  # only a version that was left for a better one is one to go back to
+  if [ -n "$previous" ] && [ "$previous" != "$tag" ]; then remote "echo $previous > $DIR/.previous-tag"; fi
   # Paul's site runs the new version: now everyone else's, one at a time. One that fails goes back alone.
   local failed="" name sites
   sites=$(running_sites) || { echo "deployed think-space:$tag for $URL, but nobody else's site was touched"; exit 1; }
@@ -274,8 +293,8 @@ site() {
         echo "$HOST:$INSTANCES/$name/.env is missing: deploy/deploy.sh add $name … first"; exit 1
       fi
       # the version Paul's site runs: every site runs the same one
-      local tag; tag=$(ask "docker inspect -f '{{.Config.Image}}' think-space 2>/dev/null | cut -d: -f2" running-tag)
-      if [ -z "$tag" ] || [ "$tag" = latest ]; then echo "Paul's site runs no deployed version to start $name with: deploy first"; exit 1; fi
+      local tag; tag=$(running_tag think-space running-tag)
+      if [ -z "$tag" ]; then echo "Paul's site runs no deployed version to start $name with: deploy first"; exit 1; fi
       remote "rm -f $INSTANCES/$name/.stopped"
       roll_out "$name" "$tag" || exit 1
       echo "$name runs think-space:$tag at https://$name.$DOMAIN"
@@ -309,6 +328,29 @@ rollback() {
   echo "rolled back to think-space:$previous"
 }
 
+# The same version once more, with the .env as it is now
+restart() {
+  local name=${1:-} container=think-space tag
+  if [ -n "$name" ]; then need_name "$name"; container=think-space-$name; fi
+  tag=$(running_tag "$container" running-tag) || { echo "$HOST did not answer: nothing was changed"; exit 1; }
+  [ -n "$tag" ] || { echo "$container runs no deployed version: deploy first"; exit 1; }
+  if [ -n "$name" ]; then
+    if [ "$(ask "test -f $INSTANCES/$name/.stopped && echo yes || echo no" no)" = yes ]; then
+      echo "$name is stopped: deploy/deploy.sh up $name starts it"; exit 1
+    fi
+    remote "$(site_at "$name") THINK_TAG=$tag $(site_compose "$name") up -d --force-recreate"
+  else
+    remote "cd $DIR && THINK_TAG=$tag $COMPOSE up -d --force-recreate"
+  fi
+  wait_healthy "$container" || { echo "not healthy with the .env as it is now: docker logs --tail 80 $container on the server says why"; exit 1; }
+  if [ -n "$name" ]; then site_reachable "$name"
+  elif [ -z "${SKIP_URL_CHECK:-}" ]; then
+    run "curl -fsS $URL/api/auth/me" || { echo "healthy on the server but $URL does not answer: check PRIMARY_HOSTS in .env"; exit 1; }
+    echo
+  fi
+  echo "restarted $container with think-space:$tag"
+}
+
 status() {
   remote "docker ps --filter name=think-space --format '{{.Names}} {{.Image}} {{.Status}}'"
   remote "docker exec think-space node --import tsx src/cli/status.ts"
@@ -323,8 +365,9 @@ status() {
 case "${1:-deploy}" in
   deploy) deploy ;;
   rollback) rollback "${2:-}" ;;
+  restart) restart "${2:-}" ;;
   status) status ;;
   add) shift; add "$@" ;;
   up|stop) site "$1" "${2:-}" ;;
-  *) echo "usage: deploy/deploy.sh [deploy|rollback [<name>]|status|add <name> --email <email> [--quota <size>]|up <name>|stop <name>]"; exit 2 ;;
+  *) echo "usage: deploy/deploy.sh [deploy|rollback [<name>]|restart [<name>]|status|add <name> --email <email> [--quota <size>]|up <name>|stop <name>]"; exit 2 ;;
 esac

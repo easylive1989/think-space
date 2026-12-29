@@ -53,9 +53,9 @@
 `.github/workflows/deploy.yml` 的流程：
 
 - 每次 push 和 pull request：在 GitHub 上跑 typecheck、server 與 web 單元測試、部署腳本檢查。
-- 合併（push）到 `main`：測試通過就部署那個 commit（2026-12-24 起，[ADR 0100](adr/0100-deploy-on-merge.md)；之前是每天凌晨 4:00 一次），等同在本機跑 `THINK_BUILD=remote ./deploy/deploy.sh`。它把這個 commit 的原始碼傳到 VPS 的 `~/think-space/src`，在 VPS 上 build（VPS 是 arm64，GitHub 的免費機器是 x86），換版後檢查健康與對外網址，失敗就自動回滾。網站已經在跑這個 commit（容器的 image tag 是它的 short sha）時跳過部署。部署失敗回滾了不會自己再試：修好再合併，或手動部署。
+- 合併（push）到 `main`：測試通過就部署，放上去的是 `main` 上最新、測試通過的 commit（`deploy/pick-commit.sh`，[ADR 0127](adr/0127-deploy-newest-tested.md)）；它通常就是這次合併的（2026-12-24 起，[ADR 0100](adr/0100-deploy-on-merge.md)；之前是每天凌晨 4:00 一次），等同在本機跑 `THINK_BUILD=remote ./deploy/deploy.sh`。它把這個 commit 的原始碼傳到 VPS 的 `~/think-space/src`，在 VPS 上 build（VPS 是 arm64，GitHub 的免費機器是 x86），換版後檢查健康與對外網址，失敗就自動回滾。網站已經在跑那個 commit（容器的 image tag 是它的 short sha）或更新的時跳過部署。部署失敗回滾了不會自己再試：修好再合併，或手動部署。
 - 手動部署：GitHub 的 Actions 頁面 →「test and deploy」→「Run workflow」，分支選 `main`。手動的一定部署（就算網站已經是這個 commit，可以用來重新部署）；選別的分支只跑測試（Tailscale 只認 `main`）。
-- 同一時間只會有一個部署在跑；新的會排隊等前一個做完；排隊的只留最新的一個。
+- 同一時間只會有一個部署在跑；其他的排隊等它做完。GitHub 只留最後一個排隊的，它不一定是最新的 commit，所以輪到時才決定放哪個。
 
 只有設了變數 `DEPLOY_ENABLED=true` 的 repo 會部署，fork 與複製出去的 repo 只跑測試。需要的 repo variables：`DEPLOY_ENABLED`、`TS_OAUTH_CLIENT_ID`、`TS_AUDIENCE`（Tailscale 的 trust credential）。Actions 的 log 可能是公開的，所以在那裡部署失敗時不印容器的 log，只說到主機上看。
 
@@ -92,7 +92,16 @@ e2e 測試要用到 Chrome 和效能量測，所以沒有放進 GitHub Actions�
 ./deploy/deploy.sh rollback
 ```
 
-換回上一次部署前跑的那一版（記在 VPS 的 `.previous-tag`）。
+換回上一次成功的部署之前跑的那一版（記在 VPS 的 `.previous-tag`）。
+
+## 改了 `.env` 之後重啟
+
+```bash
+./deploy/deploy.sh restart          # 你的網站
+./deploy/deploy.sh restart <名稱>   # 別人的
+```
+
+用現在跑的那一版重新啟動，等健康、檢查網址。不要在 VPS 上直接 `docker compose up`：容器會變成 `latest`，看不出是哪一版。
 
 回滾到 2026-11-09 拿掉 Notion 之前的版本時，見下面「Notion（2026-11-09 拿掉）」：**不要從 Notion 重建**。
 
@@ -107,7 +116,7 @@ ssh oracle-arm docker logs -f think-space  # 即時 log
 
 `think`（給 AI 用的指令列工具，見 [docs/cli.md](cli.md)）用 VPS `.env` 裡的 `THINK_API_TOKEN` 登入。這個 token 等同擁有者，至少 32 字元；沒有設定時，token 登入完全關閉。
 
-- **設定或更換：** 改 VPS 的 `~/think-space/.env`，再重啟容器：`ssh oracle-arm 'cd ~/think-space && docker compose up -d --force-recreate'`。換掉舊值，用舊 token 的 AI 就立刻失效。
+- **設定或更換：** 改 VPS 的 `~/think-space/.env`，再重啟容器：`./deploy/deploy.sh restart`。換掉舊值，用舊 token 的 AI 就立刻失效。
 - **本機：** `think login --url https://<你的網址> --token-stdin`，貼上 token 後按 Ctrl-D。token 會存在 `~/.config/think-space/config.json`（權限 600）。
 - **錯誤的 token：** 和沒登入一樣：只能用連結打開公開的 space，列出 space、group 與搜尋都回 401。同一個來源錯 5 次後，一分鐘內帶 token 的請求一律回 429。
 
@@ -143,14 +152,14 @@ ssh oracle-arm docker logs -f think-space  # 即時 log
 3. 「Audience」：User type 選 **External**，按「Publish app」改成 **In production**（只要 `openid`、`email`、`profile` 三個基本 scope，不需要 Google 審核；留在 Testing 的話只有加進測試名單的人能登入）。
 4. 「Data Access」：scope 加 `openid`、`.../auth/userinfo.email`、`.../auth/userinfo.profile`。
 5. 「Clients」→「Create client」：類型 **Web application**；Authorized redirect URIs **只填一個**：`https://paul.thinkspace.page/api/auth/google/callback`（`PRIMARY_HOSTS` 的第一個；別的帳號的登入都經過這裡再交接回自己的網址，不用一個一個登記）。
-6. 把 Client ID 與 Client secret 寫進 VPS 的 `~/think-space/.env`（`GOOGLE_CLIENT_ID=`、`GOOGLE_CLIENT_SECRET=`），重啟容器：`ssh oracle-arm 'cd ~/think-space && docker compose up -d --force-recreate'`。**secret 不要貼到別的地方、不要 commit。**
+6. 把 Client ID 與 Client secret 寫進 VPS 的 `~/think-space/.env`（`GOOGLE_CLIENT_ID=`、`GOOGLE_CLIENT_SECRET=`），重啟容器：`./deploy/deploy.sh restart`。**secret 不要貼到別的地方、不要 commit。**
 7. Paul 先用密碼登入，到「帳號」頁按「連結 Google 帳號」，之後就能用 Google 登入（密碼照舊可以用，是 Google 出問題時的備用）。
 
 ### 主要網址改成 paul.thinkspace.page（2026-11-18）
 
 Paul 的網站從 `think.paul-learning.dev` 搬到 `paul.thinkspace.page`，根網域 `thinkspace.page` 照舊是 landing page。舊網址留著當第二個名字（同一個帳號、同一份資料；登入 cookie 各網址分開，在舊網址要在那裡另外登入）。程式裡的預設網址（CLI、擴充功能、`deploy.sh` 的對外檢查、skills、文件）都已經是 `paul.thinkspace.page`。DNS、cloudflared、Caddy 不用動：`*.thinkspace.page` 的萬用字元已經涵蓋它。**要先做完 1–2 才合併那次的 PR**：`deploy.sh` 對外檢查打 `https://paul.thinkspace.page/api/auth/me`，`PRIMARY_HOSTS` 還沒改就合併，部署會失敗並換回上一版。
 
-1. **`.env`：** `PRIMARY_HOSTS=paul.thinkspace.page,think.paul-learning.dev`（**順序重要**：第一個是登入主機，Google 的 callback 在那裡），重啟容器，馬上 `curl -fsS https://paul.thinkspace.page/api/auth/me` 與 `curl -fsS https://think.paul-learning.dev/api/auth/me` 都要是 200。
+1. **`.env`：** `PRIMARY_HOSTS=paul.thinkspace.page,think.paul-learning.dev`（**順序重要**：第一個是登入主機，Google 的 callback 在那裡），重啟容器（`./deploy/deploy.sh restart`），馬上 `curl -fsS https://paul.thinkspace.page/api/auth/me` 與 `curl -fsS https://think.paul-learning.dev/api/auth/me` 都要是 200。
 2. **Google Cloud Console**（和 1 一起做：一重啟，Google 登入就走新的 callback）：Branding 的首頁、隱私權政策改成 `https://paul.thinkspace.page`、`https://paul.thinkspace.page/privacy`，Authorized domains 加 `thinkspace.page`；Client 的 Authorized redirect URIs 加 `https://paul.thinkspace.page/api/auth/google/callback`（舊的那條等新的能登入再刪）。
 3. **HSTS：** `thinkspace.page` 的 zone 也開（SSL/TLS → Edge Certificates → HSTS，和 paul-learning.dev 一樣：不含子網域）。
 4. 合併 PR，等部署成功。
@@ -257,7 +266,7 @@ DNS 與 cloudflared 已經是 `*.thinkspace.page` 的萬用字元，不用動。
   1. 在 Cloudflare 建一個 private bucket（不開公開存取、不綁網域）。
   2. 在 bucket 的設定加一條 lifecycle rule：前綴 `snapshots/`，7 天後刪除。
   3. 建一把**只能讀寫這個 bucket** 的 R2 API token（不要和其他服務共用）。
-  4. 把 `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_BUCKET` 加進 VPS 的 `.env`（見 [`deploy/env.example`](../deploy/env.example)），部署或重啟容器：`ssh oracle-arm 'cd ~/think-space && docker compose up -d --force-recreate'`。
+  4. 把 `R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_BUCKET` 加進 VPS 的 `.env`（見 [`deploy/env.example`](../deploy/env.example)），部署或重啟容器：`./deploy/deploy.sh restart`。
   5. `docker logs think-space` 應該看到 Litestream 的 `snapshot complete`。現有的圖片與書會在接下來幾個小時內慢慢上傳完（一次 10 個、每 30 秒一批）。大約 15 分鐘後「同步與備份」頁應該有每日快照和還原測試的時間。
 - **`R2_BUCKET` 是開關：** 有填就要四個都填，少了容器拒絕啟動（不會在沒有備份的情況下默默跑）；清空 `R2_BUCKET` 就是不備份。
 - **備份就是秘密：** `think.db` 裡是你全部的內容，所以 R2 上的備份也一樣要保密，不另外加密（AI key 2026-11-18 起不存在伺服器，見上面「安全相關的設定」）。懷疑 token 外洩：在 Cloudflare 撤銷那把 token、換一把。
@@ -277,7 +286,8 @@ DNS 與 cloudflared 已經是 `*.thinkspace.page` 的萬用字元，不用動。
   # 換上：現在的資料庫連同 Litestream 的狀態搬到 before-<時間>/ 留著，restored.db 改名成 think.db
   docker compose run --rm --no-deps --entrypoint sh think-space -c \
     'cd /data && d=before-$(date +%Y%m%d%H%M) && mkdir $d && mv think.db think.db-wal think.db-shm .think.db-litestream $d/; mv restored.db think.db'
-  docker compose up -d
+  exit   # 回到自己的電腦
+  ./deploy/deploy.sh restart
   ```
 - **別的帳號還原到某個時間點：** 一樣先停容器，用那個帳號的設定還原（`<id>` 是 `accounts.db` 裡那個帳號的 id，資料夾 `/data/accounts/<id>/`）：
   ```bash
@@ -289,7 +299,8 @@ DNS 與 cloudflared 已經是 `*.thinkspace.page` 的萬用字元，不用動。
   ```bash
   docker compose run --rm --no-deps --entrypoint sh think-space -c \
     'cd /data/accounts/<id> && d=/data/before-<id>-$(date +%Y%m%d%H%M) && mkdir $d && mv think.db think.db-wal think.db-shm .think.db-litestream $d/; mv restored.db think.db'
-  docker compose up -d
+  exit   # 回到自己的電腦
+  ./deploy/deploy.sh restart
   ```
 - **Litestream 的備份也壞了：** 從 R2 的 `snapshots/` 下載前一天的快照（Cloudflare 後台就能下載），用上面同樣的方法換成 `think.db`。
 

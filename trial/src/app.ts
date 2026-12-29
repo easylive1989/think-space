@@ -232,13 +232,10 @@ export function createTrialApp(trialDb: TrialDatabase, options: TrialAppOptions 
     highlights: createHighlightService({ uow, highlights, docs: createSqliteHighlightDocReader(db), elements, spaces, articles: articleStores.articles, now, newId }),
     // 垃圾桶 (2026-12-19): with no clock running, what stayed thirty days leaves as the trash is looked at (TrashService
     // drops it first on every read); the trial has no files to sweep
-    // the pictures only it used leave with it: their rows go now (in this request, so they are saved with it), their
-    // bytes after (dropStrayFiles takes any left behind)
+    // the pictures only it used leave with it: their rows go in this request, their bytes once that is saved
+    // (dropStrayFiles, trial-db.ts), so a save that fails leaves both
     trash: createTrashService({ uow, trash: createSqliteTrashRepository(db), now, sweep: async () => {
-      const dropped = db.prepare<[], string>("SELECT id FROM file_drops WHERE kind = 'image'").pluck().all();
-      if (dropped.length === 0) return;
       db.prepare("DELETE FROM file_drops WHERE kind = 'image'").run();
-      await store?.delete(dropped.flatMap((id) => [`${id}.display`, `${id}.thumb`]));
     } }),
     // 書庫 (2026-12-19): the shelf, its kinds, and e-books read in the browser; their words are never read here (that
     // is for the CLI, the connector and 問 AI, none of which the trial has)
