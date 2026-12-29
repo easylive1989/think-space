@@ -80,6 +80,21 @@ describe("the connector's edit of an article", () => {
     expect(m.services.reading.getArticle(a.id)).toMatchObject({ title: "筆記", body: "第一段\n\n第二段\n" });
   });
 
+  it("answers each of two edits sent at once with its own article's proposal", async () => {
+    const m = await setup();
+    const [a, b] = [note(m), note(m)];
+    const res = await m.app.request("/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${m.claude}` },
+      body: JSON.stringify([a, b].map((x, i) => ({
+        jsonrpc: "2.0", id: `both-${i}`, method: "tools/call", params: { name: "edit_article", arguments: { article: x.id, version: x.version, title: `新${i}` } },
+      }))),
+    });
+    const answers = (await res.json()) as { id: string; result: { content: { text: string }[] } }[];
+    const urls = ["both-0", "both-1"].map((id) => JSON.parse(answers.find((r) => r.id === id)!.result.content[0]!.text).proposal.url as string);
+    expect(urls).toEqual([expect.stringContaining(`/read/${a.id}`), expect.stringContaining(`/read/${b.id}`)]);
+  });
+
   it("is a conflict on a version that is no more, and a proposal the article outran cannot be applied", async () => {
     const m = await setup();
     const a = note(m);

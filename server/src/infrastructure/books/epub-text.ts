@@ -1,3 +1,4 @@
+import { tooManyTags } from "../web/element-count";
 import { DOMParser } from "linkedom";
 import { fromElements, fromRange, joinIndir } from "foliate-js/epubcfi.js";
 import type { BookSection, BookText } from "../../domain/book-text";
@@ -27,11 +28,18 @@ type Doc = ReturnType<DOMParser["parseFromString"]>;
 // linkedom's nodes, as far as this file needs them
 interface Node { nodeType: number; localName?: string; childNodes: ArrayLike<Node>; nodeValue: string | null; parentNode: Node | null }
 
-const parseXml = (markup: string) => new DOMParser().parseFromString(markup, "text/xml") as unknown as Doc;
+function parse(markup: string, type: "text/xml" | "text/html"): Doc {
+  if (tooManyTags(markup)) throw new BookUnreadable("book_unreadable");
+  return new DOMParser().parseFromString(markup, type) as unknown as Doc;
+}
+const parseXml = (markup: string) => parse(markup, "text/xml");
 
 /** where a path inside the zip points, from the file it is written in */
 function resolve(base: string, href: string): string {
-  const path = decodeURIComponent(href.split("#")[0]!.split("?")[0]!);
+  const written = href.split("#")[0]!.split("?")[0]!;
+  let path = written;
+  // a name with a bare % in it is no escape: it is the name as written
+  try { path = decodeURIComponent(written); } catch { /* as written */ }
   const parts = (path.startsWith("/") ? [] : base.split("/").slice(0, -1));
   for (const p of path.split("/")) {
     if (p === "..") parts.pop();
@@ -116,13 +124,16 @@ function chapterDoc(opened: Opened, index: number): Doc | undefined {
   if (!file) return undefined;
   const markup = file.toString("utf8");
   const type = item.type === "text/html" ? "text/html" : "text/xml";
-  const doc = new DOMParser().parseFromString(markup, type) as unknown as Doc;
+  const doc = parse(markup, type);
   for (const el of allOf(doc)) {
     const name = el.localName?.toLowerCase();
     if (name === "script" || name === "base" || (name === "meta" && /^\s*refresh\s*$/i.test(el.getAttribute("http-equiv") ?? ""))) el.remove();
   }
   return doc;
 }
+
+/** elements inside each other, past which a chapter is no longer read (thousands would overflow the stack) */
+const MAX_DEPTH = 500;
 
 /** a chapter's words: its text (lines at blocks), and for each character that is not a space, its text node and offset */
 function chapterWords(doc: Doc): { text: string; nodes: Node[]; nodeOf: number[]; offsetOf: number[] } {
@@ -131,7 +142,8 @@ function chapterWords(doc: Doc): { text: string; nodes: Node[]; nodeOf: number[]
   const nodes: Node[] = [];
   const nodeOf: number[] = [];
   const offsetOf: number[] = [];
-  const walk = (node: Node) => {
+  const walk = (node: Node, depth: number) => {
+    if (depth > MAX_DEPTH) return;
     for (const child of Array.from(node.childNodes)) {
       if (child.nodeType === 3 || child.nodeType === 4) {
         const data = child.nodeValue ?? "";
@@ -150,12 +162,12 @@ function chapterWords(doc: Doc): { text: string; nodes: Node[]; nodeOf: number[]
         if (SKIPPED.has(name)) continue;
         const block = BLOCKS.has(name);
         if (block) out += "\n";
-        walk(child);
+        walk(child, depth + 1);
         if (block) out += "\n";
       }
     }
   };
-  walk(root);
+  walk(root, 0);
   const text = out.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
   return { text, nodes, nodeOf, offsetOf };
 }

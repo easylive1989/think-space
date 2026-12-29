@@ -23,7 +23,7 @@ export function createSqliteSpaceRepository(db: Database.Database): SpaceReposit
   const insert = db.prepare("INSERT INTO spaces (id, name, kind, is_public, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)");
   const update = db.prepare(`UPDATE spaces SET name = ?, cover_file_id = ?, group_id = ?, updated_at = ?
     WHERE id = ?`);
-  const softDelete = db.prepare("UPDATE spaces SET deleted = 1, updated_at = ?, deleted_at = ? WHERE id = ? AND deleted = 0");
+  const softDelete = db.prepare(`UPDATE spaces SET deleted = 1, updated_at = ?, deleted_at = ? WHERE id = ? AND deleted = 0 AND ${NOT_CARD_BOX}`);
   const bump = db.prepare("UPDATE spaces SET revision = revision + 1 WHERE id = ?");
   const ungroup = db.prepare("UPDATE spaces SET group_id = NULL WHERE group_id = ?");
   const selectRevision = db.prepare<[string], number>("SELECT revision FROM spaces WHERE id = ? AND deleted = 0").pluck();

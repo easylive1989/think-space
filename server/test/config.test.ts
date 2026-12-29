@@ -88,6 +88,8 @@ describe("loadConfig", () => {
   it("lets 存網址 reach private addresses only when asked to, for tests", () => {
     expect(loadConfig({ ...ok, IMPORT_ALLOW_PRIVATE: "1" }).importAllowPrivate).toBe(false);
     expect(loadConfig({ ...ok, IMPORT_ALLOW_PRIVATE: "true" }).importAllowPrivate).toBe(true);
+    // it turns the check of fetched addresses off
+    expect(() => loadConfig({ ...ok, IMPORT_ALLOW_PRIVATE: "true", NODE_ENV: "production" })).toThrowError(/IMPORT_ALLOW_PRIVATE/);
   });
   it("points translation at another Claude API only outside production (the e2e's fake)", () => {
     expect(loadConfig({ ...ok, ANTHROPIC_BASE_URL: "http://127.0.0.1:4010/" }).anthropicBaseUrl).toBe("http://127.0.0.1:4010/");

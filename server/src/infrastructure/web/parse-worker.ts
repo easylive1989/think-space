@@ -10,6 +10,7 @@ import type { CleanHtml } from "../../domain/article";
 import type { PagePreview } from "../../application/bookmark-service";
 import type { BookText } from "../../domain/book-text";
 import type { EbookFormat } from "@think/shared";
+import { tooManyTags } from "./element-count";
 
 const THREAD = new URL("./parse-thread.mjs", import.meta.url);
 
@@ -89,11 +90,13 @@ const parsers = createSlots(PARSER_SLOTS);
 /**
  * Runs a parser of parse-thread.mjs in a worker thread: taking a big page apart can take seconds of CPU, which on the
  * main thread would stall every request, visitors' too. Past the deadline the worker is stopped and the input refused
- * as too large. It waits for one of PARSER_SLOTS first.
+ * as too large; markup with more tags than a parser has room for (element-count.ts) is refused before one starts. It
+ * waits for one of PARSER_SLOTS first.
  */
 export function inWorker<K extends keyof Tasks>(
   task: K, args: Tasks[K]["args"], opts: { deadlineMs?: number } = {},
 ): Promise<Tasks[K]["value"]> {
+  if (typeof args[0] === "string" && tooManyTags(args[0])) return Promise.reject(new ImportError("too_large", "too many elements"));
   // the deadline counts from when the worker starts, not from when the page began waiting
   return parsers.run(() => new Promise((resolve, reject) => {
     const worker = new Worker(THREAD, { workerData: { task, args } });

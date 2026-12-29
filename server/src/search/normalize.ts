@@ -73,6 +73,7 @@ export function indexText(text: string): string {
 
 /** whitespace-separated, normalized, deduplicated, empty ones dropped, at most 8 */
 export function queryTerms(q: string): string[] {
-  const terms = q.split(/\s+/).map((t) => normalizeWithMap(t).norm).filter(Boolean);
+  // FTS5 ends a string at a NUL, so one in a query is a gap like a space
+  const terms = q.split(/[\s\0]+/).map((t) => normalizeWithMap(t).norm).filter(Boolean);
   return [...new Set(terms)].slice(0, MAX_TERMS);
 }

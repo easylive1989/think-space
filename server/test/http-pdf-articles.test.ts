@@ -42,6 +42,9 @@ describe("PDF articles (文件裡上傳 PDF)", () => {
     expect([part.status, await part.text()]).toEqual([206, "%PDF"]);
     const named = await app.request(`/api/pdfs/${article.pdfId}?name=${encodeURIComponent("氣候論文")}`, { headers: { cookie } });
     expect(named.headers.get("content-disposition")).toContain(`filename*=UTF-8''${encodeURIComponent("氣候論文.pdf")}`);
+    // a long name whose 200th character is half an emoji
+    const cut = await app.request(`/api/pdfs/${article.pdfId}?name=${encodeURIComponent(`${"氣".repeat(199)}😀`)}`, { headers: { cookie } });
+    expect([cut.status, cut.headers.get("content-disposition")]).toEqual([200, expect.stringContaining(`${encodeURIComponent("氣")}.pdf`)]);
 
     const found = await (await app.request(`/api/search?q=${encodeURIComponent("研究摘要")}`, { headers: { cookie } })).json();
     expect(found.articles.map((a: { article: { id: string } }) => a.article.id)).toEqual([article.id]);

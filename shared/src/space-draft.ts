@@ -336,7 +336,9 @@ export class SpaceDraft {
     }
   }
 
+  /** one already deleted in this draft (an arrow that went with its shape) is left as it is */
   delete(id: string) {
+    if (this.deletes.has(id)) return;
     const el = this.get(id);
     const data = dataOf(el);
     // added in this draft: never saved, so simply not added

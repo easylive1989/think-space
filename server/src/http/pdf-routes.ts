@@ -63,7 +63,7 @@ export function pdfRoutes(deps: AppDeps) {
     if (size === undefined && recoverPdfFile && (await recoverPdfFile(file.id))) size = await pdfs.fileSize(file);
     if (size === undefined) return c.json(notFound, 404);
 
-    const name = (c.req.query("name") ?? "").replace(/[\u0000-\u001f\u007f"\\/]/g, "").trim().slice(0, 200);
+    const name = (c.req.query("name") ?? "").replace(/[\u0000-\u001f\u007f"\\/]/g, "").trim().slice(0, 200).replace(/\p{Cs}/gu, "");
     const etag = `"${file.sha256}"`;
     const headers: Record<string, string> = {
       "Cache-Control": "private, max-age=31536000, immutable",

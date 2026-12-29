@@ -32,6 +32,28 @@ describe("reading a book's words", () => {
     expect(cfi).toMatch(/^epubcfi\(\/6\/4!\/4\/8,\/1:\d+,\/1:\d+\)$/);
   });
 
+  it("reads one whose names hold a bare %, and whose elements go thousands deep", () => {
+    const page = (body: string) => `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body>${body}</body></html>`;
+    const book = epubText(makeZip([
+      { name: "META-INF/container.xml", data: `<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>` },
+      { name: "book.opf", data: `<package><manifest><item id="a" href="100%.xhtml" media-type="application/xhtml+xml"/>`
+        + `<item id="b" href="deep.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>` },
+      { name: "100%.xhtml", data: page("<p>百分之百</p>") },
+      { name: "deep.xhtml", data: page(`<p>開頭</p>${"<div>".repeat(3000)}深處${"</div>".repeat(3000)}<p>結尾</p>`) },
+    ]));
+    expect(book.sections.map((s) => s.text)).toEqual(["百分之百", "開頭\n結尾"]);
+  });
+
+  it("refuses a small file that holds more elements than there is memory for", () => {
+    const heavy = makeZip([
+      { name: "META-INF/container.xml", data: `<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>` },
+      { name: "book.opf", data: `<package><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>` },
+      { name: "a.xhtml", data: `<html><body>字${"<i/>".repeat(1_000_000)}</body></html>` },
+    ]);
+    expect(heavy.length).toBeLessThan(30_000);
+    expect(() => epubText(heavy)).toThrow(/book_unreadable/);
+  });
+
   it("refuses what is no book", () => {
     expect(() => epubText(new Uint8Array([1, 2, 3]))).toThrow(/book_unreadable/);
     expect(() => epubText(makeZip([{ name: "x", data: "y" }]))).toThrow(/book_unreadable/);

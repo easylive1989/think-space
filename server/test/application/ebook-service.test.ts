@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -45,6 +45,13 @@ describe("BookService: upload", () => {
     const epub = makeEpub();
     expect((await services.books.upload({ data: epub, title: "E" })).book.format).toBe("epub");
     expect(existsSync(join(dir, "books", "b1.epub"))).toBe(true);
+  });
+
+  it("puts the file back when the same book is uploaded after its file went missing", async () => {
+    const { book } = await services.books.upload({ data: pdf, title: "A" });
+    rmSync(join(dir, "books", `${book.id}.pdf`));
+    expect(await services.books.upload({ data: pdf, title: "B" })).toEqual({ existing: true, book });
+    expect(readFileSync(join(dir, "books", `${book.id}.pdf`))).toEqual(pdf);
   });
 
   it("refuses what is not a PDF or an EPUB, and files over 5MB, writing nothing", async () => {

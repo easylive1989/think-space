@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
 import { aiModelName, estimateTranslationCost, keysForChoice, TRANSLATE_CONFIRM_CHARS, type TranslationProgress } from "@think/shared";
-import { api, ApiError, loadBrowserKeys } from "../api/client";
+import { api, loadBrowserKeys } from "../api/client";
 import { t } from "../i18n";
 import { confirmFirst } from "../ui/confirm";
-
-/** how often a run in progress is asked about */
-const TRANSLATION_POLL_MS = 1000;
+import { useArticleJob, type ArticleJob } from "./use-article-job";
 
 /** site_updated: deployed again since this tab opened, so it must be reloaded first (api/site-updated.ts) */
-export type StartResult = "started" | "no_api_key" | "too_long" | "site_updated" | "error";
+type Refusal = "no_api_key" | "too_long" | "site_updated";
+export type StartResult = "started" | "error" | Refusal;
 
 /**
  * Before a long article is translated (TRANSLATE_CONFIRM_CHARS): whether this browser has the key AI 翻譯 needs, and
@@ -28,58 +26,15 @@ export async function beforeTranslating(chars: number): Promise<"go" | "cancelle
   return (await confirmFirst(t("reader.translateConfirm", { chars: Math.round(chars / 1000), model: aiModelName(settings.model), price }), t("reader.translate"), { danger: false })) ? "go" : "cancelled";
 }
 
-/**
- * The open article's translation in progress: asked about as it opens (one may be running, started elsewhere), then
- * every second while it runs. onFinished: a run ended well, so the article (now the translation) is read again.
- */
-export function useArticleTranslation(articleId: string | undefined, onFinished: () => void) {
-  const [progress, setProgress] = useState<TranslationProgress | null>(null);
-  const open = useRef(articleId);
-  open.current = articleId;
-  const finished = useRef(onFinished);
-  finished.current = onFinished;
+const TRANSLATION: ArticleJob<TranslationProgress, Refusal, []> = {
+  pollMs: 1000,
+  progress: (id) => api.translationProgress(id),
+  start: (id) => api.translateArticle(id),
+  cancel: (id) => api.cancelTranslation(id),
+  codes: ["no_api_key", "too_long", "site_updated"],
+  finished: (p) => p.state === "idle",
+};
 
-  useEffect(() => {
-    setProgress(null);
-    if (!articleId) return;
-    let alive = true;
-    api.translationProgress(articleId).then((p) => { if (alive) setProgress(p); }, () => {});
-    return () => { alive = false; };
-  }, [articleId]);
-
-  const running = progress?.state === "running" || progress?.state === "queued";
-  useEffect(() => {
-    if (!running || !articleId) return;
-    let alive = true;
-    const timer = setInterval(() => {
-      api.translationProgress(articleId).then((p) => {
-        if (!alive || open.current !== articleId) return;
-        setProgress(p);
-        if (p.state === "idle") finished.current();
-      }, () => {});
-    }, TRANSLATION_POLL_MS);
-    return () => { alive = false; clearInterval(timer); };
-  }, [running, articleId]);
-
-  const start = useCallback(async (): Promise<StartResult> => {
-    if (!articleId) return "error";
-    try {
-      const p = await api.translateArticle(articleId);
-      if (open.current === articleId) setProgress(p);
-      return "started";
-    } catch (err) {
-      if (err instanceof ApiError && (err.code === "no_api_key" || err.code === "too_long" || err.code === "site_updated")) return err.code;
-      return "error";
-    }
-  }, [articleId]);
-
-  const cancel = useCallback(async () => {
-    if (!articleId) return;
-    try {
-      const p = await api.cancelTranslation(articleId);
-      if (open.current === articleId) setProgress(p);
-    } catch { /* it ends anyway, or is still shown as running */ }
-  }, [articleId]);
-
-  return { progress, start, cancel };
-}
+/** The open article's translation in progress: when it ended well, the article (now the translation) is read again (use-article-job.ts) */
+export const useArticleTranslation = (articleId: string | undefined, onFinished: () => void) =>
+  useArticleJob(TRANSLATION, articleId, onFinished);

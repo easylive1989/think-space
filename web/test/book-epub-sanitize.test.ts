@@ -94,6 +94,10 @@ describe("guardBookDocuments", () => {
     expect(chapter.type).toBe(XHTML);
     const html = await load(transformTarget, "<p onclick='x'>好</p>", "text/html");
     expect(html.data).not.toContain("onclick");
+    // XHTML served as plain XML still builds elements that run
+    for (const plain of ["application/xml", "text/xml"]) {
+      expect((await load(transformTarget, xhtml("<p>好</p><script>top.x=1</script>"), plain)).data).not.toContain("<script");
+    }
     const css = await load(transformTarget, "p { background: url('x.png') } /* <script> */", "text/css");
     expect(css.data).toBe("p { background: url('x.png') } /* <script> */");
     const blob = new Blob(["<script>"], { type: "image/png" });

@@ -115,6 +115,10 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     else if (url && !/^https?:\/\//.test(url)) problems.push(`${name} must be an http(s) URL`);
     return url;
   };
+  // it turns the check of the addresses pages are fetched from off
+  if (env.IMPORT_ALLOW_PRIVATE === "true" && env.NODE_ENV === "production") {
+    problems.push("IMPORT_ALLOW_PRIVATE is for tests only and must not be set in production");
+  }
   const openaiBaseUrl = testOnly("OPENAI_BASE_URL");
   // 生圖 with Cloudflare Workers AI: the owner's token would go wherever this points
   const cloudflareBaseUrl = testOnly("CLOUDFLARE_BASE_URL");

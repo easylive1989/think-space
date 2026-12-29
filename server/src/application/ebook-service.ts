@@ -72,7 +72,11 @@ export function createEbookService(deps: {
       // Web Crypto (Node has it too): the trial runs this in its Service Worker
       const sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", input.data as BufferSource))].map((b) => b.toString(16).padStart(2, "0")).join("");
       const known = books.findBySha(sha256);
-      if (known) return { existing: true, book: known };
+      if (known) {
+        // its file went missing (and R2 could not bring it back): this one is the same, so it takes its place
+        if ((await files.size(known.id, known.format)) === undefined) await files.save(known.id, known.format, input.data);
+        return { existing: true, book: known };
+      }
 
       const id = deps.newId();
       // the file first: a book in the database always has its file
