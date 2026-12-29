@@ -25,6 +25,21 @@ describe("clipPage", () => {
     expect(out.markdown).not.toContain("版權所有");
   });
 
+  it("keeps a title that begins with a hashtag or has braces, which Defuddle takes for a template's leftover", async () => {
+    for (const title of ["#DeClaude: a low point", "What {{x}} means"]) {
+      expect((await clipPage(page(paragraphs, `<title>${title}</title>`), "https://example.com/a")).title, title).toBe(title);
+      expect((await clipPage(page(paragraphs, `<meta property="og:title" content="${title}">`), "https://example.com/a")).title, title).toBe(title);
+      expect((await clipPage(page(`<h1>${title}</h1>${paragraphs}`, ""), "https://example.com/a")).title, title).toBe(title);
+    }
+  });
+
+  it("has no title when the page names none, or only its address: who saves it knows a better one", async () => {
+    const site = `<meta property="og:site_name" content="範例網站">`;
+    for (const head of [site, `<title> </title>${site}`, `<title>https://example.com/a</title>${site}`, `<meta property="og:title" content="https://example.com/a/">${site}`]) {
+      expect((await clipPage(page(paragraphs, head), "https://example.com/a")).title, head).toBe("");
+    }
+  });
+
   it("leaves the credit out when the page names nobody", async () => {
     const out = await clipPage(page(paragraphs, "<title>t</title>"), "https://example.com/a");
     expect(out.markdown.startsWith("這是第 1 段")).toBe(true);

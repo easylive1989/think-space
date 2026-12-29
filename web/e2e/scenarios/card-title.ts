@@ -141,6 +141,8 @@ export async function run(h: Harness) {
   const edit = page.getByRole("dialog", { name: "編輯便利貼" });
   const field = edit.getByRole("textbox", { name: "標題（可以留白）" });
   equal(await field.inputValue(), "複利效應", "the title in the dialog");
+  // (the dialog puts the caret in the text a frame after it opens: a title filled before that is typed into the text)
+  await page.waitForFunction(() => !!document.activeElement?.closest(".wall-edit .tiptap"), undefined, { timeout: 5000 });
   await field.fill("複利的力量");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/card-title-wall-edit.png` });
   await edit.getByRole("button", { name: "儲存" }).click();
