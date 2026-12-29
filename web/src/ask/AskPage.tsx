@@ -25,6 +25,7 @@ import { bookPlace, type BookPlace } from "./book-place";
 import { citationsOf, citeView, nameView, noteOf, stepCounts, type Citation } from "./citations";
 import { keepAskDraft, keepAskNamed, readAskDraft, readAskNamed } from "./draft";
 import { NAMED_MAX, namedQuery, splitNamed, withNamed, type Named } from "./named";
+import { useFollowEnd } from "./follow";
 import type { Here } from "./here";
 import { scopeSummary } from "./scope";
 import { folderPathOf, ScopeDialog, ScopeTicks, type ScopeSources } from "./ScopePicker";
@@ -320,24 +321,12 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   const lastJobId = agent.jobs.at(-1)?.id;
   useEffect(() => { if (lastJobId) setWithin(lastWithin); }, [agent.threadId, lastJobId]);
 
+  const last = agent.jobs.at(-1);
   // while another conversation is read, the one shown before it stays (docs/adr/0113-pages-keep-what-they-had.md)
   const shownJobs = useRef<AgentJob[]>([]);
   if (!agent.opening) shownJobs.current = agent.jobs;
   const held = agent.opening && shownJobs.current.length > 0 ? shownJobs.current : null;
-  // the next one is read from where it always was, its top, not from where the one before was scrolled to
-  const wasHeld = useRef(false);
-  useLayoutEffect(() => {
-    if (wasHeld.current && !held && list.current) list.current.scrollTop = 0;
-    wasHeld.current = !!held;
-  }, [!!held]);
-
-  // the newest words in sight as they come, unless the owner scrolled up to read
-  const last = agent.jobs.at(-1);
-  useEffect(() => {
-    const el = list.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
-  }, [agent.jobs.length, last?.reply, last?.steps.length, last?.status, open]);
-
+  useFollowEnd(list, { threadId: agent.threadId, lastJobId: last?.id, running: last?.status === "running", held: !!held });
 
   /** sends what is typed, or these words (a quick reply of a review; what is typed stays) */
   const send = async (words?: string) => {
