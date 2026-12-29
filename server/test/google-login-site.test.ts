@@ -151,7 +151,9 @@ describe("Google 登入 across hosts (多帳號 Task 2)", () => {
     const auth = { authorization: `Bearer ${token}` };
     expect((await cli.send(new URL(`http://bob.localhost:${port}/api/spaces`), "GET", auth)).status).toBe(200);
     for (const [method, path] of [["POST", "/api/auth/google/link"], ["DELETE", "/api/auth/google"], ["POST", "/api/tokens"],
-      ["DELETE", `/api/tokens/${record.id}`], ["POST", "/api/auth/logout-all"]] as const) {
+      ["DELETE", `/api/tokens/${record.id}`], ["POST", "/api/auth/logout-all"],
+      // nor to a connector's connection, which would outlive the token
+      ["GET", "/api/oauth/authorize"], ["POST", "/api/oauth/authorize"], ["DELETE", "/api/oauth/connections/x"]] as const) {
       const answer = await cli.send(new URL(`http://bob.localhost:${port}${path}`), method, { ...auth, ...json }, method === "POST" ? "{}" : undefined);
       expect([path, answer.status, answer.body]).toEqual([path, 401, JSON.stringify({ error: "unauthorized" })]);
     }
