@@ -1,7 +1,7 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readTo, useSeen } from "../shell/seen";
 import { Link, useLocation, useSearch } from "wouter";
-import type { EbookLocator, EbookRecord, ElementSummary, HighlightColor, HighlightItem } from "@think/shared";
+import type { EbookLocator, EbookRecord, ElementSummary, HighlightColor } from "@think/shared";
 import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/auth";
 import { lazyWithReload } from "../lazy-with-reload";
@@ -11,12 +11,13 @@ import { SearchDialog } from "../search/SearchDialog";
 import { summaryTarget, followTarget } from "../search/SearchResults";
 import { SearchIcon } from "../shell/icons";
 import { onSearchRequest } from "../shell/search-event";
-import { HighlightMenu } from "../highlights/HighlightMenu";
 import { readingOrder } from "../highlights/order";
-import { clipQuote, highlightFailure, useDocHighlights } from "../highlights/use-doc-highlights";
+import { clipQuote, useDocHighlights } from "../highlights/use-doc-highlights";
 import { PanelSlot } from "../space-panel/PanelSlot";
 import { useSpacePanel } from "../space-panel/use-space-panel";
-import { SendQuoteDialog } from "../reader/SendQuoteDialog";
+import { HighlightActions, useHighlightActions } from "../reading/HighlightActions";
+import { PageBox, ReaderFindBar, useReaderFind, ZoomButtons } from "../reading/bar";
+import { useReadingPlace } from "../reading/reading-place";
 import { useMedia } from "../ui/use-media";
 import { EbookSide, EbookToc, type EbookBacklinks, type EbookSideTab } from "./EbookSide";
 import { readBookColumns, rememberBookColumns } from "./book-columns";
@@ -24,8 +25,7 @@ import { Menu, type MenuItem } from "../ui/Menu";
 import { BoardIcon, MoreIcon, SideIcon, TreeIcon } from "../reader/icons";
 import { readLook, type EpubLook } from "./epub-look";
 import { createProgressSaver } from "./progress";
-import { findText } from "./find-text";
-import type { FindResult, ReaderControl, ReaderEvents, ReaderSelection, TocItem } from "./reader-types";
+import type { ReaderControl, ReaderEvents, ReaderSelection, TocItem } from "./reader-types";
 import { deviceStorage } from "../ui/device-storage";
 import { Loading } from "../ui/Loading";
 import { BACK, backTo } from "../shell/places";
@@ -35,7 +35,6 @@ import { change } from "../shell/transition";
 import { aheadOf, takeAheadOf } from "../shell/ahead";
 import { bookPageHref } from "./shelf";
 import { leaving } from "../ui/leaving";
-import { isImeKey } from "../ui/ime";
 
 // pdf.js comes with it, and only to read a PDF; foliate-js only to read an EPUB
 const PdfReader = lazyWithReload(() => import("./PdfReader"));
@@ -127,7 +126,6 @@ function EbookReader({ bookId }: { bookId: string }) {
   const [toc, setToc] = useState<TocItem[] | null>(null);
   const [pages, setPages] = useState<number | undefined>();
   const [page, setPage] = useState<number | undefined>();
-  const [pageDraft, setPageDraft] = useState<string | null>(null);
   const [scale, setScale] = useState<number | undefined>();
   // its table of contents at the left, 被提到 or 畫線 at the right; on a wide screen as left on this device
   const [columns] = useState(() => readBookColumns(deviceStorage()));
@@ -135,16 +133,9 @@ function EbookReader({ bookId }: { bookId: string }) {
   const [side, setSide] = useState<EbookSideTab | null>(() => (window.matchMedia?.(BOOK_PHONE).matches ? null : columns.side));
   // a space beside the book (never on a phone): its 目錄, 畫線 and 被提到 open over it
   const panel = useSpacePanel();
-  const [finding, setFinding] = useState(false);
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<FindResult | null>(null);
   const [barHidden, setBarHidden] = useState(false);
   const [searching, setSearching] = useState(false);
   const [selection, setSelection] = useState<ReaderSelection | null>(null);
-  /** words being sent to a space: a highlight drawn, or selected text made one as it is sent */
-  const [quoting, setQuoting] = useState<{ quote: string; highlight: HighlightItem | ((color: HighlightColor) => Promise<HighlightItem>) } | null>(null);
-  /** a drawn highlight tapped, and where its menu goes */
-  const [tapped, setTapped] = useState<{ id: string; at: { top: number; left: number } } | null>(null);
   // how far an EPUB is read, in whole percent (as shown): a PDF scrolling within a percent draws nothing again
   const [percent, setPercent] = useState<number | undefined>();
   // an EPUB's page in view, as the page of its chapter ("本章 3／12")
@@ -155,7 +146,6 @@ function EbookReader({ bookId }: { bookId: string }) {
   const mark = useMark(bookId);
   const control = useRef<ReaderControl | null>(null);
   const view = useRef<HTMLDivElement>(null);
-  const findBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -181,22 +171,11 @@ function EbookReader({ bookId }: { bookId: string }) {
   const drawn = useMemo(() => (Array.isArray(highlights.items) && book
     ? highlights.items.map((i) => i.highlight).filter((h) => h.doc?.id === book.id && h.locator?.kind === book.format)
     : []), [highlights.items, book?.id, book?.format]);
-  const tappedItem = tapped && Array.isArray(highlights.items) ? highlights.items.find((i) => i.highlight.id === tapped.id) : undefined;
   useTitle(book ? `${book.title} · Think Space` : t("books.booksPageTitle"));
 
   // where the book is read: a few seconds after a move, and at once as the page goes away (or is hidden, on a phone)
   const saver = useMemo(() => createProgressSaver((progress, keepalive) => api.recordProgress(bookId, progress, { keepalive })), [bookId]);
-  useEffect(() => {
-    const away = () => saver.flush(true);
-    const hidden = () => { if (document.visibilityState === "hidden") saver.flush(true); };
-    window.addEventListener("pagehide", away);
-    document.addEventListener("visibilitychange", hidden);
-    return () => {
-      window.removeEventListener("pagehide", away);
-      document.removeEventListener("visibilitychange", hidden);
-      saver.flush(true);
-    };
-  }, [saver]);
+  const place = useReadingPlace(saver, mark?.at);
 
   // the bar coming or going on a phone leaves the page where it was on the screen
   const barMoved = useRef<number | null>(null);
@@ -211,21 +190,7 @@ function EbookReader({ bookId }: { bookId: string }) {
   }, [barHidden]);
   const barShown = !phone || !barHidden;
 
-  const openFind = () => {
-    setFinding(true);
-    setFound(null);
-    if (phone && barHidden) toggleBar();
-    requestAnimationFrame(() => findBox.current?.select());
-  };
-  const closeFind = () => {
-    setFinding(false);
-    setFound(null);
-    control.current?.closeFind();
-  };
-  const find = (q: string, again = false, previous = false) => {
-    if (q.trim()) control.current?.find(q, { again, previous });
-    else { control.current?.closeFind(); setFound(null); }
-  };
+  const search = useReaderFind(control, () => { if (phone && barHidden) toggleBar(); });
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -234,7 +199,7 @@ function EbookReader({ bookId }: { bookId: string }) {
       if ((e.target as Element | null)?.closest?.(".space-panel-wrap")) return;
       const key = e.key.toLowerCase();
       // the browser's own find cannot see pages not drawn yet
-      if (key === "f") { e.preventDefault(); openFind(); }
+      if (key === "f") { e.preventDefault(); search.open(); }
       if (key === "k") { e.preventDefault(); setSearching(true); }
     };
     window.addEventListener("keydown", onKey);
@@ -262,10 +227,11 @@ function EbookReader({ bookId }: { bookId: string }) {
     panelWas.current = panel.open;
   }, [panel.open]);
 
-  // a passage opened from a quote card's mention is a look at it: where the book is read stays as it was, until the
-  // reader moves on from the passage's page (then each place is kept, as always)
-  const movedOn = useRef(false);
-  useEffect(() => { movedOn.current = false; }, [mark?.at]);
+  const unselect = () => {
+    control.current?.unselect?.();
+    setSelection(null);
+  };
+  const actions = useHighlightActions({ highlights, panel, unselect, onQuoted: () => setQuotedAt(Date.now()) });
 
   const events: ReaderEvents = {
     onReady(info) {
@@ -275,23 +241,22 @@ function EbookReader({ bookId }: { bookId: string }) {
     },
     onLocation(location) {
       // a highlight's menu sits where it was on the screen
-      setTapped(null);
+      actions.setTapped(null);
       readTo(bookId, location.fraction);
-      if (!location.atHighlight) movedOn.current = true;
-      if (movedOn.current) saver.record({ locator: location.locator, fraction: location.fraction });
+      if (place.keeps(location.atHighlight)) saver.record({ locator: location.locator, fraction: location.fraction });
       if (location.page !== undefined) setPage(location.page);
       setPercent(Math.floor(location.fraction * 100));
       setPageLabel(location.pageLabel);
       setChapter(location.chapter);
     },
-    onFind: setFound,
+    onFind: search.setFound,
     onScale: setScale,
     onSelect(selected) {
       setSelection(selected);
-      if (selected) setTapped(null);
+      if (selected) actions.setTapped(null);
     },
     onTap() { if (phone) toggleBar(); },
-    onHighlight(id, at) { setTapped({ id, at }); },
+    onHighlight(id, at) { actions.setTapped({ id, at }); },
     onFailed() { setFailed(true); },
   };
 
@@ -331,40 +296,11 @@ function EbookReader({ bookId }: { bookId: string }) {
       highlights.say(t("books.loadFailed"));
     }
   };
-  /** 送到…: the dialog asks where */
-  const send = (q: NonNullable<typeof quoting>) => setQuoting(q);
-  /** 放進白板 or 放進文章: into the board or article beside the book, when what is there can take it */
-  const takes = panel.panelTakes();
-  const put = (q: NonNullable<typeof quoting>) => {
-    const sending = panel.sendToPanel(q.highlight);
-    if (!sending) { setQuoting(q); return; }
-    if (typeof q.highlight === "function") unselect();
-    sending.then(
-      (item) => { if (item) { highlights.refresh(item.highlight.id); setQuotedAt(Date.now()); } },
-      (err) => highlights.say(highlightFailure(err, t(takes === "article" ? "reader.notPutInArticle" : "reader.notSent"))),
-    );
-  };
   /** selected text as a highlight of this book */
   const highlightOf = (s: ReaderSelection, color: HighlightColor) => ({
     quote: clipQuote(s.quote), color, doc: { kind: "book" as const, id: bookId }, locator: s.locator, where: s.where,
   });
-  const unselect = () => {
-    control.current?.unselect?.();
-    setSelection(null);
-  };
   const openSummary = (s: ElementSummary) => { if (s.status === "ok") followTarget(summaryTarget(s), navigate); };
-  const goToPage = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const n = Number(pageDraft);
-    if (Number.isInteger(n) && n >= 1) control.current?.goToPage?.(n);
-    setPageDraft(null);
-    e.currentTarget.querySelector("input")?.blur();
-  };
-  const onFindKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (isImeKey(e)) return;
-    if (e.key === "Enter") { e.preventDefault(); find(query, true, e.shiftKey); }
-    if (e.key === "Escape") { e.preventDefault(); closeFind(); }
-  };
 
   if (!book) {
     return (
@@ -412,29 +348,16 @@ function EbookReader({ bookId }: { bookId: string }) {
                     </button>
                   )}
                 </div>
-                {pages !== undefined && (
-                  <form className="book-page" onSubmit={goToPage}>
-                    <input aria-label={t("books.page")} inputMode="numeric" enterKeyHint="go" autoComplete="off"
-                      value={pageDraft ?? String(page ?? 1)} onChange={(e) => setPageDraft(e.target.value)}
-                      onFocus={(e) => { setPageDraft(e.target.value); e.target.select(); }} onBlur={() => setPageDraft(null)} />
-                    <span className="book-pages">/ {pages}</span>
-                  </form>
-                )}
-                {scale !== undefined && (
-                  <div className="book-zoom" role="group" aria-label={t("diagram.zoom")}>
-                    <button type="button" aria-label={t("diagram.zoomOut")} onClick={() => control.current?.zoom?.(-1)}>−</button>
-                    <span className="book-zoom-value">{scale}%</span>
-                    <button type="button" aria-label={t("diagram.zoomIn")} onClick={() => control.current?.zoom?.(1)}>+</button>
-                  </div>
-                )}
+                {pages !== undefined && <PageBox page={page} pages={pages} onGo={(n) => control.current?.goToPage?.(n)} />}
+                {scale !== undefined && <ZoomButtons scale={scale} onZoom={(step) => control.current?.zoom?.(step)} />}
                 {book.format === "epub" && pageLabel !== undefined && (
                   <span className="book-page-label" aria-label={t("books.page")}>{pageLabel}</span>
                 )}
                 {book.format === "epub" && percent !== undefined && (
                   <span className="book-percent" aria-label={t("books.readAt")}>{percent}%</span>
                 )}
-                <button type="button" className="book-tool" aria-label={t("books.findInBook")} aria-pressed={finding}
-                  onClick={() => (finding ? closeFind() : openFind())}><SearchIcon size={18} /></button>
+                <button type="button" className="book-tool" aria-label={t("books.findInBook")} aria-pressed={search.finding}
+                  onClick={search.toggle}><SearchIcon size={18} /></button>
                 <Menu className="book-more" label={t("reader.moreActions")} items={more}><MoreIcon /></Menu>
                 <span className="article-top-divider" aria-hidden="true" />
                 <button type="button" className="book-side-open layout-toggle" aria-label={t("books.sideLabel")} title={t("books.sideLabel")}
@@ -444,16 +367,7 @@ function EbookReader({ bookId }: { bookId: string }) {
                     aria-pressed={panel.open} onClick={() => { if (!panel.open) setSide(null); panel.toggle(); }}><BoardIcon /></button>
                 )}
               </header>
-              {finding && (
-                <div className="book-find" role="search">
-                  <input ref={findBox} type="search" aria-label={t("books.searchInBook")} placeholder={t("books.searchInBook")} value={query} autoFocus
-                    onChange={(e) => { setQuery(e.target.value); find(e.target.value); }} onKeyDown={onFindKey} />
-                  <span className="book-find-count" role="status">{findText(found, query)}</span>
-                  <button type="button" aria-label={t("books.prev")} disabled={!found?.total} onClick={() => find(query, true, true)}>↑</button>
-                  <button type="button" aria-label={t("books.next")} disabled={!found?.total} onClick={() => find(query, true, false)}>↓</button>
-                  <button type="button" className="ghost" aria-label={t("books.closeSearch")} onClick={closeFind}>×</button>
-                </div>
-              )}
+              {search.finding && <ReaderFindBar search={search} label={t("books.searchInBook")} />}
             </div>
           )}
           <div className="book-view" ref={view}>
@@ -477,27 +391,11 @@ function EbookReader({ bookId }: { bookId: string }) {
         )}
         {!phone && <PanelSlot panel={panel} />}
       </div>
-      {selection && !quoting && (
-        <HighlightMenu at={selection.button}
-          onColor={(color) => { highlights.add(highlightOf(selection, color)); unselect(); }}
-          onSend={() => send({ quote: selection.quote, highlight: (color) => highlights.create(highlightOf(selection, color)) })}
-          {...(takes ? { put: takes, onPut: () => put({ quote: selection.quote, highlight: (color) => highlights.create(highlightOf(selection, color)) }) } : {})} />
-      )}
-      {tapped && tappedItem && !selection && !quoting && (
-        <HighlightMenu at={tapped.at} color={tappedItem.highlight.color} onClose={() => setTapped(null)}
-          onColor={(color) => { highlights.recolor(tappedItem, color); setTapped(null); }}
-          onSend={() => { send({ quote: tappedItem.highlight.quote, highlight: tappedItem }); setTapped(null); }}
-          {...(takes ? { put: takes, onPut: () => { put({ quote: tappedItem.highlight.quote, highlight: tappedItem }); setTapped(null); } } : {})}
-          onDelete={() => { highlights.remove(tappedItem); setTapped(null); }} />
-      )}
-      {quoting && (
-        <SendQuoteDialog quote={quoting.quote} highlight={quoting.highlight} onClose={() => setQuoting(null)}
-          onSent={(item) => {
-            if (typeof quoting.highlight === "function") unselect();
-            highlights.refresh(item.highlight.id);
-            setQuotedAt(Date.now());
-          }} />
-      )}
+      <HighlightActions actions={actions} selected={selection && {
+        at: selection.button,
+        onColor(color) { highlights.add(highlightOf(selection, color)); unselect(); },
+        quoting: () => ({ quote: selection.quote, highlight: (color) => highlights.create(highlightOf(selection, color)) }),
+      }} />
       {highlights.notice && (
         <div ref={leaving} className="hl-toast" role="alert">
           {highlights.notice} <button type="button" className="link" onClick={highlights.dismiss}>{t("ui.close")}</button>
