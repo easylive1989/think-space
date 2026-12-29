@@ -40,6 +40,7 @@ export * from "./board-proposal";
 export * from "./mind-map";
 export * from "./mind-ops";
 export * from "./mind-draft";
+export * from "./mind-undo";
 export * from "./mind-reading";
 export * from "./loop-diagram";
 export * from "./loop-find";

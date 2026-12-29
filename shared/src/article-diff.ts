@@ -3,6 +3,7 @@
  * before and after as blocks (split at blank lines, never inside a code fence), and the runs of blocks that differ
  * (hunks). Compared by blocks, never by characters, so a long article stays quick.
  */
+import { blockRuns, pickBlocks, type BlockRun } from "./block-pick";
 
 /** an article's words as a proposal keeps them */
 export interface ArticleText { title: string; body: string }
@@ -43,33 +44,47 @@ export const articleBlocks = (body: string): string[] => rawBlocks(body).map(tri
 /** past this an LCS table is too big to be quick: the whole middle is one hunk */
 const TABLE_MAX = 4_000_000;
 
-/** the runs of blocks that differ between two bodies, in order */
-export function articleHunks(before: string, after: string): ArticleHunk[] {
-  const a = articleBlocks(before);
-  const b = articleBlocks(after);
+/** where two lists of blocks differ (proved: block-pick.ts), by their longest common part */
+function runsOf(a: readonly string[], b: readonly string[]): BlockRun[] {
   let head = 0;
   while (head < a.length && head < b.length && a[head] === b[head]) head++;
   let tail = 0;
   while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
   const x = a.slice(head, a.length - tail);
   const y = b.slice(head, b.length - tail);
-  if (!x.length && !y.length) return [];
   const n = x.length, m = y.length;
-  if (n * m > TABLE_MAX) return [{ at: head, removed: x, added: y }];
-  const table: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) table[i]![j] = x[i] === y[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
-  }
-  const hunks: ArticleHunk[] = [];
-  let open: ArticleHunk | null = null;
-  const hunk = (i: number) => (open ??= hunks[hunks.push({ at: head + i, removed: [], added: [] }) - 1]!);
+  if (!n && !m) return [];
+  /** how to walk both lists: 0 a block kept, 1 an old one goes, 2 a new one comes */
+  const steps: number[] = new Array<number>(head).fill(0);
   let i = 0, j = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && x[i] === y[j]) { open = null; i++; j++; }
-    else if (i < n && (j >= m || table[i + 1]![j]! >= table[i]![j + 1]!)) hunk(i).removed.push(x[i++]!);
-    else hunk(i).added.push(y[j++]!);
+  if (n * m <= TABLE_MAX) {
+    const table: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) table[i]![j] = x[i] === y[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+    }
+    while (i < n && j < m) {
+      if (x[i] === y[j]) { steps.push(0); i++; j++; }
+      else if (table[i + 1]![j]! >= table[i]![j + 1]!) { steps.push(1); i++; }
+      else { steps.push(2); j++; }
+    }
   }
-  return hunks;
+  for (; i < n; i++) steps.push(1);
+  for (; j < m; j++) steps.push(2);
+  for (let k = 0; k < tail; k++) steps.push(0);
+  return blockRuns(a, b, steps);
+}
+
+/** the runs of blocks that differ between two bodies, in order */
+export function articleHunks(before: string, after: string): ArticleHunk[] {
+  const a = articleBlocks(before);
+  const b = articleBlocks(after);
+  /** how far the new body's blocks are ahead of the old one's, before this run */
+  let ahead = 0;
+  return runsOf(a, b).map(({ at, removed, added }) => {
+    const from = at + ahead;
+    ahead += added - removed;
+    return { at, removed: a.slice(at, at + removed), added: b.slice(from, from + added) };
+  });
 }
 
 /** how many places a proposal changes: the body's hunks, and one more for another title */
@@ -85,24 +100,12 @@ export interface ArticlePick { title: boolean; hunks: readonly number[] }
  */
 export function articlePicked(before: ArticleText, after: ArticleText, pick: ArticlePick): ArticleText {
   const title = pick.title ? after.title : before.title;
-  const hunks = articleHunks(before.body, after.body);
-  const picked = new Set(pick.hunks.filter((i) => Number.isInteger(i) && i >= 0 && i < hunks.length));
-  if (picked.size === hunks.length) return { title, body: after.body };
+  const runs = runsOf(articleBlocks(before.body), articleBlocks(after.body));
+  const picked = new Set(pick.hunks.filter((i) => Number.isInteger(i) && i >= 0 && i < runs.length));
+  if (picked.size === runs.length) return { title, body: after.body };
   if (!picked.size) return { title, body: before.body };
-  const a = rawBlocks(before.body);
-  const b = rawBlocks(after.body);
-  const out: string[] = [];
-  let from = 0;
-  /** how far the new body's blocks are ahead of the old one's, before this hunk */
-  let ahead = 0;
-  hunks.forEach((hunk, i) => {
-    out.push(...a.slice(from, hunk.at));
-    if (picked.has(i)) out.push(...b.slice(hunk.at + ahead, hunk.at + ahead + hunk.added.length));
-    else out.push(...a.slice(hunk.at, hunk.at + hunk.removed.length));
-    from = hunk.at + hunk.removed.length;
-    ahead += hunk.added.length - hunk.removed.length;
-  });
-  out.push(...a.slice(from));
+  // the blocks as they are written: the same ones as compared, but for spaces at a line's end
+  const out = pickBlocks(rawBlocks(before.body), rawBlocks(after.body), runs, picked);
   const nl = lineEnd(before.body);
   const body = out.map((block) => block.replace(/\r$/, "")).join(nl + nl);
   // the article's last line end stays as it was

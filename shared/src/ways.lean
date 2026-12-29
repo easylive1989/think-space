@@ -174,3 +174,54 @@ theorem notIn_insert (nodes : Array String) (out : Std.HashSet String) (x : Stri
         simp [Std.HashSet.contains_insert, Ne.symm e]
       rw [same]
       omega
+
+/-! Looking at the nodes round and round, until each was looked at since the last change. -/
+
+/-- Of the nodes from `i` on, round and round, all but the next `toLook` are fine. -/
+def roundOf (nodes : Array String) (fine : String → Prop) (i toLook : Nat) : Prop :=
+  ∀ d, toLook ≤ d → d < nodes.size → fine nodes[(i + d) % nodes.size]!
+
+theorem roundOf_start (nodes : Array String) (fine : String → Prop) (i : Nat) : roundOf nodes fine i nodes.size :=
+  fun d h h' => absurd h (by omega)
+
+/-- One node on. -/
+theorem roundOf_step (nodes : Array String) (fine : String → Prop) (i toLook : Nat) (hi : i < nodes.size)
+    (pos : 0 < toLook) (h : roundOf nodes fine i toLook) (this : fine nodes[i]!) :
+    roundOf nodes fine (if i + 1 = nodes.size then 0 else i + 1) (toLook - 1) := by
+  intro d hd hd'
+  have on : ((if i + 1 = nodes.size then 0 else i + 1) + d) % nodes.size = (i + (d + 1)) % nodes.size := by
+    split
+    · rename_i e
+      rw [show i + (d + 1) = nodes.size + d by omega, Nat.add_mod_left, Nat.zero_add]
+    · rw [show i + 1 + d = i + (d + 1) by omega]
+  rw [on]
+  by_cases last : d + 1 = nodes.size
+  · rw [last, Nat.add_mod_right, Nat.mod_eq_of_lt hi]
+    exact this
+  · exact h (d + 1) (by omega) (by omega)
+
+theorem roundOf_all (nodes : Array String) (fine : String → Prop) (i : Nat) (hi : i < nodes.size ∨ nodes.size = 0)
+    (h : roundOf nodes fine i 0) (x : String) (there : x ∈ nodes) : fine x := by
+  obtain ⟨k, hk, e⟩ := Array.getElem_of_mem there
+  have := h ((k + nodes.size - i) % nodes.size) (by omega) (Nat.mod_lt _ (by omega))
+  rw [Nat.add_mod_mod, show i + (k + nodes.size - i) = k + nodes.size by omega, Nat.add_mod_right, Nat.mod_eq_of_lt hk,
+    getElem!_pos nodes k hk, e] at this
+  exact this
+
+/-- What gets less with every node looked at, and with every one added. -/
+def toSettleIn (nodes : Array String) (out : Std.HashSet String) (toLook : Nat) : Nat :=
+  notIn nodes out * (nodes.size + 1) + toLook
+
+theorem toSettleIn_more (nodes : Array String) (out : Std.HashSet String) (toLook : Nat) (x : String) (node : x ∈ nodes)
+    (new : out.contains x = false) : toSettleIn nodes (out.insert x) nodes.size < toSettleIn nodes out toLook := by
+  have := notIn_insert nodes out x node new
+  unfold toSettleIn
+  have : (notIn nodes (out.insert x) + 1) * (nodes.size + 1) ≤ notIn nodes out * (nodes.size + 1) :=
+    Nat.mul_le_mul_right _ this
+  rw [Nat.add_mul] at this
+  omega
+
+theorem toSettleIn_less (nodes : Array String) (out : Std.HashSet String) (toLook : Nat) (pos : 0 < toLook) :
+    toSettleIn nodes out (toLook - 1) < toSettleIn nodes out toLook := by
+  unfold toSettleIn
+  omega
