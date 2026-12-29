@@ -38,6 +38,7 @@ curl -fsSL https://raw.githubusercontent.com/githubnext/pdd-kit/main/scripts/ins
 | [server/src/domain/resent-files.ts](../server/src/domain/resent-files.ts) | AI 對話重送以前的附件時送哪些：某個附件會送，若且唯若它放得下（算上新訊息的附件，以及比它新而且會送的）；只要有重送，合計最多 20 個檔、20,000,000 bytes；每個附件都有答案。新訊息自己就超過上限時不重送，上限由別處擋。不包含 `pickResent` 怎麼把答案換成附件的 id |
 | [shared/src/mind-parents.ts](../shared/src/mind-parents.ts) | 心智圖的每個節點掛在哪：每個節點往上都連得到中心，所以不會有節點不見；中心以外的節點都掛在圖裡的節點上；上層在圖裡、自己也不在循環裡的節點，照它記的上層；其他的掛到中心。不包含一個循環只剪一處（`shared/test/mind-map.test.ts` 測），也不包含 `mindTree` 怎麼選中心、怎麼排順序 |
 | [shared/src/mind-declined.ts](../shared/src/mind-declined.ts) | 心智圖只同意部分提議時，還有哪些修改要一起不做：你拒絕的一定不做；白板原本沒有循環，寫入後也沒有；白板原本沒有節點掛在不存在的節點上，寫入後也沒有；只拒絕你選的就沒問題時，不會多拒絕別的。不包含 `declinedWith` 怎麼從提議與白板組出它的輸入，也不包含其他白板的規則（`shared/test/board-proposal.test.ts` 測） |
+| [server/src/domain/save-versions.ts](../server/src/domain/save-versions.ts) | 白板存檔時每個元素寫不寫、寫成第幾版：版本和伺服器不同的一定拒絕，相同的一定不拒絕；每次寫入版本剛好加一；`atomic` 時有一個被拒絕就全部不寫；沒被拒絕的一定會寫。不包含讀寫 SQLite，也不包含 `planSave` 怎麼把答案換成要寫的元素、別的白板的元素（`server/test/domain/canvas.test.ts` 測） |
 
 規則是函式上面的 `//@ ensures`，用到的定義與證明在旁邊的 `.spec.lean`、`.proof.lean`（`.types.lean`、`.def.lean` 是產生的，不要手改）。好幾個證明共用的引理在 `shared/src/ways.lean`（往上走的路、循環）。Lean 的設定在各個 workspace：`server/`、`shared/` 的 `lakefile.lean`、`lean-toolchain`；新的檔案要加進 `lakefile.lean` 的 `roots`。
 

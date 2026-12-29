@@ -1,6 +1,7 @@
 import type { ElementConflict, ElementInput, ElementKind, ElementRecord, SaveBatch } from "@think/shared";
 import { plainSticky } from "@think/shared";
 import { DomainError } from "./errors";
+import { saveVersions } from "./save-versions";
 
 /** an element on a space's canvas (sticky, markdown card, image, embed, shape, frame, arrow...) */
 export type CanvasElement = ElementRecord;
@@ -23,12 +24,6 @@ export interface SavePlan {
 }
 
 /**
- * The canvas's write rules: an element belongs to one space for good; every write bumps its version; with a base,
- * a change made to an older copy than the server's is refused instead of overwriting it; with atomic, one refusal
- * refuses the whole batch. stored holds the server's state of (at least) every id in the batch.
- * Throws DomainError("element_in_other_space") when an upsert names another space's element.
- */
-/**
  * Rectangle, ellipse and plain text cards are gone (2026-11-18): one sent by a tab opened before, or by an old undo,
  * is saved as the sticky note it became, so none comes back.
  */
@@ -37,51 +32,40 @@ export function withoutCardShapes(batch: SaveBatch): SaveBatch {
   return { ...batch, upserts: batch.upserts.map((u) => (u.kind === "sticky" && u.data && typeof u.data === "object" ? { ...u, data: plainSticky(u.data as { customData?: unknown }) } : u)) };
 }
 
+/**
+ * The canvas's write rules: an element belongs to one space for good; every write bumps its version; with a base,
+ * a change made to an older copy than the server's is refused instead of overwriting it; with atomic, one refusal
+ * refuses the whole batch. stored holds the server's state of (at least) every id in the batch. Which are written, and
+ * as which version, is proved (save-versions.ts).
+ * Throws DomainError("element_in_other_space") when an upsert names another space's element.
+ */
 export function planSave(spaceId: string, batch: SaveBatch, stored: ReadonlyMap<string, StoredVersion>): SavePlan {
-  const conflicts: ElementConflict[] = [];
-  const outdated = (id: string, existing: StoredVersion | undefined) => {
-    if (!batch.base || !existing || batch.base[id] === existing.version) return false;
-    conflicts.push({ id, version: existing.version, deleted: existing.deleted });
-    return true;
-  };
-  const checkOwner = (id: string, existing: StoredVersion | undefined) => {
-    if (existing && existing.spaceId !== spaceId) throw new DomainError("element_in_other_space", id);
-  };
-
-  if (batch.atomic && batch.base) {
-    // all or nothing: check every element before writing any of them
-    for (const input of batch.upserts) {
-      checkOwner(input.id, stored.get(input.id));
-      outdated(input.id, stored.get(input.id));
+  const ids = [...batch.upserts.map((u) => u.id), ...batch.deletes];
+  const upserts = batch.upserts.length;
+  const versions = new Map<string, number>();
+  const gone = new Set<string>();
+  ids.forEach((id, i) => {
+    const existing = stored.get(id);
+    if (!existing) return;
+    // another space's element: never written; one to delete is no element of this space, so there is nothing to delete
+    if (existing.spaceId !== spaceId) {
+      if (i < upserts) throw new DomainError("element_in_other_space", id);
+      return;
     }
-    for (const id of batch.deletes) {
-      const existing = stored.get(id);
-      if (existing?.spaceId === spaceId) outdated(id, existing);
-    }
-    if (conflicts.length > 0) return { upserts: [], deletes: [], conflicts, versions: {} };
-  }
-
-  // later writes in the batch see the earlier ones, as they would one at a time
-  const state = new Map(stored);
-  const plan: SavePlan = { upserts: [], deletes: [], conflicts, versions: {} };
-  for (const input of batch.upserts) {
-    const existing = state.get(input.id);
-    checkOwner(input.id, existing);
-    if (outdated(input.id, existing)) continue;
-    const version = existing ? existing.version + 1 : 1;
-    state.set(input.id, { ...existing, spaceId, version, deleted: false });
-    plan.upserts.push({ input, version });
-    plan.versions[input.id] = version;
-  }
-  for (const id of batch.deletes) {
-    const existing = state.get(id);
-    if (existing?.spaceId !== spaceId) continue;
-    if (outdated(id, existing) || existing.deleted) continue;
-    const version = existing.version + 1;
-    state.set(id, { ...existing, version, deleted: true });
-    plan.deletes.push({ id, version });
+    versions.set(id, existing.version);
+    if (existing.deleted) gone.add(id);
+  });
+  const base = new Map(Object.entries(batch.base ?? {}));
+  const answers = saveVersions(ids, upserts, versions, gone, base, batch.base !== undefined, batch.atomic === true && batch.base !== undefined);
+  const plan: SavePlan = { upserts: [], deletes: [], conflicts: [], versions: {} };
+  answers.forEach((version, i) => {
+    const id = ids[i]!;
+    if (version < 0) plan.conflicts.push({ id, version: versions.get(id)!, deleted: gone.has(id) });
+    if (version <= 0) return;
+    if (i < upserts) plan.upserts.push({ input: batch.upserts[i]!, version });
+    else plan.deletes.push({ id, version });
     plan.versions[id] = version;
-  }
+  });
   return plan;
 }
 

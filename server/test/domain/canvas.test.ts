@@ -36,6 +36,13 @@ describe("planSave", () => {
     expect(plan.versions).toEqual({ a: 2 });
   });
 
+  it("atomic: an element named twice is written both times or not at all", () => {
+    const plan = planSave("s1", { upserts: [el("a"), el("a")], deletes: [], base: { a: 1 }, atomic: true }, stored({ a: live(1) }));
+    expect(plan.conflicts).toEqual([]);
+    expect(plan.upserts.map((u) => u.version)).toEqual([2, 3]);
+    expect(plan.versions).toEqual({ a: 3 });
+  });
+
   it("atomic: one conflict writes nothing", () => {
     const plan = planSave("s1", { upserts: [el("a"), el("b")], deletes: [], base: { a: 1, b: 2 }, atomic: true },
       stored({ a: live(1), b: live(3) }));
