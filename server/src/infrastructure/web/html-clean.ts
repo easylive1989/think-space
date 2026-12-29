@@ -50,7 +50,11 @@ const MAX_DEPTH = 200;
 const RISKY_CSS = /@import|expression\s*\(|javascript:|vbscript:|-moz-binding|behavior\s*:|\\|<\/style/i;
 /** a font loaded from elsewhere: the page's fonts are the reader's own */
 const FONT_FACE = /@font-face\s*\{[^}]*\}/gi;
-const cleanCss = (css: string): string => (RISKY_CSS.test(css) ? "" : css.replace(FONT_FACE, ""));
+/** looked at as it is kept: a font taken out leaves a space, so what was around it does not join into something else */
+function cleanCss(css: string): string {
+  const kept = css.replace(FONT_FACE, " ");
+  return RISKY_CSS.test(kept) ? "" : kept;
+}
 
 const LINK = /^(?:https?:\/\/|mailto:)/i;
 const PICTURE = /^(?:https?:\/\/|\/api\/files\/|data:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml)[;,])/i;

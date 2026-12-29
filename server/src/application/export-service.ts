@@ -117,7 +117,7 @@ export function createExportService(deps: {
         continue;
       }
       await put(path, article.format === "html"
-        ? `<!doctype html>\n<html lang="zh-Hant"><head><meta charset="utf-8"><title>${escapeHtml(article.title)}</title></head><body>\n${withExportedFiles(article.body, path, links)}\n</body></html>\n`
+        ? `<!doctype html>\n<html lang="zh-Hant"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'none'"><title>${escapeHtml(article.title)}</title></head><body>\n${withExportedFiles(article.body, path, links)}\n</body></html>\n`
         : articleMarkdown(article, path, links));
     }
 

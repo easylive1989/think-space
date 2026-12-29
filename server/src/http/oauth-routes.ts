@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { AppDeps, AppEnv } from "./app";
 import { clientKey } from "./auth-routes";
-import { requireOwner } from "./space-routes";
+import { requireOwner, requireSession } from "./space-routes";
 import { smallBodyLimit } from "./validation";
 import { createLoginLimiter } from "../auth/rate-limit";
 import { OAuthError, type AuthorizeRequest } from "../application/oauth-service";
@@ -123,8 +123,9 @@ export function oauthRoutes({ services: { oauth }, config, now }: AppDeps) {
     }
   });
 
-  // the authorization page (web/src/pages/AuthorizePage.tsx) asks what it is about to allow, then says yes or no
-  routes.get("/authorize", requireOwner, (c) => {
+  // the authorization page (web/src/pages/AuthorizePage.tsx) asks what it is about to allow, then says yes or no: the
+  // owner's browser only, or a leaked API token could make itself a connection that outlives it
+  routes.get("/authorize", requireSession, (c) => {
     try {
       return c.json(oauth.check(requestOf(c.req.query()), mcpUrl(c)));
     } catch (err) {
@@ -132,7 +133,7 @@ export function oauthRoutes({ services: { oauth }, config, now }: AppDeps) {
     }
   });
 
-  routes.post("/authorize", requireOwner, smallBodyLimit, async (c) => {
+  routes.post("/authorize", requireSession, smallBodyLimit, async (c) => {
     let body: Record<string, unknown>;
     try { body = await c.req.json(); } catch { return c.json({ error: "invalid_request" }, 400); }
     if (body.decision !== "allow" && body.decision !== "deny") return c.json({ error: "invalid_request" }, 400);
@@ -150,7 +151,7 @@ export function oauthRoutes({ services: { oauth }, config, now }: AppDeps) {
     c.header("Cache-Control", "no-store");
     return c.json(oauth.connections());
   });
-  routes.delete("/connections/:id", requireOwner, (c) =>
+  routes.delete("/connections/:id", requireSession, (c) =>
     (oauth.disconnect(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not_found" }, 404)));
 
   return routes;

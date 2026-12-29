@@ -15,7 +15,7 @@ export const pdfPages = (body: string): string[] => (body ? body.split(PDF_PAGE_
 
 /** pages' words as kept: no control characters but line breaks, each page trimmed */
 export const pdfBody = (pages: readonly string[]): string =>
-  pages.map((p) => p.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").replace(/[ \t]+\n/g, "\n").trim()).join(PDF_PAGE_BREAK);
+  pages.map((p) => p.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").split("\n").map((line) => line.trimEnd()).join("\n").trim()).join(PDF_PAGE_BREAK);
 
 /** the words, a blank line between pages, to search and to read */
 export const pdfText = (body: string): string => pdfPages(body).filter((p) => p.trim()).join("\n\n");
@@ -27,5 +27,5 @@ export const pdfHasWords = (body: string): boolean => /\S/.test(body.replaceAll(
 export function articleWords(a: { body: string; format?: string | null }): string {
   if (a.format === "html") return htmlText(a.body);
   if (a.format === "pdf") return pdfText(a.body);
-  return plainText(markdownAsText(a.body));
+  return markdownAsText(plainText(a.body));
 }

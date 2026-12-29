@@ -54,13 +54,17 @@ describe("cleaning an HTML article", () => {
       <style>@import url(https://e.com/x.css); h1 { color: blue }</style>
       <style>p { background: url(\\6A avascript:x) }</style>
       <p style="width: expression(alert(1))">e</p><p style="color: green">g</p>`);
-    expect(html).toBe('<style> p { color: red }</style>\n      \n      \n      <p>e</p><p style="color: green">g</p>');
+    expect(html).toBe('<style>  p { color: red }</style>\n      \n      \n      <p>e</p><p style="color: green">g</p>');
   });
 
   it("never lets a style sheet end early", () => {
     const { html } = cleanHtml(`<style>p{}</style><p>x</p>`);
     expect(html).toBe("<style>p{}</style><p>x</p>");
     const tricky = cleanHtml(`<div title="</style><script>alert(1)</script>">a</div>`).html;
+    // a font taken out leaves no two halves to join into what was looked for before
+    expect(cleanHtml("<style><@font-face{}/style><img src=x onerror=alert(1)><script>alert(2)</script></style><p>x</p>").html).not.toMatch(/<\/style>\s*<(?:img|script)/i);
+    expect(cleanHtml(`<style>@im@font-face{}port "https://e.com/x.css"; p{}</style>`).html).not.toMatch(/@import/i);
+    expect(cleanHtml(`<style>@font-@font-face{}face{src:url(https://e.com/x)} p{}</style>`).html).not.toMatch(/@font-face/i);
     expect(tricky).toBe('<div title="&lt;/style&gt;&lt;script&gt;alert(1)&lt;/script&gt;">a</div>');
   });
 

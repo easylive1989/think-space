@@ -17,7 +17,9 @@ export const PICKER_TEXT_COLORS = ["red", "orange", "yellow", "green", "blue", "
  * Unknown color names are not markers, so a literal `{{` in ordinary text is left alone.
  * Inside a markdown table cell the separator is written `\|`, as for mentions.
  */
-export const COLOR_RE = new RegExp(`\\{\\{(${TEXT_COLORS.join("|")})\\\\?\\|((?:(?!\\}\\})[^\\n])+)\\}\\}`, "g");
+const OPENS = `\\{\\{(?:${TEXT_COLORS.join("|")})\\\\?\\|`;
+// (it ends where another begins, so a line full of ones never closed takes linear time)
+export const COLOR_RE = new RegExp(`\\{\\{(${TEXT_COLORS.join("|")})\\\\?\\|((?:(?!\\}\\}|${OPENS})[^\\n])+)\\}\\}`, "g");
 
 /** text with each colored span, and each span with a background (文字底色, text-background.ts), read as its words */
 export const colorsAsText = (text: string) =>

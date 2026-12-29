@@ -62,6 +62,8 @@ export function authRoutes({ config, now, sessions, account = PRIMARY_APP_ACCOUN
     const key = clientKey(c, config);
     if (limiter.isBlocked(key)) return c.json({ error: "too_many_attempts" }, 429);
     const body = await parseBody(c, z.object({ password: z.string() }));
+    // again, now that the body has come: guesses sent together all pass the first look, and nothing below waits
+    if (limiter.isBlocked(key)) return c.json({ error: "too_many_attempts" }, 429);
     // OWNER_PASSWORD is the primary account's, when it has one: without it (OWNER_EMAIL alone) every password is wrong
     if (!body || !account.primary || config.ownerPassword === null || !checkPassword(body.password, config.ownerPassword)) {
       limiter.recordFailure(key);

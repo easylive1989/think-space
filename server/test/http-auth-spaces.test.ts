@@ -35,6 +35,12 @@ describe("auth", () => {
     expect((await attempt(app, PASSWORD)).status).toBe(204);
   });
 
+  it("counts guesses sent at the same time", async () => {
+    const { app } = makeApp();
+    const answers = await Promise.all(Array.from({ length: 20 }, (_, i) => attempt(app, i === 19 ? PASSWORD : "nope")));
+    expect(answers.map((r) => r.status)).toEqual([...Array(5).fill(401), ...Array(15).fill(429)]);
+  });
+
   it("keys the limiter on the address our proxy appended, not a spoofed first value", async () => {
     const { app } = makeApp();
     for (let i = 0; i < 5; i++) await attempt(app, "nope", `10.0.0.${i}, 9.9.9.9`);

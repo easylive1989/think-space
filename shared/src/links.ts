@@ -6,7 +6,8 @@ import type { EbookFormat, ElementInput, ElementKind, HighlightColor, HighlightD
  * which empties labels of mentions they may not see: `[[<id>|]]`.
  */
 // inside a markdown table cell the separator is written \| (a bare | would end the cell)
-export const MENTION_RE = /\[\[([A-Za-z0-9_-]{1,64})\\?\|([^\]]*)\]\]/g;
+// a label ends where another mention begins, so text full of ones never closed takes linear time
+export const MENTION_RE = /\[\[([A-Za-z0-9_-]{1,64})\\?\|([^\][]*(?:\[(?!\[)[^\][]*)*)\]\]/g;
 
 /** text with each mention read as its name, as people see it */
 export const mentionsAsNames = (text: string) => text.replace(MENTION_RE, (_, _id: string, label: string) => label);
