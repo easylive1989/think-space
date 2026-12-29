@@ -81,7 +81,7 @@ async function loginGone(h: Harness) {
   await board.getByRole("button", { name: "新增便利貼" }).click();
   await board.locator(".card-editor .tiptap").fill("過期時貼的");
   await board.keyboard.press("Escape");
-  await visible(syncLight(board, "error").and(board.locator('[aria-label*="請重新登入"]')));
+  await visible(syncLight(board, "blocked").and(board.locator('[aria-label*="請重新登入"]')));
   equal(await boardTexts(h, s), [], "nothing reached the server");
 
   // signed in again in the same browser: the open board saves by itself, the article's words are there to be saved

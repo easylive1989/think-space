@@ -1,25 +1,16 @@
 import { DIAGRAM_PHONE } from "../diagram/phone";
-import { copyBoardLink, useBoardOpen, useIdleLoad, useNotice } from "../diagram/board-page";
+import { useBoardOpen, useNotice } from "../diagram/board-page";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { useLocation } from "wouter";
 import {
   FOLDER_COLORS, MENTION_RE, mindNodesOf, mindOutline, mindTree, newElementId, parseOutline,
-  type AgentJob, type MindColor, type MindNode, type MindTree, type SpaceGroupRecord,
+  type AgentJob, type MindColor, type MindNode, type MindTree,
 } from "@think/shared";
-import { api } from "../api/client";
 import { useAuth } from "../auth/auth";
-import { CanvasTitle } from "../canvas/CanvasTitle";
-import { CanvasNav } from "../canvas/CanvasNav";
-import { InfoPanel, type InfoTab } from "../canvas/InfoPanel";
-import { saveSpaceChange } from "../canvas/space-save";
-import { EditSpaceDialog, type SpacePatch } from "../pages/EditSpaceDialog";
+import type { InfoTab } from "../canvas/InfoPanel";
 import type { SpaceElements } from "../pages/space-load";
 import type { BoardPanel } from "../space-panel/board-panel";
 import type { QueueAdapter } from "../save/element-queue";
-import { SearchDialog } from "../search/SearchDialog";
-import { onSearchRequest } from "../shell/search-event";
-import { SyncLight } from "../shell/SyncLight";
 import { Menu } from "../ui/Menu";
 import { useMedia } from "../ui/use-media";
 import { compose, createMindDoc, sameNode, type LocalNode } from "./mind-doc";
@@ -28,8 +19,8 @@ import { agentWrites, agentWriteText } from "./agent-writes";
 import { afterRemoval } from "./navigate";
 import { mergeRemote } from "./remote";
 import type { Drop } from "./drop";
-import { typeAhead } from "../diagram/early-keys";
-import type { EditEnd } from "../diagram/NodeEditor";
+import { DiagramDialogs, DiagramHead, useBoardClipboard, useDiagramFrame, useInitialFocus, ZoomTools } from "../diagram/DiagramFrame";
+import { useNodeEditing } from "../diagram/use-node-editing";
 import { useBoardSync } from "../diagram/use-board-sync";
 import { reviewItems } from "../diagram/board-review";
 import { useDiagramAgent } from "../diagram/use-diagram-agent";
@@ -37,7 +28,6 @@ import {
   addChild, addSibling, invert, moveBranch, pasteOutline, removeBranches, setColor, setFolded, setLayout, setText,
   shiftBranch, topmost, type Change,
 } from "./tree-ops";
-import { BACK, backTo } from "../shell/places";
 import { t } from "../i18n";
 import { Segmented } from "../ui/Segmented";
 
@@ -48,10 +38,6 @@ import { Segmented } from "../ui/Segmented";
  * With `panel` it is the panel beside what is read instead (docs/superpowers/specs/2026-11-26-mindmap-reading-panel-design.md):
  * no ←, the ribbon's 搜尋 left to the page, what it opens going through the panel.
  */
-
-/** the editor's code, once loaded (it is loaded while the page is idle, so the first key typed already has it) */
-let editorModule: typeof import("../diagram/NodeEditor") | null = null;
-const loadEditor = () => import("../diagram/NodeEditor").then((m) => { editorModule = m; return m; });
 
 const MIND_COLOR_LABEL: Record<MindColor, string> = {
   red: t("mind.colorRed"), orange: t("mind.colorOrange"), yellow: t("mind.colorYellow"), green: t("mind.colorGreen"), blue: t("mind.colorBlue"), purple: t("mind.colorPurple"), pink: t("mind.colorPink"),
@@ -88,25 +74,12 @@ function foldsAbove(tree: MindTree<MindNode>, id: string): string[] {
   return out;
 }
 
-interface Editing {
-  id: string;
-  select: "all" | "end";
-  /** what made the node for this edit (it goes again if nothing is typed) */
-  created: Change[];
-  /** the node as it was when the edit started */
-  start: MindNode;
-  /** the words to start from, when they are not the node's (a key typed before the editor's code was there) */
-  text?: string;
-  nonce: number;
-}
-
 /** while a proposal is looked at: nothing is selected, no key edits */
 const NONE: readonly string[] = [];
 const noop = () => {};
 
 export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: BoardPanel }) {
   const { owner } = useAuth();
-  const [, navigate] = useLocation();
   const space = data.space;
   const [doc] = useState(() => createMindDoc(mindNodesOf(data.elements)));
   useSyncExternalStore(doc.subscribe, doc.version);
@@ -116,20 +89,9 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
 
   // ---- where the page starts: ?focus=<node> selects a node and opens the folds it is behind (this time only); in a
   // panel, the panel says (the address is the page's beside it)
-  const [initialFocus] = useState(() => {
-    const id = panel ? panel.focus : new URLSearchParams(window.location.search).get("focus");
-    return id && tree?.byId.has(id) ? id : null;
-  });
-  // the link has done its work: a reload shows the map as it is
-  useEffect(() => {
-    if (!panel && new URLSearchParams(window.location.search).has("focus")) history.replaceState(history.state, "", window.location.pathname);
-  }, [panel]);
+  const initialFocus = useInitialFocus(panel, (id) => !!tree?.byId.has(id));
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(initialFocus && tree ? foldsAbove(tree, initialFocus) : []));
   const [selected, setSelectedState] = useState<string[]>(() => (initialFocus && owner ? [initialFocus] : []));
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const editingRef = useRef<Editing | null>(null);
-  editingRef.current = editing;
-  const [editorReady, setEditorReady] = useState(!!editorModule);
   const [zoom, setZoom] = useState(1);
   const { notice, showNotice } = useNotice();
 
@@ -141,16 +103,45 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
   const active = shown.at(-1) ?? null;
   const setSelected = useCallback((ids: string[]) => setSelectedState(ids), []);
 
-  // the editor's code, loaded while nothing else is going on
-  useIdleLoad(owner, !!editorModule, () => void loadEditor().then(() => setEditorReady(true), () => {}));
-
-  // ---- the space itself (its name and group, which the edit dialog changes)
-  const [info, setInfo] = useState(space);
-  const [editingSpace, setEditingSpace] = useState(false);
-  const [groups, setGroups] = useState<SpaceGroupRecord[]>([]);
-  useEffect(() => { if (owner) api.listGroups().then(setGroups, () => {}); }, [owner]);
-  const [searching, setSearching] = useState(false);
+  const frame = useDiagramFrame(space, owner, !!panel);
   const [infoPanel, setInfoPanel] = useState<InfoTab | null>(null);
+
+  const nodeEdit = useNodeEditing<MindNode, Change>({
+    owner, spaceId: space.id, editorClass: "mind-editor", wordsClass: "mind-words",
+    node: (id) => { const n = doc.get(id); return n && !n.deleted ? plain(n) : null; },
+    onStart: (id) => setSelectedState([id]),
+    write(id, text) {
+      const tree = doc.tree();
+      if (tree) doc.apply(setText(tree, id, text), { history: false });
+    },
+    settle(e, how, text) {
+      const now = doc.get(e.id);
+      const tree = doc.tree();
+      if (!now || now.deleted || !tree) return how;
+      // what the edit made besides the node (its parent unfolded, its siblings' keys) and was changed elsewhere since is
+      // neither taken back nor kept for 復原: either would put the old copy back over what was written there
+      const made = e.created.filter((c) => {
+        const n = doc.get(c.id);
+        return c.id === e.id || sameNode(n && !n.deleted ? plain(n) : null, c.after);
+      });
+      if (how === "cancel" || (text.trim() === "" && e.created.length > 0)) {
+        // as it was before: a node made for this edit goes again
+        doc.apply(invert(compose([...made, { id: e.id, before: e.start, after: plain(now) }])), { history: false });
+        if (e.created.length && e.start.data.parent) setSelectedState([e.start.data.parent]);
+        return how === "tab" ? "commit" : how;
+      }
+      // spaces around the words (a mention picked last leaves one) are not kept
+      doc.apply(setText(tree, e.id, text === e.start.text ? text : text.trim()), { history: false });
+      doc.record([...made, { id: e.id, before: e.start, after: plain(doc.get(e.id)!) }]);
+      return how;
+    },
+    after(id, how) {
+      // its words were not saved, changed elsewhere meanwhile: the server's copy comes in now the edit is over
+      sync.editEnded(id);
+      if (how !== "outside") focusView();
+      if (how === "tab" && doc.get(id) && !doc.get(id)!.deleted) addAndEdit((tree, next) => addChild(tree, id, next));
+    },
+  });
 
   // ---- AI 生成 (docs/superpowers/specs/2026-11-26-mindmap-ai-connector-design.md 3.2): the agent writes the map on the
   // server; each write (and each undo) is taken in as it lands, and with the panel shut a toast says what it did
@@ -165,7 +156,7 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
       const wrote = agentWrites(job, (id) => tree.byId.has(id));
       // what it added, or else what it changed; never while a node is being typed in
       const pick = wrote.added.length ? wrote.added : wrote.changed;
-      if (pick.length && !editingRef.current) showNodes(tree, pick);
+      if (pick.length && !nodeEdit.now()) showNodes(tree, pick);
       return agentWriteText(wrote);
     },
     undoRefused: t("mind.undoStale"),
@@ -174,23 +165,16 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
   });
 
   // ---- saving, and what was changed elsewhere (another tab, the think CLI, AI 生成): taken in, nothing to reload
-  /** what is being typed: its words (null when nothing is), what puts them in the map, and what ends the edit; set below */
-  const editorText = useRef<() => string | null>(() => null);
-  const syncEditor = useRef<() => void>(() => {});
-  const endEditRef = useRef<(how: EditEnd, text: string) => void>(() => {});
   const sync = useBoardSync<MindNode>({
     data, owner, panel, doc, adapter: mindAdapter, merge: mergeRemote,
-    editing: () => editingRef.current?.id ?? null,
-    syncEditor: () => syncEditor.current(),
-    endEditOnLeave: () => {
-      const e = editingRef.current;
-      if (e) endEditRef.current("outside", editorText.current() ?? e.text ?? e.start.text);
-    },
+    editing: () => nodeEdit.now()?.id ?? null,
+    syncEditor: nodeEdit.sync,
+    endEditOnLeave: nodeEdit.finish,
     conflictNotice: (n) => t("mind.remoteChanged", { n }),
     lostConfirm: (n) => t("mind.remoteLeave", { n }),
     showNotice,
     beforePull: () => ai.recheck(),
-    onSpace: (s) => setInfo((i) => ({ ...i, name: s.name, groupId: s.groupId })),
+    onSpace: frame.onSpace,
   });
   const { queue, watch, flushAll, mayLeave, go } = sync;
 
@@ -212,10 +196,6 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     view.current?.centre(ids[0]!);
   };
 
-  // the ribbon's 搜尋 opens this map's own search (in a panel, the page beside it has its own)
-  const inPanel = !!panel;
-  useEffect(() => (owner && !inPanel ? onSearchRequest(() => setSearching(true)) : undefined), [owner, inPanel]);
-
   /** a node of this map: selected, the folds above it opened this time, and brought to the middle */
   const focusNode = useCallback((id: string) => {
     const tree = doc.tree();
@@ -229,10 +209,6 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
 
   const { onMention, openSummary, openSearchResult } = useBoardOpen(space.id, focusNode, go);
 
-  const copyLink = () => copyBoardLink(space.id, showNotice);
-  const saveSpace = (patch: SpacePatch) => saveSpaceChange(watch, info, () => api.updateSpace(space.id, patch));
-  const goBack = async () => { if (await mayLeave()) navigate(backTo("/spaces"), { state: BACK }); };
-
   // ---- changing the map
   const focusView = () => view.current?.focus();
   const apply = (changes: readonly Change[] | null, select?: string[]) => {
@@ -242,13 +218,6 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     return true;
   };
 
-  const startEdit = (id: string, select: "all" | "end", created: Change[] = [], text?: string) => {
-    const node = doc.get(id);
-    if (!node || node.deleted) return;
-    setEditing({ id, select, created, start: plain(node), text, nonce: Date.now() });
-    setSelectedState([id]);
-    if (!editorModule) void loadEditor().then(() => setEditorReady(true), () => {});
-  };
   /** a new node (made without a step of its own: the edit that follows records it), then typing in it */
   const addAndEdit = (make: (tree: MindTree<LocalNode>, id: string) => Change[]) => {
     const tree = doc.tree();
@@ -257,52 +226,8 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     const created = make(tree, id);
     if (!created.some((c) => c.id === id)) return;
     doc.apply(created, { history: false });
-    startEdit(id, "end", created);
+    nodeEdit.start(id, "end", created);
   };
-
-  const syncText = useCallback((text: string) => {
-    const e = editingRef.current;
-    const tree = doc.tree();
-    if (!e || !tree) return;
-    doc.apply(setText(tree, e.id, text), { history: false });
-  }, [doc]);
-  syncEditor.current = () => {
-    const text = editorText.current();
-    if (text !== null) syncText(text);
-  };
-
-  const endEdit = useCallback((how: EditEnd, text: string) => {
-    const e = editingRef.current;
-    if (!e) return;
-    editingRef.current = null;
-    editorText.current = () => null;
-    setEditing(null);
-    const now = doc.get(e.id);
-    const tree = doc.tree();
-    // what the edit made besides the node (its parent unfolded, its siblings' keys) and was changed elsewhere since is
-    // neither taken back nor kept for 復原: either would put the old copy back over what was written there
-    const made = e.created.filter((c) => {
-      const n = doc.get(c.id);
-      return c.id === e.id || sameNode(n && !n.deleted ? plain(n) : null, c.after);
-    });
-    if (now && !now.deleted && tree) {
-      if (how === "cancel" || (text.trim() === "" && e.created.length > 0)) {
-        // as it was before: a node made for this edit goes again
-        doc.apply(invert(compose([...made, { id: e.id, before: e.start, after: plain(now) }])), { history: false });
-        if (e.created.length && e.start.data.parent) setSelectedState([e.start.data.parent]);
-        if (how === "tab") how = "commit";
-      } else {
-        // spaces around the words (a mention picked last leaves one) are not kept
-        doc.apply(setText(tree, e.id, text === e.start.text ? text : text.trim()), { history: false });
-        doc.record([...made, { id: e.id, before: e.start, after: plain(doc.get(e.id)!) }]);
-      }
-    }
-    // its words were not saved, changed elsewhere meanwhile: the server's copy comes in now the edit is over
-    sync.editEnded(e.id);
-    if (how !== "outside") focusView();
-    if (how === "tab" && doc.get(e.id) && !doc.get(e.id)!.deleted) addAndEdit((tt, id) => addChild(tt, e.id, id));
-  }, [doc, queue]);
-  endEditRef.current = endEdit;
 
   const undo = () => {
     const back = doc.undo();
@@ -323,14 +248,16 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     setSelectedState([parent && tree.byId.has(parent) ? parent : tree.root.id]);
   };
 
-  const remove = () => {
-    const tree = doc.tree();
-    if (!tree) return;
-    const ids = topmost(tree, shown).filter((id) => id !== tree.root.id);
+  /** these gone, with their branches: one beside them is selected */
+  const removeNodes = (tree: MindTree<LocalNode>, ids: string[]) => {
     if (!ids.length) return;
     const layout = view.current?.layout();
     const next = layout ? afterRemoval(layout, ids) : null;
     if (apply(removeBranches(tree, ids))) setSelectedState(next && doc.tree()?.byId.has(next) ? [next] : [tree.root.id]);
+  };
+  const remove = () => {
+    const tree = doc.tree();
+    if (tree) removeNodes(tree, topmost(tree, shown).filter((id) => id !== tree.root.id));
   };
 
   const fold = useCallback((id: string, folded: boolean) => {
@@ -368,11 +295,7 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     const mod = e.metaKey || e.ctrlKey;
     const tree = doc.tree();
     if (!owner || !tree) return;
-    if (editingRef.current) {
-      // (once it is there the editor has the keyboard: this is only while its code is on the way)
-      if (!editorReady) { editingRef.current = typeAhead(editingRef.current, e); setEditing(editingRef.current); }
-      return;
-    }
+    if (nodeEdit.takesKey(e)) return;
     if (mod && (e.key === "z" || e.key === "Z")) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (mod && (e.key === "y" || e.key === "Y")) { e.preventDefault(); redo(); return; }
     if (mod) return;
@@ -385,7 +308,7 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     }
     if (e.key === "Tab" && !e.shiftKey && !e.altKey) { e.preventDefault(); addAndEdit((tt, id) => addChild(tt, at, id)); return; }
     if (e.key === "Enter" && !e.altKey) { e.preventDefault(); addAndEdit((tt, id) => addSibling(tt, at, id)); return; }
-    if (e.key === "F2") { e.preventDefault(); startEdit(at, "end"); return; }
+    if (e.key === "F2") { e.preventDefault(); nodeEdit.start(at, "end"); return; }
     if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); remove(); return; }
     if (e.key === " " && !e.altKey) {
       e.preventDefault();
@@ -403,44 +326,32 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     }
     // a key that types: the editor opens on it in this same keydown and takes the key, replacing the words
     if ((e.key.length === 1 && !e.altKey) || e.key === "Process") {
-      if (!editorModule) {
+      if (!nodeEdit.loaded()) {
         e.preventDefault();
-        startEdit(at, "end", [], e.key === "Process" ? undefined : e.key);
+        nodeEdit.start(at, "end", [], e.key === "Process" ? undefined : e.key);
         return;
       }
-      flushSync(() => startEdit(at, "all"));
+      flushSync(() => nodeEdit.start(at, "all"));
     }
   };
 
   // ---- the clipboard: a branch as an indented list (anything else takes it as text); a list pasted as branches
-  const mapHasFocus = () => !editingRef.current && !!document.activeElement?.closest(".mind-viewport");
   const clip = useRef({ shown, active });
   clip.current = { shown, active };
-  useEffect(() => {
-    if (!owner) return;
-    const copy = (e: ClipboardEvent, cut: boolean) => {
+  useBoardClipboard(owner, {
+    hasFocus: () => !nodeEdit.now() && !!document.activeElement?.closest(".mind-viewport"),
+    onCopy(e, cut) {
       const tree = doc.tree();
-      if (!mapHasFocus() || !tree || !clip.current.shown.length) return;
+      if (!tree || !clip.current.shown.length) return;
       const from = topmost(tree, clip.current.shown);
       e.clipboardData?.setData("text/plain", mindOutline(tree, { from }));
       e.preventDefault();
-      if (cut) {
-        const ids = from.filter((id) => id !== tree.root.id);
-        const layout = view.current?.layout();
-        const next = layout && ids.length ? afterRemoval(layout, ids) : null;
-        if (doc.tree() && ids.length) {
-          doc.apply(removeBranches(tree, ids));
-          setSelectedState(next && doc.tree()?.byId.has(next) ? [next] : [tree.root.id]);
-        }
-      }
-    };
-    const onCopy = (e: ClipboardEvent) => copy(e, false);
-    const onCut = (e: ClipboardEvent) => copy(e, true);
-    const onPaste = (e: ClipboardEvent) => {
+      if (cut) removeNodes(tree, from.filter((id) => id !== tree.root.id));
+    },
+    onPaste(e) {
       const tree = doc.tree();
-      if (!mapHasFocus() || !tree) return;
-      const text = e.clipboardData?.getData("text/plain") ?? "";
-      const { items, truncated } = parseOutline(text);
+      if (!tree) return;
+      const { items, truncated } = parseOutline(e.clipboardData?.getData("text/plain") ?? "");
       if (!items.length) return;
       e.preventDefault();
       const under = clip.current.active ?? tree.root.id;
@@ -449,16 +360,8 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
       doc.apply(changes);
       setSelectedState(tops.length ? tops : [under]);
       if (truncated) showNotice(t("mind.pasteMax"));
-    };
-    document.addEventListener("copy", onCopy);
-    document.addEventListener("cut", onCut);
-    document.addEventListener("paste", onPaste);
-    return () => {
-      document.removeEventListener("copy", onCopy);
-      document.removeEventListener("cut", onCut);
-      document.removeEventListener("paste", onPaste);
-    };
-  }, [owner, doc, showNotice]);
+    },
+  });
 
   // a proposal looked at: the map as proposed (folded branches open), each change marked, nothing edited meanwhile
   const reviewing = ai.review?.proposal;
@@ -472,12 +375,6 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
   const activeHasKids = !!active && tree.childrenOf.has(active);
   const activeOpen = !!activeNode && (!activeNode.data.folded || open.has(active!));
   const mindLayout = tree.root.data.layout;
-
-  const Editor = editorReady ? editorModule?.default : undefined;
-  const editor = editing && (Editor ? (
-    <Editor key={`${editing.id}:${editing.nonce}`} className="mind-editor" initialText={editing.text ?? editing.start.text} select={editing.text === undefined ? editing.select : "end"}
-      spaceId={space.id} onSync={syncText} onEnd={endEdit} onText={(read) => { editorText.current = read; }} />
-  ) : <span className="mind-words">{editing.text ?? editing.start.text}</span>);
 
   const tools = (
     // a click on a tool leaves the keyboard on the map (a menu takes it while it is open)
@@ -503,43 +400,24 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
         <button type="button" className="sm" onClick={() => fold(active!, activeOpen)}>{activeOpen ? t("mind.fold") : t("mind.unfold")}</button>
       )}
       <button type="button" className="sm" onClick={() => view.current?.fit()}>{t("diagram.showAll")}</button>
-      <div className="mind-zoom" role="group" aria-label={t("diagram.zoom")}>
-        <button type="button" className="icon-only sm" aria-label={t("diagram.zoomOut")} title={t("diagram.zoomOut")} onClick={() => view.current?.zoomBy(1 / 1.2)}>−</button>
-        <span aria-live="polite">{Math.round(zoom * 100)}%</span>
-        <button type="button" className="icon-only sm" aria-label={t("diagram.zoomIn")} title={t("diagram.zoomIn")} onClick={() => view.current?.zoomBy(1.2)}>{t("diagram.plus")}</button>
-      </div>
+      <ZoomTools className="mind-zoom" zoom={zoom} view={view} />
     </div>
   );
 
   return (
     <div ref={pageEl} className={`canvas-page mind-page${panel ? " in-panel" : ""}${owner ? "" : " visitor"}${reviewing ? " diagram-reviewing" : ""}`}>
       <MindMapView ref={view} tree={proposedTree ?? tree} spaceId={space.id} editable={owner && !reviewing} selected={reviewing ? NONE : shown} onSelect={reviewing ? noop : setSelected}
-        editing={editing?.id ?? null} editor={editor} open={allOpen ?? open} onFold={fold} onKeyDown={reviewing ? noop : onKeyDown}
-        onEdit={(id) => startEdit(id, "end")} onDrop={moveTo} onMention={onMention} onZoom={setZoom} initialFocus={initialFocus} remember={!panel}
+        editing={nodeEdit.editing?.id ?? null} editor={nodeEdit.element} open={allOpen ?? open} onFold={fold} onKeyDown={reviewing ? noop : onKeyDown}
+        onEdit={(id) => nodeEdit.start(id, "end")} onDrop={moveTo} onMention={onMention} onZoom={setZoom} initialFocus={initialFocus} remember={!panel}
         />
-      <div className="mind-head" ref={headEl}>
-        <div className="canvas-head">
-          <div className="canvas-title">
-            {owner && !panel && <button className="back" aria-label={t("diagram.allBoards")} title={t("diagram.allBoards")} onClick={() => void goBack()}>←</button>}
-            <CanvasTitle spaceName={info.name} compact={!!panel} groupName={owner ? groups.find((g) => g.id === info.groupId)?.name : undefined}
-              onEdit={owner ? () => setEditingSpace(true) : undefined}
-              onCopyLink={owner && !__TRIAL__ ? () => void copyLink() : undefined}
-              // the tools have them, except on a phone
-              onShowAll={phone ? () => view.current?.fit() : undefined}
-              />
-            {owner && !panel && <SyncLight placement="canvas" />}
-          </div>
-          <CanvasNav onSearch={owner ? () => setSearching(true) : undefined}
-            onToggleInfo={owner ? () => setInfoPanel((open) => (open ? null : active ? "card" : "space")) : undefined} />
-        </div>
-        {!phone && tools}
-      </div>
+      <DiagramHead className="mind-head" frame={frame} headEl={headEl} phone={phone} tools={tools} showNotice={showNotice} mayLeave={mayLeave}
+        onShowAll={() => view.current?.fit()} onToggleInfo={() => setInfoPanel((open) => (open ? null : active ? "card" : "space"))} />
       {notice && <div className={`notice mind-notice${notice.ok ? " ok" : " warn"}`} role="status">{notice.text}</div>}
-      {owner && phone && active && !editing && (
+      {owner && phone && active && !nodeEdit.editing && (
         <div className="mind-phone-bar" role="toolbar" aria-label={t("diagram.node")}>
           <button type="button" onClick={() => addAndEdit((tt, id) => addChild(tt, active, id))}>{t("mind.addChild")}</button>
           <button type="button" onClick={() => addAndEdit((tt, id) => addSibling(tt, active, id))}>{t("mind.addSibling")}</button>
-          <button type="button" onClick={() => startEdit(active, "end")}>{t("diagram.edit")}</button>
+          <button type="button" onClick={() => nodeEdit.start(active, "end")}>{t("diagram.edit")}</button>
           <button type="button" disabled={active === tree.root.id} onClick={remove}>{t("ui.delete")}</button>
           {activeHasKids && <button type="button" onClick={() => fold(active, activeOpen)}>{activeOpen ? t("mind.fold") : t("mind.unfold")}</button>}
         </div>
@@ -554,16 +432,9 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
         },
         onShow: showAgentJob,
       })}
-      {editingSpace && (
-        <EditSpaceDialog space={info} groups={groups} save={saveSpace} onClose={() => setEditingSpace(false)}
-          onSaved={(saved) => { setInfo(saved); setEditingSpace(false); }} />
-      )}
-      {searching && <SearchDialog onClose={() => setSearching(false)} onOpen={(target) => void openSearchResult(target)} here={space.id} />}
-      {owner && infoPanel && (
-        <InfoPanel tab={infoPanel} onTab={setInfoPanel} elementId={shown.length === 1 ? active : null} shareable={false}
-          spaceId={space.id} refreshKey={sync.lastSavedAt} onOpen={(s) => void openSummary(s, s.id)} onGo={() => {}}
-          onClose={() => setInfoPanel(null)} under={panel ? "stacked" : "row"} items={{ tab: t("diagram.thisNode"), pick: t("diagram.pickNode"), arrows: false }} />
-      )}
+      <DiagramDialogs frame={frame} watch={watch} refreshKey={sync.lastSavedAt} infoTab={infoPanel} onInfoTab={setInfoPanel}
+        elementId={shown.length === 1 ? active : null} words={{ tab: t("diagram.thisNode"), pick: t("diagram.pickNode") }}
+        onOpenSummary={(s) => void openSummary(s, s.id)} onOpenResult={(target) => void openSearchResult(target)} />
     </div>
   );
 }
