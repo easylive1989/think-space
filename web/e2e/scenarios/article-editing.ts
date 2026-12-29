@@ -286,6 +286,72 @@ export async function run(h: Harness) {
 
   await quoteColors(h, make, stored);
   await textBackgrounds(h, make, stored, json);
+  await opensAtTheEnd(h, make, stored);
+}
+
+/** 20–24. 編輯 goes to the end of the article: scrolled there, the caret after its last word */
+async function opensAtTheEnd(h: Harness, make: (title: string, body?: string) => Promise<string>, stored: (id: string) => Promise<string>) {
+  const long = Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 段，這是一篇很長的文章。`).join("\n\n");
+  const inEditor = (page: Page, text: string) => page.locator(".article-body-editing .ProseMirror p", { hasText: text });
+  const atTheEnd = async (page: Page, last: string) => {
+    await page.locator(".article-body-editing .ProseMirror-focused").waitFor();
+    await eventually(() => inEditor(page, last).evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= window.innerHeight;
+    }), true, "the last paragraph is on the screen");
+  };
+
+  // 20. a long article read from its top: 編輯 shows its last paragraph, and typing goes on after it
+  const id = await make("很長的文章", `${long}\n\n最後一段`);
+  const owner = await h.newPage({ loggedIn: true });
+  await owner.goto(`${h.baseUrl}/read/${id}`);
+  await visible(owner.locator(".article-read .article-body").getByText("第 1 段", { exact: false }).first());
+  if (SHOTS) await owner.screenshot({ path: `${SHOTS}/edit-end-before.png` });
+  await edit(owner);
+  await atTheEnd(owner, "最後一段");
+  await visible(owner.getByRole("button", { name: "完成" }));
+  if (SHOTS) await owner.screenshot({ path: `${SHOTS}/edit-end-desktop.png` });
+  await owner.keyboard.type("，接著寫");
+  await owner.getByRole("button", { name: "完成" }).click();
+  await eventually(() => stored(id), `${long}\n\n最後一段，接著寫`, "typed at the end");
+
+  // 21. the E key does the same
+  await owner.goto(`${h.baseUrl}/read/${id}`);
+  await visible(owner.locator(".article-read .article-body").getByText("第 1 段", { exact: false }).first());
+  await owner.keyboard.press("e");
+  await atTheEnd(owner, "最後一段，接著寫");
+  await owner.context().close();
+
+  // 22. pictures that arrive after the editor opened do not push the end off the screen
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="500"><rect width="600" height="500" fill="#ccd"/></svg>`;
+  const slow = await h.newPage({ loggedIn: true });
+  await slow.route("**/api/images/**", async (route) => {
+    await new Promise((r) => setTimeout(r, 800));
+    await route.fulfill({ contentType: "image/svg+xml", body: svg }).catch(() => {});
+  });
+  const pictures = await make("有圖的文章", `${long}\n\n${Array.from({ length: 4 }, (_, i) => `![](/api/images/${String(i).repeat(8)}-0000-4000-8000-000000000000)`).join("\n\n")}\n\n圖的後面`);
+  await slow.goto(`${h.baseUrl}/read/${pictures}?edit`);
+  await slow.locator(".article-body-editing .ProseMirror-focused").waitFor();
+  await eventually(() => slow.locator(".article-body-editing .ProseMirror img[src*='/api/images/']").evaluateAll((all) => all.filter((el) => (el as HTMLImageElement).naturalHeight > 0).length), 4, "the pictures arrived");
+  await atTheEnd(slow, "圖的後面");
+  await slow.context().close();
+
+  // 23. on a phone too
+  const phone = await h.newPage({ loggedIn: true, device: "phone" });
+  await phone.goto(`${h.baseUrl}/read/${id}?edit`);
+  await atTheEnd(phone, "最後一段，接著寫");
+  if (SHOTS) await phone.screenshot({ path: `${SHOTS}/edit-end-phone.png` });
+  await phone.context().close();
+
+  // 24. an article that ends with a code block: typed on the line under it, not in the code
+  const code = await make("最後是程式碼", "開頭\n\n```\necho 1\n```");
+  const coder = await h.newPage({ loggedIn: true });
+  await coder.goto(`${h.baseUrl}/read/${code}?edit`);
+  await coder.locator(".article-body-editing .ProseMirror-focused").waitFor();
+  await coder.keyboard.type("程式碼下面");
+  await coder.getByRole("button", { name: "完成" }).click();
+  await eventually(() => stored(code), "開頭\n\n```\necho 1\n```\n\n程式碼下面", "typed under the code");
+  await coder.context().close();
 }
 
 /** 16–19. 文字底色: part of the text with a background, stored as `=={yellow}…==` */
@@ -352,7 +418,7 @@ async function quoteColors(h: Harness, make: (title: string, body?: string) => P
   const startEditing = async (page: Page, id: string) => {
     await page.goto(`${h.baseUrl}/read/${id}`);
     await edit(page);
-    // the editor puts the cursor at its start once it is ready: click into the quote after that, not before
+    // the editor puts the cursor at its end once it is ready: click into the quote after that, not before
     await page.locator(".article-body-editing .ProseMirror-focused").waitFor();
     await page.locator(".article-body-editing .ProseMirror blockquote").click();
   };
