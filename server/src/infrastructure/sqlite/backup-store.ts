@@ -3,16 +3,16 @@ import type { BackupJob, BackupMetaKey, BackupStore } from "../../application/ba
 import { FAILING_ATTEMPTS, NOT_ON_DISK } from "../../domain/backup";
 import type { DroppedFile } from "../../domain/repositories";
 
-/** a dropped file as file_drops keeps it: a video's id has its format after a dot (its files are named by both) */
+/** a dropped file as file_drops keeps it: a video's or e-book's id has its format after a dot (its files are named by both) */
 export function droppedFile(kind: string, id: string): DroppedFile | undefined {
-  if (kind === "video") {
+  if (kind === "video" || kind === "book") {
     const dot = id.lastIndexOf(".");
     return dot > 0 ? { kind, id: id.slice(0, dot), format: id.slice(dot + 1) } : undefined;
   }
   if (kind === "image" || kind === "page" || kind === "pdf" || kind === "attachment") return { kind, id };
   return undefined;
 }
-export const droppedId = (file: DroppedFile) => (file.kind === "video" ? `${file.id}.${file.format}` : file.id);
+export const droppedId = (file: DroppedFile) => ("format" in file ? `${file.id}.${file.format}` : file.id);
 
 interface JobRow { kind: "image" | "book" | "video" | "page" | "pdf" | "attachment"; id: string; queued_at: number; attempts: number }
 

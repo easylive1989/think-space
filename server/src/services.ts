@@ -270,7 +270,8 @@ export function createServices(
   const ebooks = createSqliteEbookRepository(db);
   const uow = createSqliteUnitOfWork(db);
   const unusedFiles = createSqliteUnusedFileRepository(db);
-  const bookService = createEbookService({ uow, books: ebooks, ...(deps.books ?? noEbookStorage), now: deps.now, newId: deps.newId });
+  const bookService = createEbookService({ uow, books: ebooks, ...(deps.books ?? noEbookStorage), now: deps.now, newId: deps.newId,
+    sweep: async () => { await deps.droppedFiles?.sweep(); } });
   const spaces = createSqliteSpaceRepository(db);
   const elements = createSqliteElementRepository(db);
   const groups = createSqliteGroupRepository(db);

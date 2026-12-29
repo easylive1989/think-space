@@ -222,6 +222,8 @@ export async function startServer(opts: {
     ws.deps.services.trash.expire();
     // images and videos nothing uses: marked once a day, removed for good 30 days on
     ws.deps.services.unusedFiles.check();
+    // the files of e-books deleted 30 days ago
+    ws.deps.services.books.expireFiles();
     // what was opened on which day, kept for 和 AI 一起回顧: forgotten after 60 days
     ws.deps.services.dayViews.forgetOld();
   }), 60 * 60_000, log);
