@@ -16,7 +16,7 @@ interface Props {
   color: string;
   readOnly: boolean;
   /** a sticky note's text, and its title ("" for none) */
-  onCommit: (id: string, text: string, title?: string) => void;
+  onCommit: (id: string, text: string, title?: string, typing?: boolean) => void;
   onMention: (targetId: string) => void;
 }
 
@@ -40,6 +40,8 @@ function keepTextSelection(e: ClipboardEvent<HTMLDivElement>) {
 function CardViewInner({ id, spaceId, data, color, readOnly, onCommit, onMention }: Props) {
   const editingId = useEditingCard();
   // a highlight's card says what its highlight says: it is changed from the highlight, never typed into
+  /** its words were synced while typing, in the edit still open */
+  const synced = useRef(false);
   const editing = !readOnly && editingId === id && data.kind !== "quote";
   const ids = useMemo(() => mentionIds(data.text), [data.text]);
   // cards without mentions subscribe to an empty list, so arriving summaries do not re-render them
@@ -71,9 +73,15 @@ function CardViewInner({ id, spaceId, data, color, readOnly, onCommit, onMention
     const changed = (v: StickyValue) => v.text !== data.text || v.title !== title;
     const commit = (v: StickyValue) => {
       editingCard.set(null);
-      if (changed(v)) onCommit(id, v.text, v.title);
+      // what was synced while typing is one step to undo from here
+      if (changed(v) || synced.current) onCommit(id, v.text, v.title);
+      synced.current = false;
     };
-    const sync = (v: StickyValue) => { if (changed(v)) onCommit(id, v.text, v.title); };
+    const sync = (v: StickyValue) => {
+      if (!changed(v)) return;
+      synced.current = true;
+      onCommit(id, v.text, v.title, true);
+    };
     const editor = <StickyEditor initialText={data.text} initialTitle={title} spaceId={spaceId} onCommit={commit} onSync={sync} />;
     return (
       <div className={className} style={style} onWheel={stopIfScrollable} onCopy={keepTextSelection} onCut={keepTextSelection}>

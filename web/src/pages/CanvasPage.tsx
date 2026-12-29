@@ -66,6 +66,7 @@ import { Loading } from "../ui/Loading";
 import type { SpaceElements } from "./space-load";
 import type { BoardPanel, PanelBoardControl } from "../space-panel/board-panel";
 import { drainInBackground } from "../save/drain";
+import { confirmLosingRefused } from "../save/confirm-refused";
 import { excalidrawLang } from "../i18n/locale";
 import { keepNow, keptOf } from "../ui/kept";
 import { BACK, backTo } from "../shell/places";
@@ -290,7 +291,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
   const cardsChanged = useRef<() => Promise<boolean>>(async () => false);
   /** shows another writer's changes to these elements (set once the canvas exists, below) */
   /** whether AI 生成 wrote this revision (and it is shown now); set once the agent is (below) */
-  const explainRef = useRef<(revision: number) => Promise<boolean>>(async () => false);
+  const explainRef = useRef<(revision: number) => Promise<boolean | "later">>(async () => false);
   /** the newest revision another writer's changes were shown here at */
   const adopted = useRef(0);
   const pullRef = useRef<(ids: readonly string[], upTo?: number) => Promise<{ counts: RemoteCounts; shown: string[]; added: string[]; waiting: boolean } | null>>(async () => null);
@@ -314,6 +315,8 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
     onSaveStart: () => { watch.ownSaveStarted(); boardEdited(space.id); },
     onSaved: (result) => watch.noteOwnSave(result.revision),
     onSaveFailed: () => watch.ownSaveFailed(),
+    onRecognised: () => { watch.ownSaveStarted(); watch.noteOwnBump(); },
+    readBack: async (ids) => (await (ids.length > 50 ? api.getElements(space.id) : api.elementsByIds(space.id, ids))).elements,
     save: (batch, opts) => api.saveElements(space.id, batch, opts),
     now: Date.now,
     setTimer: (fn, ms) => window.setTimeout(fn, ms),
@@ -345,7 +348,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
     const onVisibility = () => { if (document.visibilityState === "hidden") void flushAll(true, false); };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (leavingOnPurpose.current) return;
-      if (queue.hasUnsaved() || queue.lostChanges() > 0 || editingCard.get() !== null) {
+      if (queue.hasUnsaved() || queue.lostChanges() > 0 || queue.refusedChanges() > 0 || editingCard.get() !== null) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -387,7 +390,7 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
         ? t("diagram.logoutUnsaved")
         : t("diagram.leaveUnsaved"), t(why === "logout" ? "pages.logout" : "ui.leave")))) return false;
     }
-    return true;
+    return !queue || confirmLosingRefused(queue);
   };
   const leaveRef = useRef(mayLeaveCanvas);
   leaveRef.current = mayLeaveCanvas;
@@ -397,19 +400,20 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
   useEffect(() => (owner && !inPanel ? onSearchRequest(() => setSearching(true)) : undefined), [owner, inPanel]);
   /** what is pending saved first; then there, or (in a panel) wherever the panel opens it */
   const go = async (target: SearchTarget) => {
-    await flushAll(false);
+    if (!(await mayLeaveCanvas())) return;
     if (panel) panel.go(target);
     else followTarget(target, navigate);
   };
   const goBack = async () => { if (await mayLeaveCanvas()) navigate(backTo("/spaces"), { state: BACK }); };
 
-  const onCommit = useCallback((id: string, text: string, title?: string) => {
+  /** a card's words as edited; `typing`: still being typed, saved as they go and undone as one with what follows */
+  const onCommit = useCallback((id: string, text: string, title?: string, typing = false) => {
     const excalidraw = apiRef.current;
     if (!excalidraw) return;
     excalidraw.updateScene({
       elements: excalidraw.getSceneElementsIncludingDeleted().map((el) =>
         el.id === id ? newElementWith(el, { customData: withCardTitle({ ...el.customData, text }, title ?? el.customData?.title) }) : el),
-      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      captureUpdate: typing ? CaptureUpdateAction.EVENTUALLY : CaptureUpdateAction.IMMEDIATELY,
     });
   }, []);
 
@@ -852,6 +856,8 @@ function Canvas({ space, initial, serverVersions, revision, cardRevision, shared
   };
   // the space moved on: a message of AI 生成's (from another tab or device) may have done it
   explainRef.current = async (revision) => {
+    // it may be this tab's own save, whose answer was lost: known once it is sent again
+    if (queue?.awaitsAnswer()) return "later";
     if (readOnly || __TRIAL__) return false;
     await agent.recheck().catch(() => {});
     return adopted.current >= revision;

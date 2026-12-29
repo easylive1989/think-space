@@ -299,7 +299,7 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
       }
     }
     // its words were not saved, changed elsewhere meanwhile: the server's copy comes in now the edit is over
-    if (queue?.isStuck(e.id)) sync.pullLost();
+    sync.editEnded(e.id);
     if (how !== "outside") focusView();
     if (how === "tab" && doc.get(e.id) && !doc.get(e.id)!.deleted) addAndEdit((tt, id) => addChild(tt, e.id, id));
   }, [doc, queue]);
@@ -461,6 +461,11 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     };
   }, [owner, doc, showNotice]);
 
+  // a proposal looked at: the map as proposed (folded branches open), each change marked, nothing edited meanwhile
+  const reviewing = ai.review?.proposal;
+  const proposedTree = useMemo(() => (reviewing ? mindTree(reviewItems(doc.all(), reviewing, mindNodesOf)) : null), [reviewing, doc.version()]);
+  const allOpen = useMemo(() => (proposedTree ? new Set(proposedTree.byId.keys()) : null), [proposedTree]);
+
   if (!tree) return <p className="empty-note mind-empty">{t("mind.noRoot")}</p>;
 
   const activeNode = active ? tree.byId.get(active) : undefined;
@@ -474,11 +479,6 @@ export function MindMapPage({ data, panel }: { data: SpaceElements; panel?: Boar
     <Editor key={`${editing.id}:${editing.nonce}`} className="mind-editor" initialText={editing.text ?? editing.start.text} select={editing.text === undefined ? editing.select : "end"}
       spaceId={space.id} onSync={syncText} onEnd={endEdit} onText={(read) => { editorText.current = read; }} />
   ) : <span className="mind-words">{editing.text ?? editing.start.text}</span>);
-
-  // a proposal looked at: the map as proposed (folded branches open), each change marked, nothing edited meanwhile
-  const reviewing = ai.review?.proposal;
-  const proposedTree = useMemo(() => (reviewing ? mindTree(reviewItems(doc.all(), reviewing, mindNodesOf)) : null), [reviewing, doc.version()]);
-  const allOpen = useMemo(() => (proposedTree ? new Set(proposedTree.byId.keys()) : null), [proposedTree]);
 
   const tools = (
     // a click on a tool leaves the keyboard on the map (a menu takes it while it is open)

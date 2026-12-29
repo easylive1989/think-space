@@ -5,8 +5,12 @@ import { CARD_TITLE_MAX, cleanCardTitle } from "@think/shared";
 import { t } from "../i18n";
 import { docToSticky, stickyExtensions, stickyToDoc } from "./sticky-doc";
 import { mentionSuggest } from "./mention-suggest";
+import { editingCard } from "./card-store";
 import { escapeCommits, keyboardIsolation, useCommitOutside, useUnchangedAsIs } from "./use-commit-outside";
 import { TextColorBar } from "./TextColorBar";
+
+/** ms of typing before the words so far go to the board, and so to the server */
+const SYNC_MS = 1500;
 
 /** what a sticky note's editor gives back: its text, and its title ("" for none) */
 export interface StickyValue { text: string; title: string }
@@ -23,6 +27,7 @@ export function StickyEditor(props: {
   /** the space being edited, so the mention menu lists its cards first */
   spaceId: string;
   onCommit: (value: StickyValue) => void;
+  /** the words so far, now and then while typing, and when the tab is hidden (saved as they go) */
   onSync?: (value: StickyValue) => void;
   /**
    * every edit of the text, as it is now: for a form that saves the editor later (the card wall's dialog), where a
@@ -52,13 +57,25 @@ export function StickyEditor(props: {
     return { text: readText(), title };
   };
   const commit = useCommitOutside(wrap, read, props.onCommit, props.onSync);
-  const latestRead = useRef({ read, onChange: props.onChange });
-  latestRead.current = { read, onChange: props.onChange };
+  const latestRead = useRef({ read, onChange: props.onChange, synced: !!props.onSync });
+  latestRead.current = { read, onChange: props.onChange, synced: !!props.onSync };
+  const onTyped = useRef(() => {});
   useEffect(() => {
     if (!editor) return;
-    const changed = () => latestRead.current.onChange?.(latestRead.current.read());
+    let timer: number | undefined;
+    const sync = () => {
+      timer = undefined;
+      // not in the middle of a word being picked in an input method
+      if (editor.view.composing) { timer = window.setTimeout(sync, SYNC_MS); return; }
+      editingCard.syncActive();
+    };
+    const changed = () => {
+      latestRead.current.onChange?.(latestRead.current.read());
+      if (latestRead.current.synced) timer ??= window.setTimeout(sync, SYNC_MS);
+    };
+    onTyped.current = changed;
     editor.on("update", changed);
-    return () => { editor.off("update", changed); };
+    return () => { editor.off("update", changed); window.clearTimeout(timer); };
   }, [editor]);
 
   useEffect(() => {
@@ -92,7 +109,7 @@ export function StickyEditor(props: {
     <div ref={wrap} className={`card-editor${withTitle ? " titled" : ""}`} {...keyboardIsolation} {...escape}>
       {withTitle && (
         <input ref={titleInput} className="card-title-input" defaultValue={initialTitle} maxLength={CARD_TITLE_MAX}
-          placeholder={t("cards.stickyTitlePlaceholder")} aria-label={t("cards.stickyTitle")} onKeyDown={onTitleKey} />
+          placeholder={t("cards.stickyTitlePlaceholder")} aria-label={t("cards.stickyTitle")} onKeyDown={onTitleKey} onInput={() => onTyped.current()} />
       )}
       <div className="card-editor-body" onKeyDownCapture={onBodyKey}>
         <EditorContent editor={editor} />

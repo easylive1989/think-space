@@ -1,4 +1,4 @@
-import type { ElementInput, SaveBatch, SaveResult } from "@think/shared";
+import type { ElementInput, ElementRecord, SaveBatch, SaveResult } from "@think/shared";
 import { ApiError } from "../api/client";
 import { t } from "../i18n";
 
@@ -24,7 +24,7 @@ export type SaveQueueState =
   | { status: "saved"; lastSavedAt: number | null; warning?: string }
   | { status: "pending" | "saving"; dirty: number }
   | { status: "error"; dirty: number; message: string; retryInMs: number }
-  /** retrying cannot help (session expired, space deleted: `gone`) */
+  /** the session expired (asked again now and then: the owner may have logged in again), or the space was deleted (`gone`) */
   | { status: "blocked"; dirty: number; message: string; gone?: boolean };
 
 export interface ElementQueue<T> {
@@ -37,6 +37,13 @@ export interface ElementQueue<T> {
    * one it deleted): they count as saved, and later edits to them are based on these server versions
    */
   adopt(elements: readonly { el: T; serverVersion: number }[]): void;
+  /**
+   * the elements as the server has them now: one that is what this tab sent in a save whose answer never came is this
+   * tab's own, saved, and later edits are based on it
+   */
+  recognise(server: readonly StoredElement[]): void;
+  /** a save's answer never came, and whether the server wrote it is not known yet */
+  awaitsAnswer(): boolean;
   /** this element has changes here the server does not have yet, or that it refused */
   isUnsaved(id: string): boolean;
   /** changes here the server refused, or kept out as a conflict: waiting for the server will not save them */
@@ -46,10 +53,24 @@ export interface ElementQueue<T> {
   hasUnsaved(): boolean;
   /** elements whose changes here were not saved because they were changed elsewhere; reloading discards them */
   lostChanges(): number;
+  /** elements whose changes here the server refused (too large, the trial's space full); reloading discards them */
+  refusedChanges(): number;
   state(): SaveQueueState;
   subscribe(fn: (s: SaveQueueState) => void): () => void;
   dispose(): void;
 }
+
+/** an element as the server has it */
+export type StoredElement = Pick<ElementRecord, "id" | "kind" | "text" | "data" | "version">;
+
+/** ms between tries while the session has expired */
+const LOGIN_RETRY_MS = 15_000;
+/** how many unanswered saves of an element are remembered */
+const MAX_UNANSWERED = 50;
+/** what an element holds, the same whatever order its fields come in */
+const contentOf = (e: Pick<StoredElement, "kind" | "text" | "data">) =>
+  JSON.stringify([e.kind, e.text, e.data], (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v);
 
 /** browsers refuse keepalive bodies over 64KB */
 const KEEPALIVE_MAX_BYTES = 60_000;
@@ -78,11 +99,17 @@ export interface QueueOptions<T> {
   /** a request is about to go out / went out and wrote nothing (each start ends in onSaved or onSaveFailed) */
   onSaveStart?: () => void;
   onSaveFailed?: () => void;
+  /** these elements as the server has them now: asked when a save is refused after one whose answer never came */
+  readBack?: (ids: string[]) => Promise<readonly StoredElement[]>;
+  /** a save whose answer never came turns out to have been written: it moved the board's revision on by one */
+  onRecognised?: () => void;
   save: (batch: SaveBatch, opts: { keepalive: boolean }) => Promise<SaveResult>;
   now: () => number;
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (handle: unknown) => void;
   debounceMs?: number;
+  /** changes that keep coming are sent this long after the first at the latest */
+  maxWaitMs?: number;
   maxBatch?: number;
 }
 
@@ -90,6 +117,7 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
   const a = opts.adapter;
   const rejectedMessage = (el: T, why: string) => t("save.rejected", { name: a.name(el) ?? t("save.oneElement"), why });
   const debounceMs = opts.debounceMs ?? 800;
+  const maxWaitMs = opts.maxWaitMs ?? 5000;
   const maxBatch = opts.maxBatch ?? 500;
   /** id -> Excalidraw version the server has; deleted elements are absent */
   const saved = new Map<string, number>();
@@ -100,8 +128,12 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
   const serverVersion = new Map(Object.entries(opts.serverVersions ?? {}));
   /** changed elsewhere after this tab loaded them: saving would overwrite that, so they wait for a reload */
   const conflicted = new Set<string>();
+  /** id -> what was sent of it in saves whose answer never came: the server may have written any of them */
+  const unanswered = new Map<string, { version: number; content: string | null }[]>();
   let latest: readonly T[] = opts.initial;
   let timer: unknown = null;
+  /** when the changes now waiting for the timer began to wait */
+  let waitingSince: number | null = null;
   let inFlight: Promise<void> | null = null;
   let failures = 0;
   /** after a 400/413 on a batch, send one element per request to find the culprit */
@@ -118,6 +150,7 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
 
   // a function, so TypeScript does not keep a narrowing of `current` across awaits
   const isBlocked = () => current.status === "blocked";
+  const isGone = () => current.status === "blocked" && !!current.gone;
 
   const warning = () => {
     if (conflicted.size > 0) return t("save.changedElsewhere", { n: conflicted.size });
@@ -130,6 +163,9 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
     return w ? { status: "saved", lastSavedAt: opts.now(), warning: w } : { status: "saved", lastSavedAt: opts.now() };
   };
 
+  /** the server has it, or may (it was sent, and the answer never came): deleting it here deletes it there */
+  const mayBeThere = (id: string) => saved.has(id) || unanswered.has(id);
+
   function changes(): Item<T>[] {
     const items: Item<T>[] = [];
     for (const el of latest) {
@@ -140,7 +176,7 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
       if (refused.get(id)?.version === version) continue;
       if (!deleted && !a.ready(el)) continue;
       if (deleted) {
-        if (saved.has(id)) items.push({ kind: "delete", id, bytes: id.length + 3 + baseBytes(id) });
+        if (mayBeThere(id)) items.push({ kind: "delete", id, bytes: id.length + 3 + baseBytes(id) });
       } else if (saved.get(id) !== version) {
         const input = a.toInput(el);
         items.push({ kind: "upsert", id, version, input, bytes: bytesOf(input) + baseBytes(id), el });
@@ -148,7 +184,64 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
     }
     return items;
   }
-  const dirtyCount = () => changes().length;
+  /** how many changes() would give, without making them: asked on every frame of a pan */
+  function dirtyCount(): number {
+    let n = 0;
+    for (const el of latest) {
+      const id = a.id(el);
+      if (conflicted.has(id)) continue;
+      const version = a.version(el);
+      if (a.deleted(el) ? !mayBeThere(id) : saved.get(id) === version) continue;
+      if (refused.get(id)?.version === version || (!a.deleted(el) && !a.ready(el))) continue;
+      n++;
+    }
+    return n;
+  }
+
+  /** a save went out and its answer never came: what it held is kept, to be known again */
+  function noteUnanswered(part: Item<T>[]) {
+    for (const c of part) {
+      const sent = unanswered.get(c.id) ?? [];
+      const one = c.kind === "upsert" ? { version: c.version, content: contentOf(c.input) } : { version: -1, content: null };
+      if (sent.at(-1)?.version !== one.version) sent.push(one);
+      unanswered.set(c.id, sent.slice(-MAX_UNANSWERED));
+    }
+  }
+
+  function recognise(server: readonly StoredElement[]) {
+    let settled = 0;
+    for (const s of server) {
+      const mine = unanswered.get(s.id);
+      if (!mine || (serverVersion.get(s.id) ?? 0) >= s.version) continue;
+      const content = contentOf(s);
+      const sent = mine.findLast((m) => m.content === content);
+      if (!sent) continue;
+      unanswered.delete(s.id);
+      serverVersion.set(s.id, s.version);
+      saved.set(s.id, sent.version);
+      conflicted.delete(s.id);
+      settled++;
+    }
+    if (settled) opts.onRecognised?.();
+  }
+
+  /** which of these conflicts are with this tab's own save whose answer never came; those are settled */
+  async function withoutOwn(conflicts: SaveResult["conflicts"]): Promise<SaveResult["conflicts"]> {
+    const doubtful = conflicts.filter((c) => unanswered.has(c.id));
+    if (!doubtful.length) return conflicts;
+    let gone = 0;
+    for (const c of doubtful) {
+      if (!c.deleted || !unanswered.get(c.id)!.some((m) => m.content === null)) continue;
+      unanswered.delete(c.id);
+      serverVersion.set(c.id, c.version);
+      saved.delete(c.id);
+      gone++;
+    }
+    if (gone) opts.onRecognised?.();
+    const there = doubtful.filter((c) => !c.deleted).map((c) => c.id);
+    if (there.length && opts.readBack) recognise(await opts.readBack(there));
+    return conflicts.filter((c) => !doubtful.includes(c) || unanswered.has(c.id));
+  }
 
   /** groups items into requests by count and by body size */
   function chunk(items: Item<T>[], maxBytes: number): Item<T>[][] {
@@ -169,25 +262,37 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
     return chunks;
   }
 
+  /** the server took this change */
+  function landed(c: Item<T>, result: SaveResult) {
+    const v = result.versions[c.id];
+    if (v !== undefined) serverVersion.set(c.id, v);
+    if (c.kind === "upsert") { saved.set(c.id, c.version); refused.delete(c.id); }
+    else saved.delete(c.id);
+    unanswered.delete(c.id);
+  }
+
   function schedule(ms: number) {
     if (disposed) return;
     if (timer !== null) opts.clearTimer(timer);
-    timer = opts.setTimer(() => { timer = null; void attempt(false); }, ms);
+    timer = opts.setTimer(() => { timer = null; waitingSince = null; void attempt(false); }, ms);
   }
 
   function attempt(forKeepalive: boolean): Promise<void> {
     if (inFlight) return inFlight;
-    if (isBlocked()) return Promise.resolve();
+    if (isGone()) return Promise.resolve();
     const items = changes();
     if (items.length === 0) {
       if (current.status !== "saved") setState(savedState());
       return Promise.resolve();
     }
-    setState({ status: "saving", dirty: items.length });
+    // while the session is expired the light keeps saying so
+    if (!isBlocked()) setState({ status: "saving", dirty: items.length });
 
     inFlight = (async () => {
       let retryIn: number | null = null;
       let startIsolating = false;
+      /** said once this attempt is over: who hears "saved" finds nothing on its way */
+      let next: SaveQueueState | null = null;
       try {
         for (const part of chunk(items, forKeepalive ? KEEPALIVE_MAX_BYTES : REQUEST_MAX_BYTES)) {
           const batch: SaveBatch = {
@@ -207,21 +312,31 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
             if (rejected && only?.kind === "upsert") {
               const why = err.code === "quota_exceeded" ? t("save.trialFull") : t("save.saveRejected");
               refused.set(only.id, { version: only.version, message: rejectedMessage(only.el, why) });
+              unanswered.delete(only.id);
               continue;
             }
             if (rejected) {
               startIsolating = true;
               break;
             }
+            // no answer, or one from something in between (a proxy): the server may have written it all the same
+            if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500) noteUnanswered(part);
             throw err;
           }
-          const lost = new Set(result.conflicts.map((c) => c.id));
+          const refusedHere = new Set(result.conflicts.map((c) => c.id));
+          let real: SaveResult["conflicts"];
+          try {
+            real = await withoutOwn(result.conflicts);
+          } catch (err) {
+            // whose they are is not known yet: the rest of the batch counts, these are tried again
+            opts.onSaveFailed?.();
+            for (const c of part) if (!refusedHere.has(c.id)) landed(c, result);
+            throw err;
+          }
+          const lost = new Set(real.map((c) => c.id));
           for (const c of part) {
-            if (lost.has(c.id)) { conflicted.add(c.id); continue; }
-            const v = result.versions[c.id];
-            if (v !== undefined) serverVersion.set(c.id, v);
-            if (c.kind === "upsert") { saved.set(c.id, c.version); refused.delete(c.id); }
-            else saved.delete(c.id);
+            if (lost.has(c.id)) { conflicted.add(c.id); unanswered.delete(c.id); continue; }
+            if (!refusedHere.has(c.id)) landed(c, result);
           }
           if (lost.size > 0) opts.onConflict?.([...lost]);
           opts.onSaved?.(result);
@@ -232,14 +347,15 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
           retryIn = 0;
         } else {
           isolating = false;
-          setState(savedState());
+          next = savedState();
         }
       } catch (err) {
         const dirty = dirtyCount();
         if (err instanceof ApiError && err.status === 401) {
-          setState({ status: "blocked", dirty, message: t("save.loginExpired") });
+          next = { status: "blocked", dirty, message: t("save.loginExpired") };
+          retryIn = LOGIN_RETRY_MS;
         } else if (err instanceof ApiError && err.status === 404) {
-          setState({ status: "blocked", dirty, message: t("save.boardDeleted"), gone: true });
+          next = { status: "blocked", dirty, message: t("save.boardDeleted"), gone: true };
         } else if (err instanceof ApiError && err.code === "element_in_other_space") {
           const id = String((err.body as { id?: string })?.id);
           const el = latest.find((e) => a.id(e) === id);
@@ -248,11 +364,12 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
         } else {
           failures++;
           retryIn = backoffMs(failures);
-          setState({ status: "error", dirty, message: err instanceof Error ? err.message : String(err), retryInMs: retryIn });
+          next = { status: "error", dirty, message: err instanceof Error ? err.message : String(err), retryInMs: retryIn };
         }
       } finally {
         inFlight = null;
       }
+      if (next) setState(next);
       if (retryIn !== null) schedule(retryIn);
       // edits made while the request was in flight go out right away
       else if (!isBlocked() && dirtyCount() > 0) schedule(0);
@@ -269,7 +386,8 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
       if (current.status === "blocked") { setState({ ...current, dirty }); return; }
       if (current.status === "error") setState({ ...current, dirty });
       else if (!inFlight) setState({ status: "pending", dirty });
-      schedule(debounceMs);
+      waitingSince ??= opts.now();
+      schedule(Math.max(0, Math.min(debounceMs, waitingSince + maxWaitMs - opts.now())));
     },
 
     async flushNow({ keepalive = false } = {}) {
@@ -291,17 +409,21 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
         else saved.set(id, a.version(el));
         serverVersion.set(id, v);
         refused.delete(id);
+        unanswered.delete(id);
         // this tab now has the server's copy: nothing of it is held back any more
         conflicted.delete(id);
       }
     },
+
+    recognise,
+    awaitsAnswer: () => unanswered.size > 0,
 
     isUnsaved(id) {
       if (conflicted.has(id) || refused.has(id)) return true;
       const el = latest.find((e) => a.id(e) === id);
       if (!el) return false;
       // a delete not sent yet (saved: the server has it there)
-      return a.deleted(el) ? saved.has(id) : saved.get(id) !== a.version(el);
+      return a.deleted(el) ? mayBeThere(id) : saved.get(id) !== a.version(el);
     },
 
     isStuck: (id) => conflicted.has(id) || refused.has(id),
@@ -310,6 +432,10 @@ export function createElementQueue<T>(opts: QueueOptions<T>): ElementQueue<T> {
 
     hasUnsaved: () => inFlight !== null || dirtyCount() > 0,
     lostChanges: () => conflicted.size,
+    refusedChanges() {
+      if (refused.size === 0) return 0;
+      return latest.filter((el) => refused.get(a.id(el))?.version === a.version(el) && !a.deleted(el)).length;
+    },
     state: () => current,
     subscribe(fn) {
       listeners.add(fn);

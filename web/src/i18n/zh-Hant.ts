@@ -1689,6 +1689,7 @@ export const zhHant = {
   "save.rejected": "{name}{why}",
   "save.changedElsewhere": "有 {n} 個元素已在其他地方更新，這裡的修改沒有儲存，請重新整理",
   "save.cannotSaveN": "有 {n} 個元素無法儲存",
+  "save.refusedLeave": "有 {n} 個元素存不到伺服器（內容太大或空間滿了），離開後這些修改會消失。要繼續嗎？",
   "save.trialFull": "沒有存：試用空間滿了",
   "save.saveRejected": "無法儲存（內容太大或格式錯誤）",
   "save.loginExpired": "登入已過期，請重新登入",

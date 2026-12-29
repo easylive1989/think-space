@@ -1674,6 +1674,7 @@ export const en: Messages = {
   "save.rejected": "{name}: {why}",
   "save.changedElsewhere": "{n} {n|element was|elements were} changed elsewhere; your changes here weren't saved. Please refresh",
   "save.cannotSaveN": "{n} {n|element|elements} couldn't be saved",
+  "save.refusedLeave": "{n} {n|element|elements} couldn't be saved (too large, or the storage is full); those changes will be lost if you leave. Continue?",
   "save.trialFull": "not saved, the trial storage is full",
   "save.saveRejected": "couldn't be saved (too large or malformed)",
   "save.loginExpired": "Your login expired; please log in again",
