@@ -507,6 +507,7 @@ async function editingInThePanel(h: Harness) {
   const left = await article(h, "正在讀的那篇", "左邊的內文。");
   const kept = await article(h, "留著草稿的筆記", "伺服器上的字。");
   const html = (await (await h.api("/api/articles", { method: "POST", body: JSON.stringify({ title: "網頁文章", body: "<p>只能看的網頁。</p>", format: "html" }) })).json()) as ArticleRecord;
+  await article(h, "很長的筆記", Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 段，讀書時記下的重點。`).join("\n\n"));
   const book = await uploadEbook(h, makePdf({ pages: 2, title: "旁邊開筆記的書" }), { title: "旁邊開筆記的書" });
   const page = await h.newPage({ loggedIn: true });
   const panel = panelOf(page);
@@ -593,4 +594,32 @@ async function editingInThePanel(h: Harness) {
   await visible(panel.locator(".article-html"));
   equal(await panel.getByRole("button", { name: "編輯", exact: true }).count(), 0, "no 編輯 for an HTML article");
   void html;
+
+  // E9. a long note (Paul's case, beside a book): 編輯 opens it at its end, and 完成 with the save status is whole at the
+  // panel's top there, half way up and at the start, where a press reaches it
+  await page.goto(`${h.baseUrl}/books/${book.id}`);
+  await visible(page.locator(".page[data-page-number='1'] .textLayer span").first());
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "在旁邊打開", exact: true }).click();
+  await pick("很長的筆記");
+  await panel.getByRole("button", { name: "編輯", exact: true }).click();
+  await visible(body.getByText("第 60 段"));
+  const scroller = panel.locator(".panel-article-scroll");
+  await eventually(() => scroller.evaluate((el) => el.scrollTop > 500), true, "編輯 opens the note at its end");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/panel-edit-long.png` });
+  const done = panel.getByRole("button", { name: "完成", exact: true });
+  const covered = () => done.evaluate((button) => {
+    const at = button.getBoundingClientRect();
+    const top = button.closest(".panel-article-scroll")!.getBoundingClientRect().top;
+    const x = at.left + at.width / 2;
+    const reached = [at.top + 2, at.bottom - 2].every((y) => button.contains(document.elementFromPoint(x, y)));
+    return at.top >= top && reached ? "" : `完成 is ${Math.round(top - at.top)}px over the panel's edge`;
+  });
+  await eventually(covered, "", "完成 is whole at the note's end");
+  for (const part of [0.5, 0]) {
+    await scroller.evaluate((el, p) => { el.scrollTop = el.scrollHeight * p; }, part);
+    await eventually(covered, "", `完成 is whole at ${part} of the note`);
+  }
+  await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await done.click();
+  await visible(panel.getByRole("button", { name: "編輯", exact: true }));
 }

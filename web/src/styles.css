@@ -3331,9 +3331,10 @@ html:lang(en) .settings-nav-light .settings-nav-tone { position: absolute; width
 .panel-article { padding: 20px 24px 60px; }
 .panel-article .article-title { font-size: var(--text-2xl); }
 /* its bar: 編輯 at the right while it is read; how far it is saved and 完成 while it is edited (with the editor's
-   toolbar under it). It stays at the top of the panel as the article scrolls, over the panel's 20px padding */
-.panel-article > .panel-article-top { position: sticky; top: -20px; z-index: 5; margin: -8px 0 12px; padding: 8px 0; background: var(--bg); }
-.panel-article .article-editor-bar { top: -20px; }
+   toolbar under it). It stays at the top of the panel as the article scrolls: at 0, as the padding is .panel-article's,
+   not the scrolling box's own as on the reading page (where a negative top makes up for it) */
+.panel-article > .panel-article-top { position: sticky; top: 0; z-index: 5; margin: -8px 0 12px; padding: 8px 0; background: var(--bg); }
+.panel-article .article-editor-bar { top: 0; }
 /* the reading area with the panel: the article, then the panel; its links and outline open over the panel */
 .reader.with-panel { position: relative; grid-template-columns: var(--side-col, 240px) minmax(0, 1fr) auto; }
 .with-ribbon .reader.with-panel.side-hidden { grid-template-columns: minmax(0, 1fr) auto; }
