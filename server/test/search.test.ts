@@ -81,12 +81,18 @@ describe("search", () => {
     expect(ids(s.search("ａｐｐｌｅ", "owner", { limit: 10 }))).toContain("w1");
   });
 
-  it("shows articles without their markdown marks, and stickies as they are", () => {
-    services.canvas.save("pub", { upserts: [sticky("s2", "## 注意力 **原樣**")], deletes: [] });
+  it("shows articles and stickies without their markdown marks", () => {
+    services.canvas.save("pub", { upserts: [sticky("s2", "## 注意力 **粗體**")], deletes: [] });
     services.reading.createArticle({ title: "注意力筆記", body: "## 重點\n\n> **注意力** 是有限的\n\n1\\. 不是清單" });   // big
     const r = s.search("注意力", "owner", { limit: 10 });
-    expect(r.elements.find((e) => e.element.id === "s2")!.snippet.text).toBe("## 注意力 **原樣**");
+    expect(r.elements.find((e) => e.element.id === "s2")!.snippet.text).toBe("注意力 粗體");
     expect(r.articles[0]!.snippet).toEqual({ text: "注意力筆記 重點 注意力 是有限的 1. 不是清單", highlights: [[0, 3], [9, 12]] });
+  });
+
+  it("shows a note's title as it was written", () => {
+    services.canvas.save("pub", { upserts: [{ ...sticky("s3", "**定錨**"), data: { customData: { kind: "sticky", title: "1. __定錨__" } } }], deletes: [] });
+    const hit = s.search("定錨", "owner", { limit: 10 }).elements.find((e) => e.element.id === "s3")!;
+    expect(hit.snippet.text).toBe("1. __定錨__\n定錨");
   });
 
   it("finds colored text across the marker and shows it without markers", () => {

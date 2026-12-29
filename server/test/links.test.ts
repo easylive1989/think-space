@@ -36,7 +36,7 @@ describe("links", () => {
     expect(elementLabel({ kind: "sticky", text: "x".repeat(300) }).length).toBe(100);
   });
 
-  it("labels a sticky note by its plain text, # and all", () => {
-    expect(elementLabel({ kind: "sticky", text: "## 不是標題" })).toBe("## 不是標題");
+  it("labels a sticky note by the words of its markdown", () => {
+    expect(elementLabel({ kind: "sticky", text: "## 標題" })).toBe("標題");
   });
 });

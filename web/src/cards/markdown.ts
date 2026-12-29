@@ -8,7 +8,7 @@ import { Marked, type TokenizerAndRendererExtension } from "marked";
 import markedCjkFriendly from "marked-cjk-friendly";
 import Blockquote from "@tiptap/extension-blockquote";
 import DOMPurify from "dompurify";
-import { BACKGROUND_RE, BOARD_EMBED_QUOTE, COLOR_RE, styledRuns, QUOTE_COLORS, boardEmbedOf, bookmarkOf, quoteColorOf, quoteMark, type QuoteColor } from "@think/shared";
+import { BACKGROUND_COLORS, TEXT_COLORS, BACKGROUND_RE, BOARD_EMBED_QUOTE, COLOR_RE, styledRuns, QUOTE_COLORS, boardEmbedOf, bookmarkOf, quoteColorOf, quoteMark, type QuoteColor } from "@think/shared";
 import { BoardEmbedNode } from "./board-embed-node";
 import { BookmarkNode, bookmarkHtml } from "./bookmark-node";
 import { MENTION_RE, MentionLink } from "./mention-link";
@@ -17,6 +17,7 @@ import { TextColorMark } from "./text-color-mark";
 import { TextBackgroundMark } from "./text-background-mark";
 import { CompositionGuard } from "./composition-guard";
 import { inlineMathAt, mathBlockAt } from "@think/shared";
+import { addressAt, isOutsideAddress } from "./text-links";
 import { MathBlock, MathInline, mathHtml } from "./math-node";
 
 /**
@@ -273,8 +274,9 @@ const SANITIZE = {
   ADD_TAGS: ["iframe"],
 };
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-  // a bookmark opens its page in a new tab, which has no hold on this one (DOMPurify drops target otherwise)
-  if (node.nodeName === "A" && node.hasAttribute("data-bookmark")) {
+  // a bookmark, and a sticky note's link, opens its page in a new tab, which has no hold on this one (DOMPurify drops
+  // target otherwise)
+  if (node.nodeName === "A" && (node.hasAttribute("data-bookmark") || node.classList.contains("card-link"))) {
     node.setAttribute("target", "_blank");
     node.setAttribute("rel", "noopener noreferrer");
     return;
@@ -313,27 +315,148 @@ export function renderMarkdown(md: string, view: MentionView = asStored, code?: 
   return DOMPurify.sanitize(html, SANITIZE);
 }
 
-/** Sticky notes are plain text: escaped, line breaks kept, mentions linked, colored spans wrapped. */
+/** what the sticky note being drawn shows its mentions as: its parser is made once, and parses in one go */
+let stickyView: MentionView = asStored;
+const MENTION_AT_START = new RegExp(`^(?:${MENTION_RE.source})`);
+
+/** `[[id|label]]` in a sticky note as a token of its own, so nothing in its label is read as markdown */
+const stickyMention: TokenizerAndRendererExtension = {
+  name: "stickyMention",
+  level: "inline",
+  start: (src) => { const i = src.indexOf("[["); return i < 0 ? undefined : i; },
+  tokenizer(src) {
+    const m = MENTION_AT_START.exec(src);
+    return m ? { type: "stickyMention", raw: m[0], id: m[1], label: m[2] } : undefined;
+  },
+  renderer: (token) => mentionLink(token.id, token.label, stickyView),
+};
+
 /**
- * A sticky note's text as HTML; with a title (便利貼的標題, plain text), that first in a line of its own, bold
- * (styles.css .card-title)
+ * A sticky note's markdown (docs/adr/0128): as an article's, but what a note's plain text had before it was read as
+ * markdown stays: a line break is a line break, HTML is the words typed, `3~5` is a range, and a line under a text
+ * or an indented one is no heading and no code. No math, no picture (one links to its address, so a board never
+ * loads another site's: docs/adr/0124).
+ */
+const stickyMarked = new Marked(cjkFriendly, {
+  breaks: true,
+  extensions: [stickyMention, textColor, textBackground],
+  // a * inside a mention's name or a colored part ends no bold around it
+  hooks: {
+    emStrongMask: (src) => [MENTION_RE, COLOR_RE, BACKGROUND_RE].reduce((s, re) => s.replace(re, (m) => "a".repeat(m.length)), src),
+  },
+  tokenizer: {
+    // undefined: not this token, read on as text (false would be marked's own)
+    code: () => undefined,
+    html: () => undefined,
+    tag: () => undefined,
+    def: () => undefined,
+    lheading: () => undefined,
+    // only a code block that is closed: a note that only draws a line of ~~~ keeps its words
+    fences(src) {
+      const open = /^ {0,3}(`{3,}|~{3,})([^\n]*)\n/.exec(src);
+      if (!open || open[2]!.includes(open[1]![0]!)) return undefined;
+      return new RegExp(`\\n {0,3}${open[1]!}+ *(?:\\n|$)`).test(src.slice(open[0].length - 1)) ? false : undefined;
+    },
+    // a year that begins a line (`2024. `) is no list
+    list: (src) => (/^ {0,3}\d{4}/.test(src) ? undefined : false),
+    del: (src) => (src.startsWith("~~") ? false : undefined),
+    url(src) {
+      const url = addressAt(src);
+      return url ? { type: "link", raw: url, href: url, text: url, tokens: [{ type: "text", raw: url, text: url, escaped: false }] } : undefined;
+    },
+  },
+  renderer: {
+    // the numbers as they were typed (`1. 3. 7.`), not counted again
+    list(token) {
+      const tag = token.ordered ? "ol" : "ul";
+      const items = token.items.map((item) => {
+        const n = token.ordered && /^\s*(\d+)/.exec(item.raw)?.[1];
+        const html = this.listitem(item);
+        return n ? html.replace(/^<li>/, `<li value="${n}">`) : html;
+      });
+      return `<${tag}>\n${items.join("")}</${tag}>\n`;
+    },
+    // opened in a new tab, which has no hold on this one (the sanitizer adds that); the browser never drags the address
+    link({ href, raw, tokens }) {
+      if (!isOutsideAddress(href)) {
+        const end = raw.lastIndexOf("](");
+        return raw[0] === "[" && end > 0 ? `[${this.parser.parseInline(tokens)}${escapeHtml(raw.slice(end))}` : escapeHtml(raw);
+      }
+      return `<a class="card-link" href="${escapeHtml(href)}" draggable="false">${this.parser.parseInline(tokens)}</a>`;
+    },
+    image({ href, raw, text }) {
+      if (!isOutsideAddress(href)) return escapeHtml(raw);
+      return `<a class="card-link" href="${escapeHtml(href)}" draggable="false">${escapeHtml(text || href)}</a>`;
+    },
+  },
+});
+
+/**
+ * a line colored whole, its mark inside the color (`{{red|- 項目}}`, as the editor writes it): the mark goes out in
+ * front, or the line would be no list item
+ */
+const COLORED_MARK = new RegExp(
+  `^((?:\\{\\{(?:${TEXT_COLORS.join("|")})\\||==\\{(?:${BACKGROUND_COLORS.join("|")})\\})+)( {0,3}(?:#{1,6}|[-*+]|\\d{1,9}[.)]|>) +(?:\\[[ xX]\\] +)?)(?!\\}\\}|==)(?=\\S)`, "gm");
+const BAR_IN_MARK = new RegExp(`(\\[\\[[A-Za-z0-9_-]{1,64}|\\{\\{(?:${TEXT_COLORS.join("|")}))\\|`, "g");
+/** the line under a table's header, in a quote too */
+const TABLE_RULE = /^[ >]*[|:-][ |:-]*$/;
+
+/** in a table, the bar of a mention or a color would end its cell: written `\\|`, as an article has it */
+function escapeTableBars(md: string): string {
+  if (!md.includes("|")) return md;
+  const lines = md.split("\n");
+  for (let i = 1; i < lines.length; i++) {
+    if (!TABLE_RULE.test(lines[i]!) || !lines[i]!.includes("|") || !lines[i]!.includes("-")) continue;
+    lines[i - 1] = lines[i - 1]!.replace(BAR_IN_MARK, "$1\\|");
+    for (i++; i < lines.length && lines[i]!.includes("|"); i++) lines[i] = lines[i]!.replace(BAR_IN_MARK, "$1\\|");
+  }
+  return lines.join("\n");
+}
+
+/**
+ * text no one writes as a note, which would hold the page for seconds: quotes or lists dozens deep on one line,
+ * thousands of marks. Drawn as it is written
+ */
+const TOO_DEEP = /^(?: *(?:>|[-*+] |\d{1,9}[.)] )){33}/m;
+const tooMuch = (text: string) => TOO_DEEP.test(text) || (text.length > 3000 && (text.match(/[*_~`[\]()]/g)?.length ?? 0) > 3000);
+
+/** the words or a line it draws: false for a note that is only a mark (`#`), which would be drawn blank */
+const showsSomething = (html: string) => /<(?:hr|input|li)\b/.test(html) || html.replace(/<[^>]*>/g, "").trim() !== "";
+
+/**
+ * whether a text may have anything markdown reads: most notes are a few plain lines, drawn without a parser, as a
+ * board draws hundreds at once
+ */
+const MAY_BE_MARKED = /[\\`*_~#>[{|=&]|^[ \t]|[ \t]$|^[-+]|^\d+[.)]|^$|https?:\/\//im;
+
+/**
+ * A sticky note's text as HTML: its markdown, mentions, colors and links; with a title (便利貼的標題, plain text), that
+ * first in a line of its own, bold (styles.css .card-title)
  */
 export function renderSticky(text: string, view: MentionView = asStored, title?: string): string {
   const head = title ? `<div class="card-title">${escapeHtml(title)}</div>` : "";
-  return head + stickyBody(text, view);
+  if (!MAY_BE_MARKED.test(text)) return `${head}<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`;
+  if (tooMuch(text)) return head + renderQuoted(text, view);
+  const md = escapeTableBars(text.replace(COLORED_MARK, "$2$1"));
+  stickyView = view;
+  try {
+    const html = DOMPurify.sanitize(stickyMarked.parse(md, { async: false }), SANITIZE).trim();
+    return head + (showsSomething(html) ? html : renderQuoted(text, view));
+  } finally {
+    stickyView = asStored;
+  }
 }
 
-function stickyBody(text: string, view: MentionView): string {
+/** a highlight's words as they are written: escaped, line breaks kept, mentions linked, colored spans wrapped */
+export function renderQuoted(text: string, view: MentionView = asStored): string {
   // line by line, as markers never cross a line
   return text.split("\n").map((line) => styledRuns(line).map((run) => {
-    let html = stickyPart(run.text, view);
+    let html = textWithMentions(run.text, view);
     if (run.color) html = colorSpan(run.color, html);
     if (run.background) html = backgroundSpan(run.background, html);
     return html;
   }).join("")).join("<br>");
 }
-
-const stickyPart = textWithMentions;
 
 /** markdown -> editor -> markdown, as an edit without changes would store it */
 export function roundTripMarkdown(md: string): string {

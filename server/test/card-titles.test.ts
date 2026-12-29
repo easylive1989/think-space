@@ -22,6 +22,9 @@ describe("a sticky note's title", () => {
   it("names the note where it is mentioned; without one its first line does", () => {
     expect(elementLabel(titled("a", "複利效應", "小改變每天累積\n第二行"))).toBe("複利效應");
     expect(elementLabel({ kind: "sticky", text: "小改變每天累積\n第二行" })).toBe("小改變每天累積");
+    // a note's text is markdown: named by its words, or as written when it shows none
+    expect(elementLabel({ kind: "sticky", text: "---\n## **重點** [文](https://x.y)\n第二行" })).toBe("重點 文");
+    expect(elementLabel({ kind: "sticky", text: "---" })).toBe("---");
     expect(elementLabel({ kind: "embed", text: "影片\nhttps://x", data: { customData: { title: "別的" } } })).toBe("影片");
   });
 
