@@ -155,6 +155,8 @@ export async function run(h: Harness) {
   await page.waitForTimeout(300);
   equal(await help.count(), 0, "no list of ours on a board");
   await page.keyboard.press("Escape");
+  // (typed before the editor's code has come, as on a slow line: every key is kept)
+  await page.route(/\/NodeEditor-[\w-]+\.js$/, async (r) => { await new Promise((done) => setTimeout(done, 1500)); await r.continue().catch(() => {}); });
   await page.goto(`${h.baseUrl}/s/${map}`);
   await page.locator(".mind-node.centre").click();
   await page.keyboard.press("g");

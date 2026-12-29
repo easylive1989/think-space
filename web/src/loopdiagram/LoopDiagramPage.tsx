@@ -17,6 +17,7 @@ import { CanvasNav } from "../canvas/CanvasNav";
 import { InfoPanel, type InfoTab } from "../canvas/InfoPanel";
 import { saveSpaceChange } from "../canvas/space-save";
 import { compose, invertChanges, plainItem, sameItem } from "../diagram/element-doc";
+import { typeAhead } from "../diagram/early-keys";
 import type { EditEnd } from "../diagram/NodeEditor";
 import { useBoardSync } from "../diagram/use-board-sync";
 import { reviewItems } from "../diagram/board-review";
@@ -385,7 +386,12 @@ export function LoopDiagramPage({ data, panel }: { data: SpaceElements; panel?: 
     const mod = e.metaKey || e.ctrlKey;
     const d = doc.diagram();
     if (e.key === "Escape" && litShown && !connecting) { setLit(null); if (!owner) return; }
-    if (!owner || editingRef.current) return;
+    if (!owner) return;
+    if (editingRef.current) {
+      // (once it is there the editor has the keyboard: this is only while its code is on the way)
+      if (!editorReady) { editingRef.current = typeAhead(editingRef.current, e); setEditing(editingRef.current); }
+      return;
+    }
     if (connecting) {
       if (e.key === "Escape") { e.preventDefault(); setConnecting(null); }
       else if (e.key === "Enter" && connecting.target) { e.preventDefault(); linkVars(connecting.from, connecting.target); }
