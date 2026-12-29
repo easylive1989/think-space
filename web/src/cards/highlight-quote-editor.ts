@@ -5,6 +5,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { DELETED_SOURCE, type HighlightSummary } from "@think/shared";
 import { t } from "../i18n";
 import type { MentionResolver } from "./mention-resolver";
+import { isImeKey } from "../ui/ime";
 
 const KEY = new PluginKey<DecorationSet>("highlightQuotes");
 
@@ -137,7 +138,7 @@ export const HighlightQuotes = Extension.create<{ resolver: MentionResolver | nu
 
     /** the arrow keys and Backspace/Delete next to a quote, or on one taken whole */
     const onKey = (view: EditorView, event: KeyboardEvent): boolean => {
-      if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return false;
+      if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || isImeKey(event)) return false;
       const { state } = view;
       const taken = takenQuote(resolver, state);
       const forward = event.key === "ArrowDown" || event.key === "ArrowRight";

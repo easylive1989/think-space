@@ -13,6 +13,7 @@ import { BoardIcon, Chevron, ExternalIcon, FoldIcon, NoteIcon } from "../reader/
 import { t } from "../i18n";
 import { spaceKindName } from "../i18n/names";
 import { Segmented } from "../ui/Segmented";
+import { isImeKey } from "../ui/ime";
 
 // each kind's editor, loaded once a board of that kind is opened in the panel: a mind map or a causal loop diagram brings no
 // Excalidraw
@@ -186,6 +187,7 @@ function PanelPicker({ reading, current, onPickBoard, onPickArticle, onCancel }:
     && words.every((w) => fold(`${r.name} ${r.where ?? ""}`).includes(w))) ?? null;
   const open = (r: Row) => (r.board ? onPickBoard(r.id) : onPickArticle(r.id));
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (isImeKey(e)) return;
     if (e.key === "Escape") {
       e.stopPropagation();
       if (query) setQuery(""); else onCancel?.();

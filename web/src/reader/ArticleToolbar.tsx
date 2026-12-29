@@ -6,6 +6,7 @@ import { BACKGROUND_NAMES, TEXT_COLOR_HEX, TEXT_COLOR_NAMES } from "../cards/tex
 import { t } from "../i18n";
 import { EDIT_MATH_EVENT } from "../cards/math-node";
 import { MathPop } from "./MathPop";
+import { isImeKey } from "../ui/ime";
 
 type Block = "p" | "h1" | "h2" | "h3";
 const BLOCKS: [Block, string][] = [["p", t("reader.paragraph")], ["h1", t("reader.heading1")], ["h2", t("reader.heading2")], ["h3", t("reader.heading3")]];
@@ -255,7 +256,7 @@ export function ArticleToolbar({ editor, disabled, onPickFiles, onBookmark }: {
           <input type="text" inputMode="url" aria-label={t("reader.url")} placeholder="https://" value={href} autoFocus
             onChange={(e) => setHref(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") { e.preventDefault(); applyLink(); }
+              if (e.key === "Enter" && !isImeKey(e)) { e.preventDefault(); applyLink(); }
               if (e.key === "Escape") { e.preventDefault(); setOpen(null); editor.commands.focus(); }
             }} />
           <button type="button" className="sm primary" disabled={!linkHref(href)} onClick={applyLink}>{t("reader.apply")}</button>

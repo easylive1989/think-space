@@ -61,7 +61,7 @@ dialog.xxx::backdrop { overflow: hidden; overscroll-behavior: contain; }
 ```ts
 if (e.key === "Enter" && !e.shiftKey) {
   e.preventDefault();
-  if (e.nativeEvent.isComposing || e.keyCode === 229) return; // 還在選字（Safari 的事件順序要靠 229）
+  if (isImeKey(e)) return; // web/src/ui/ime.ts：還在選字（Safari 的事件順序要靠 229）
   submit();
 }
 ```
@@ -123,7 +123,7 @@ if (e.key === "Enter" && !e.shiftKey) {
 
 - [ ] 新的對話框是 `<dialog>` 加 `showModal()`，有 `aria-labelledby`、`closedby` 選對了、刪除的確認焦點在「取消」、`::backdrop` 不讓背景捲。
 - [ ] 浮層用 `popover`／`Menu`／`InfoTip`，沒有自己寫 z-index 與點外面關閉。
-- [ ] 自己處理 Enter 的地方有檢查 `isComposing`／`keyCode === 229`（用注音打一次字試試）。
+- [ ] 自己處理 Enter 的地方先問 `isImeKey`（`web/test/ime-rules.test.ts` 會檢查；用注音打一次字試試）。
 - [ ] 表單的錯誤在 `:user-invalid` 之後才出現、有字、有 `aria-describedby`。
 - [ ] 會移動的動畫只在 `prefers-reduced-motion: no-preference`；新的功能有 feature detect、不支援時照樣能用。
 - [ ] 長清單、一次處理很多東西時不會卡住打字與點擊。

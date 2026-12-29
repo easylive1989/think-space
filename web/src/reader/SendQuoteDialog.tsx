@@ -7,6 +7,7 @@ import { choiceWords, markedParts, matchesWords } from "./folder-tree";
 import { t } from "../i18n";
 import { Segmented } from "../ui/Segmented";
 import { useLeaving } from "../ui/leaving";
+import { isImeKey } from "../ui/ime";
 
 /** where it goes: a free board (as a highlight's card) or an article of 文件 (as a blockquote at its end) */
 type To = "board" | "article";
@@ -167,7 +168,7 @@ export function SendQuoteDialog(props: {
     if (e.key === "ArrowDown") { e.preventDefault(); step(1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); step(-1); }
     // Enter sends what is chosen, but not while 注音 or another input method is still choosing its words
-    else if (e.key === "Enter" && e.nativeEvent.isComposing) e.preventDefault();
+    else if (e.key === "Enter" && isImeKey(e)) e.preventDefault();
     // Escape clears the search first; with nothing typed it closes the dialog
     else if (e.key === "Escape" && query) { e.preventDefault(); e.stopPropagation(); setQuery(""); }
   };

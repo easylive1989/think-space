@@ -519,7 +519,7 @@ export const api = {
   createBook: (input: { title: string; author?: string; category?: string }) =>
     request<BookRecord>("POST", "/api/listed-books", input),
   /** 409 conflict when it was changed since `base` */
-  editBook: (id: string, base: number, edit: BookEdit) => request<BookRecord>("PATCH", bookPath(id), { base, ...edit }),
+  editBook: (id: string, base: number, edit: BookEdit, opts: { keepalive?: boolean } = {}) => request<BookRecord>("PATCH", bookPath(id), { base, ...edit }, opts),
   deleteBook: (id: string) => request<void>("DELETE", bookPath(id)),
   /** an image the owner picked as its cover */
   setBookCover: (id: string, image: Blob) => putImage<BookRecord>(`${bookPath(id)}/cover`, image),

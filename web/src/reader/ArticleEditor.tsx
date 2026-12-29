@@ -80,6 +80,8 @@ export function ArticleEditor(props: {
   });
   const [title, setTitle] = useState(start.title);
   const [status, setStatus] = useState<EditorStatus>("saved");
+  /** false: this device has no room for the draft, so 完成 is the only way to keep what is typed */
+  const [draftKept, setDraftKept] = useState(true);
   const [uploading, setUploading] = useState(0);
   const [uploadFailed, setUploadFailed] = useState(0);
   const [uploadFull, setUploadFull] = useState(false);
@@ -89,6 +91,11 @@ export function ArticleEditor(props: {
   const box = useRef<HTMLDivElement>(null);
   /** a card being made from [[ (建立卡片「…」): what was typed, and where to mention it once made */
   const [newCard, setNewCard] = useState<{ query: string; put(card: { id: string; label: string }): void } | null>(null);
+  /** the uploads still running: each says how many of its files could not go in */
+  const uploads = useRef(new Set<Promise<number>>());
+  /** a picture uploaded after the editor closed (another article was opened): put at the article's end */
+  const late = useRef(Promise.resolve());
+  const addLate = useRef((_src: string) => {});
   const addImages = (picked: File[], at?: number) => {
     let files = picked;
     if (!editor || files.length === 0) return;
@@ -102,10 +109,13 @@ export function ArticleEditor(props: {
     setUploading((n) => n + files.length);
     setUploadFailed(0);
     setUploadFull(false);
-    void insertImages(editor, files, { image: (f) => api.uploadImage(f), video: (f) => api.uploadVideo(f) }, at).then(
-      ({ failed, full }) => { if (failed) setUploadFailed(failed); setUploadFull(full); },
-      () => setUploadFailed(files.length),
-    ).finally(() => setUploading((n) => Math.max(0, n - files.length)));
+    const upload: Promise<number> = insertImages(editor, files, { image: (f) => api.uploadImage(f), video: (f) => api.uploadVideo(f) }, at, {
+      is: () => state.current.final !== undefined, put: (src) => addLate.current(src),
+    }).then(
+      ({ failed, full }) => { if (failed) setUploadFailed(failed); setUploadFull(full); return failed; },
+      () => { setUploadFailed(files.length); return files.length; },
+    ).finally(() => { uploads.current.delete(upload); setUploading((n) => Math.max(0, n - files.length)); });
+    uploads.current.add(upload);
   };
   // made once: TipTap re-applies options that differ from the last render's to ProseMirror (view.updateState) on
   // every render, and a render while a word is being picked in an input method (注音, 拼音) can end the pick
@@ -227,8 +237,10 @@ export function ArticleEditor(props: {
   const keepDraft = () => {
     const s = state.current;
     window.clearTimeout(s.timer);
-    if (dirty() || s.conflict) writeDraft(deviceStorage(), props.article.id, { title: s.title, body: body(), base: s.base, at: Date.now() });
+    const unsaved = dirty();
+    if (unsaved || s.conflict) setDraftKept(writeDraft(deviceStorage(), props.article.id, { title: s.title, body: body(), base: s.base, at: Date.now() }));
     else dropDraft(deviceStorage(), props.article.id);
+    return unsaved;
   };
 
   const save = (opts: { keepalive?: boolean } = {}): Promise<void> => {
@@ -245,8 +257,7 @@ export function ArticleEditor(props: {
         s.savedTitle = saved.title;
         s.savedBody = sent.body;
         props.onSaved(saved);
-        setStatus(dirty() ? "unsaved" : "saved");
-        keepDraft();
+        setStatus(keepDraft() ? "unsaved" : "saved");
       },
       (err) => {
         // the draft stays on this device either way
@@ -279,11 +290,20 @@ export function ArticleEditor(props: {
     s.timer = window.setTimeout(keepDraft, DRAFT_MS);
   };
 
+  /** the body is made markdown once the typing rests, not at every letter: that takes longer the longer the article */
+  const typed = () => {
+    const s = state.current;
+    if (s.conflict) return;
+    window.clearTimeout(s.timer);
+    if (!s.saving) setStatus("unsaved");
+    s.timer = window.setTimeout(() => { if (!keepDraft() && !s.saving) setStatus("saved"); }, DRAFT_MS);
+  };
+
   useEffect(() => {
     if (!editor) return;
     state.current.opened = editor.getMarkdown();
-    editor.on("update", changed);
-    return () => { editor.off("update", changed); };
+    editor.on("update", typed);
+    return () => { editor.off("update", typed); };
   }, [editor]);
   useEffect(changed, [title]);
 
@@ -295,7 +315,7 @@ export function ArticleEditor(props: {
   useEffect(() => {
     // closing the tab or reloading asks first while something is not on the server (the draft is kept either way)
     const beforeUnload = (e: BeforeUnloadEvent) => {
-      if (!dirty() && !state.current.saving) return;
+      if (!dirty() && !state.current.saving && uploads.current.size === 0) return;
       keepDraft();
       e.preventDefault();
       e.returnValue = "";
@@ -303,6 +323,7 @@ export function ArticleEditor(props: {
     window.addEventListener("beforeunload", beforeUnload);
     return () => {
       window.removeEventListener("beforeunload", beforeUnload);
+      window.clearTimeout(state.current.timer);
       // opening another article, or leaving the reader, saves what was typed; a save under way is followed by one
       // more with the final text (s.final), which `again` sends once it is done
       if (dirty()) keepDraft();
@@ -310,12 +331,39 @@ export function ArticleEditor(props: {
     };
   }, [editor]);
 
+  /** everything typed so far on the server: a save under way is followed by one for what was typed since */
+  const saveAll = async () => {
+    const s = state.current;
+    await save();
+    while (s.saving) await s.saving;
+  };
+  /** waits for the pictures being uploaded to go in; how many could not */
+  const uploaded = async () => {
+    let failed = 0;
+    while (uploads.current.size) failed += (await Promise.all([...uploads.current])).reduce((a, b) => a + b, 0);
+    return failed;
+  };
+  addLate.current = (src) => {
+    const s = state.current;
+    // one after another, after the save made as the editor closed
+    late.current = late.current.then(async () => {
+      while (s.saving) await s.saving;
+      if (s.conflict || dirty()) return;
+      const next = `${s.savedBody.trimEnd()}\n\n![](${src})\n`.trimStart();
+      const saved = await api.updateArticle(props.article.id, { base: s.base, body: next });
+      s.base = saved.version;
+      s.savedBody = s.final = next;
+      props.onSaved(saved);
+    }).catch(() => {});
+  };
+
   // AI 生成: what was typed is saved before a message leaves; while the agent works nothing can be typed; what it
   // wrote takes the place of what the editor has (the same as the server had, as it was saved before it began)
   if (props.control) {
     props.control.current = {
       async flush() {
-        await save();
+        await uploaded();
+        await saveAll();
         const s = state.current;
         if (s.conflict) return t("reader.conflictBeforeAi");
         if (dirty()) return t("reader.notSavedRetry");
@@ -366,15 +414,25 @@ export function ArticleEditor(props: {
     if (offer && e.key === "Escape") { e.preventDefault(); setOffer(null); return; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void save(); }
   };
+  const finishing = useRef(false);
   const done = async () => {
-    await save();
-    if (!dirty() && !state.current.conflict) props.onDone();
+    if (finishing.current) return;
+    finishing.current = true;
+    try {
+      const failed = await uploaded();
+      await saveAll();
+      // a picture that could not go in is said here; pressed again, 完成 leaves without it
+      if (!failed && !dirty() && !state.current.conflict && editor && !editor.isDestroyed) props.onDone();
+    } finally {
+      finishing.current = false;
+    }
   };
 
+  const statusText = uploading ? t("reader.uploading") : status === "unsaved" && !draftKept ? t("reader.draftNotKept") : STATUS_TEXT[status];
   const actions = (
     <>
-      <span className={`article-status status-${status}`} role="status" title={uploading ? t("reader.uploading") : STATUS_TEXT[status]}>
-        {uploading ? t("reader.uploading") : STATUS_TEXT[status]}
+      <span className={`article-status status-${status}`} role="status" title={statusText}>
+        {statusText}
       </span>
       <button type="button" className="primary" onClick={() => void done()} disabled={status === "conflict"}>{t("reader.done")}</button>
     </>

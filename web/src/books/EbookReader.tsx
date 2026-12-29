@@ -35,6 +35,7 @@ import { change } from "../shell/transition";
 import { aheadOf, takeAheadOf } from "../shell/ahead";
 import { bookPageHref } from "./shelf";
 import { leaving } from "../ui/leaving";
+import { isImeKey } from "../ui/ime";
 
 // pdf.js comes with it, and only to read a PDF; foliate-js only to read an EPUB
 const PdfReader = lazyWithReload(() => import("./PdfReader"));
@@ -360,6 +361,7 @@ function EbookReader({ bookId }: { bookId: string }) {
     e.currentTarget.querySelector("input")?.blur();
   };
   const onFindKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (isImeKey(e)) return;
     if (e.key === "Enter") { e.preventDefault(); find(query, true, e.shiftKey); }
     if (e.key === "Escape") { e.preventDefault(); closeFind(); }
   };

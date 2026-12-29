@@ -3,6 +3,7 @@ import type { Editor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { mentionSuggest } from "../cards/mention-suggest";
 import { docToNode, nodeExtensions, nodeToDoc } from "./node-doc";
+import { isImeKey } from "../ui/ime";
 
 /** how editing a node ended: Enter, Tab (and a child next), Escape, or a press somewhere else */
 export type EditEnd = "commit" | "tab" | "cancel" | "outside";
@@ -97,7 +98,7 @@ export default function NodeEditor(props: {
   const onKeyDownCapture = (e: KeyboardEvent) => {
     const menuOpen = !!document.querySelector(".mention-menu");
     // an input method's Enter picks a word; it does not end the edit
-    const composing = e.nativeEvent.isComposing || e.keyCode === 229;
+    const composing = isImeKey(e);
     if (menuOpen || composing) return;
     const how: EditEnd | null = e.key === "Enter" && !e.shiftKey ? "commit" : e.key === "Tab" ? "tab" : e.key === "Escape" ? "cancel" : null;
     if (!how) return;

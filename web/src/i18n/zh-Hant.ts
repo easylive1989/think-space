@@ -471,6 +471,7 @@ export const zhHant = {
   "reader.trialFull": "試用空間滿了，沒有存",
   "reader.savedServer": "已存到伺服器",
   "reader.draftLocal": "尚未存到伺服器 · 草稿在這台裝置",
+  "reader.draftNotKept": "尚未存到伺服器 · 這台裝置存不下草稿，請按完成",
   "reader.quotaFull": "空間已滿，沒有存",
   "reader.conflictBeforeAi": "這篇在其他地方被修改過，先處理衝突再請 AI 改。",
   "reader.notSavedRetry": "還沒存到伺服器，請再試一次。",

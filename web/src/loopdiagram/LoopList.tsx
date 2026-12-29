@@ -3,6 +3,7 @@ import { LOOP_KEY_MAX, LOOP_NAME_MAX, LOOPS_MAX, type FoundLoop } from "@think/s
 import { t } from "../i18n";
 import { loopPath, type LocalDiagram } from "./loop-doc";
 import { loopKindName } from "../i18n/names";
+import { isImeKey } from "../ui/ime";
 
 /**
  * 迴路: every loop of the diagram (docs/superpowers/specs/2026-11-26-loop-diagram-design.md 5), a card at the right of
@@ -84,7 +85,7 @@ export function LoopList(props: {
                     placeholder={t("loop.namePlaceholder")}
                     onChange={(e) => { const n = namingRef.current; if (n) setNaming({ ...n, value: e.target.value }); }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); done("commit"); }
+                      if (e.key === "Enter" && !isImeKey(e)) { e.preventDefault(); done("commit"); }
                       else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done("cancel"); }
                     }}
                     onBlur={() => done("commit")} />

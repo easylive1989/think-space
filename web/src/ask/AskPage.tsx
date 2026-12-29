@@ -38,6 +38,7 @@ import { reviewProgress, savedNoteJob, shortDay } from "./review";
 import { confirmFirst } from "../ui/confirm";
 import { leaving, useLeaving } from "../ui/leaving";
 import { MakeRoom } from "../ui/MakeRoom";
+import { isImeKey } from "../ui/ime";
 
 const FAILURES: Record<AgentFailure, string> = {
   invalid_key: t("ai.badKey"), rate_limited: t("ai.quota"), refused: t("ai.refused"), cut_off: t("ai.truncated"),
@@ -363,8 +364,8 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   };
   const onSubmit = (e: FormEvent) => { e.preventDefault(); void send(); };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (asking && !e.nativeEvent.isComposing && menu.current?.onKeyDown(e.key, e.shiftKey)) { e.preventDefault(); return; }
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); void send(); }
+    if (asking && !isImeKey(e) && menu.current?.onKeyDown(e.key, e.shiftKey)) { e.preventDefault(); return; }
+    if (e.key === "Enter" && !e.shiftKey && !isImeKey(e)) { e.preventDefault(); void send(); }
   };
   const act = async (work: () => Promise<unknown>) => {
     setProblem(null);

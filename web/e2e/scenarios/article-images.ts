@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import type { Page } from "playwright-core";
-import { equal, eventually, visible } from "../assert";
+import { equal, eventually, gone, visible } from "../assert";
 import type { Harness } from "../harness";
 import { caretToEnd } from "../keys";
 
@@ -87,6 +87,15 @@ export async function run(h: Harness) {
   }
   equal(frames.sort(), [1, 1, 3], "frames of the stored images: the GIF's are all kept");
   await owner.getByRole("button", { name: "完成" }).click();
+
+  // 完成 pressed while a picture is still on its way: it waits, and the picture is in the article
+  await edit(owner);
+  await owner.route("**/api/files", async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  await owner.locator('input[aria-label="上傳圖片或影片"]').setInputFiles(png);
+  await visible(owner.getByRole("status").getByText("上傳中"));
+  await owner.getByRole("button", { name: "完成" }).click();
+  await gone(owner.getByRole("textbox", { name: "標題" }));
+  equal((await fileIds(article)).length, 4, "the picture 完成 waited for is saved");
 }
 
 async function edit(page: Page) {

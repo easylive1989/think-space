@@ -18,6 +18,7 @@ import { t } from "../i18n";
 import type { ArticleControl } from "./ArticleView";
 import type { Heading } from "./outline";
 import { SendQuoteDialog } from "./SendQuoteDialog";
+import { isImeKey } from "../ui/ime";
 
 // pdf.js comes with it, and only as a PDF article opens
 const PdfReader = lazyWithReload(() => import("../books/PdfReader"));
@@ -229,6 +230,7 @@ export function PdfArticleView({ article, highlights, at = null, control, lead, 
     e.currentTarget.querySelector("input")?.blur();
   };
   const onFindKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (isImeKey(e)) return;
     if (e.key === "Enter") { e.preventDefault(); find(query, true, e.shiftKey); }
     if (e.key === "Escape") { e.preventDefault(); closeFind(); }
   };

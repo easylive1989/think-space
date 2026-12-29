@@ -5,6 +5,7 @@ import { FolderLook } from "./icons";
 import { recentFolders, rememberRecentFolder } from "./recent-folders";
 import { t } from "../i18n";
 import { useLeaving } from "../ui/leaving";
+import { isImeKey } from "../ui/ime";
 
 /** one place in the list: a folder, or null for 未分類 (an article) or 最上層 (a folder) */
 interface Place { key: string; id: string | null; choice?: FolderChoice; recent?: boolean }
@@ -82,7 +83,7 @@ export function MoveDialog(props: {
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") { e.preventDefault(); step(1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); step(-1); }
-    else if (e.key === "Enter") { e.preventDefault(); if (!e.nativeEvent.isComposing) pick(places[at]); }
+    else if (e.key === "Enter") { e.preventDefault(); if (!isImeKey(e)) pick(places[at]); }
     // Escape clears the search first; with nothing typed it closes the dialog
     else if (e.key === "Escape" && query) { e.preventDefault(); e.stopPropagation(); setQuery(""); }
   };

@@ -187,6 +187,17 @@ export async function run(h: Harness) {
   await owner.reload();
   equal(await owner.getByLabel("閱讀進度").inputValue(), "100", "progress kept after a reload");
   equal(await owner.getByLabel("讀完的月份").inputValue(), "2024-03", "the month kept");
+  // a name still being typed in when the page is left with the browser's back is kept
+  const listedUrl = owner.url();
+  await owner.goto(`${h.baseUrl}/books`);
+  await owner.locator(`a[href="${new URL(listedUrl).pathname}"]`).first().click();
+  await owner.getByLabel("作者").fill("James Clear（作者）");
+  await owner.goBack();
+  await eventually(async () => (await listedNamed("原子習慣")).author, "James Clear（作者）", "saved on the way back");
+  await owner.goto(listedUrl);
+  await owner.getByLabel("作者").fill("James Clear");
+  await owner.getByLabel("作者").press("Enter");
+  await eventually(async () => (await listedNamed("原子習慣")).author, "James Clear", "saved with Enter");
   // the name cannot be emptied: said, and the saved one stays
   await owner.getByLabel("書名").fill("");
   await owner.getByLabel("書名").press("Enter");

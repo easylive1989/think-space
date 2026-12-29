@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { PlainKey } from "../i18n";
+import { isImeKey } from "../ui/ime";
 
 /**
  * 全站快捷鍵 (2026-12-05, docs/superpowers/specs/2026-12-05-keyboard-shortcuts-design.md): one key does something on
@@ -20,7 +21,7 @@ const CODE_KEYS: Record<string, [string, string?]> = {
  * (isComposing, or keyCode 229: Safari's confirming key comes after compositionend).
  */
 export function keyOf(e: KeyPress): string | null {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.isComposing || e.keyCode === 229) return null;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || isImeKey(e)) return null;
   const typed = e.key.length === 1 && e.key >= "!" && e.key <= "~" ? e.key : null;
   let k = typed;
   if (k === null && (e.key.length === 1 || e.key === "Unidentified")) {

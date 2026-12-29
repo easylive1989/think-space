@@ -463,6 +463,7 @@ export const en: Messages = {
   "reader.trialFull": "Trial storage is full; not saved",
   "reader.savedServer": "Saved to the server",
   "reader.draftLocal": "Not saved to the server yet · draft on this device",
+  "reader.draftNotKept": "Not on the server yet · no room for a draft on this device, press Done",
   "reader.quotaFull": "Storage is full; not saved",
   "reader.conflictBeforeAi": "This article was changed elsewhere; resolve the conflict before asking AI to change it.",
   "reader.notSavedRetry": "Not saved to the server yet, please try again.",

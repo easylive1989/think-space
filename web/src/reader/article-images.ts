@@ -21,10 +21,12 @@ export interface MediaUpload {
 /**
  * Uploads the images and videos one after another and puts each where it was dropped or pasted (`at`; the selection
  * when absent), the next one after the last. That place follows what is typed or deleted while an upload runs. A
- * failed upload is skipped and counted, as is everything left once the editor has closed; the others still go in.
+ * failed upload is skipped and counted; the others still go in. Once the editor has closed, what is uploaded is handed
+ * to `closed` instead (TipTap destroys an editor a little after its page is gone, so the page says when it is).
  */
 export async function insertImages(
   editor: Editor, files: File[], upload: MediaUpload | ((file: File) => Promise<{ id: string }>), at?: number,
+  closed?: { is(): boolean; put(src: string): void },
 ): Promise<{ inserted: number; failed: number; full: boolean }> {
   const send: MediaUpload = typeof upload === "function" ? { image: upload, video: upload } : upload;
   let pos = at;
@@ -38,7 +40,7 @@ export async function insertImages(
   let full = false;
   try {
     for (const [i, file] of files.entries()) {
-      if (editor.isDestroyed) { failed += files.length - i; break; }
+      if (editor.isDestroyed && !closed) { failed += files.length - i; break; }
       let src: string;
       try {
         src = isVideo(file) ? videoSrc((await send.video(file)).id) : fileImageSrc((await send.image(file)).id);
@@ -47,6 +49,7 @@ export async function insertImages(
         if (isQuotaFull(err)) full = true;
         continue;
       }
+      if (closed?.is()) { closed.put(src); continue; }
       if (editor.isDestroyed) { failed += files.length - i; break; }
       const node = { type: "image", attrs: { src, alt: "" } };
       const where = Math.min(pos ?? editor.state.selection.to, editor.state.doc.content.size);

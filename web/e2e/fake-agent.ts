@@ -138,7 +138,7 @@ export function claudeSeen(body: any): AgentSeen {
     .flatMap((m) => m.content.filter((b: any) => b.type === "tool_result"))
     .map((b: any) => ({ content: typeof b.content === "string" ? b.content : JSON.stringify(b.content), isError: !!b.is_error }));
   const searched = messages.slice(at + 1).some((m) => m.role === "assistant" && Array.isArray(m.content) && m.content.some((b: any) => b.type === "server_tool_use"));
-  const tools: any[] = body.tools ?? [];
+  const tools: any[] = body.tool_choice?.type === "none" ? [] : body.tools ?? [];
   return {
     said: at >= 0 ? textOf(messages[at]) : "", results, searched,
     tools: tools.filter((t) => !t.type?.startsWith("web_search")).map((t) => t.name), webSearch: tools.some((t) => t.type?.startsWith("web_search")),
@@ -155,7 +155,7 @@ export function openAiSeen(body: any): AgentSeen {
   }
   const results = items.slice(at + 1).filter((o) => o.type === "function_call_output")
     .map((o) => ({ content: String(o.output).replace(/^錯誤：/, ""), isError: String(o.output).startsWith("錯誤：") }));
-  const tools: any[] = body.tools ?? [];
+  const tools: any[] = body.tool_choice === "none" ? [] : body.tools ?? [];
   return {
     said: at >= 0 ? textOf(items[at]) : "", results, searched: items.slice(at + 1).some((o) => o.type === "web_search_call"),
     tools: tools.filter((t) => t.type === "function").map((t) => t.name), webSearch: tools.some((t) => t.type === "web_search"),
