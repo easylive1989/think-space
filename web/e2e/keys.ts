@@ -15,9 +15,9 @@ export const TO_END = MAC ? "Meta+ArrowDown" : "Control+End";
 const SELECT_TO_LINE_START = MAC ? "Meta+Shift+ArrowLeft" : "Shift+Home";
 
 /**
- * The caret at the end of the article being edited, and staying there. The editor puts the caret at the start as it opens
- * (`autofocus`), a moment later than it can be clicked: on a busy machine that comes after a first press of the key and
- * undoes it, so the key is pressed until the caret holds.
+ * The caret at the end of the article being edited, and staying there. The editor puts the caret there itself as it
+ * opens (`autofocus`), a moment later than it can be clicked; after a click elsewhere the key is pressed until the caret
+ * holds.
  */
 export async function caretToEnd(page: Page, editor: Locator) {
   await eventually(() => editor.evaluate((el) => el.contains(document.activeElement)), true, "the editor has the focus");
