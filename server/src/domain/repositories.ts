@@ -11,7 +11,7 @@ import type { Space } from "./space";
 import type { DayActivity, ReviewSettings, View } from "./day-activity";
 import type { ReviewChat } from "./review-chat";
 import type { SpaceGroup } from "./space-group";
-import type { Todo } from "./todo";
+import type { Asking, Todo } from "./todo";
 import type { FeedGroup } from "./feed-group";
 import type { Folder } from "./folder";
 import type { Article } from "./article";
@@ -280,6 +280,10 @@ export interface TodoRepository {
   get(id: string): Todo | undefined;
   add(todo: Todo): void;
   save(todo: Todo): void;
+  /** the open ones a review would ask about: never asked about first, then the longest ago; the oldest first of these */
+  toAsk(asking: Asking): Todo[];
+  /** notes that they were asked about (no change of theirs: their versions stay) */
+  markAsked(ids: readonly string[], now: number): void;
 }
 
 export interface FeedGroupRepository {

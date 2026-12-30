@@ -34,7 +34,8 @@ import { splitQuote, withQuote } from "./quote";
 import { usageLine } from "./usage";
 import { iconProps } from "../canvas/icon-props";
 import { AskMascot } from "../ai/AskMascot";
-import { offeredTodosJob, reviewProgress, savedNoteJob, shortDay } from "./review";
+import { askedTodosJob, offeredTodosJob, reviewProgress, savedNoteJob, shortDay } from "./review";
+import { ReviewAsks } from "./ReviewAsks";
 import { ReviewTodos, type TodoDrafts } from "./ReviewTodos";
 import { confirmFirst } from "../ui/confirm";
 import { leaving, useLeaving } from "../ui/leaving";
@@ -257,8 +258,8 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   const away = useAgent(awayOn?.scope ?? "ask", awayOn?.scopeId ?? "", { open, off: !awayOn, onWrote: () => {}, first: awayFirst });
   const agent: Agent = on.scope === "ask" ? askAgent : onHere ? placeHere!.agent : away;
   const reviewDay = on.scope === "review" ? on.scopeId : null;
-  /** a day's review: the questions planned, the note saved and the todos offered, read again as each message ends (and when `again` goes up) */
-  const [reviewInfo, setReviewInfo] = useState<({ day: string } & Pick<ReviewThreads, "planned" | "note" | "todos">) | null>(null);
+  /** a day's review: the questions planned, the note saved, the todos asked about and offered, read again as each message ends (and when `again` goes up) */
+  const [reviewInfo, setReviewInfo] = useState<({ day: string } & Pick<ReviewThreads, "planned" | "note" | "todos" | "asks">) | null>(null);
   const [again, setAgain] = useState(0);
   const placeName = on.scope === "ask" ? null : on.scope === "review" ? t("review.name", { day: shortDay(on.scopeId) })
     : allThreads?.find((th) => th.scope === on.scope && th.scopeId === on.scopeId)?.name ?? (onHere ? hereLabel : undefined) ?? t("ask.unnamed");
@@ -306,12 +307,13 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   useEffect(() => {
     if (!reviewDay || !open) return;
     let live = true;
-    api.reviewThreads(reviewDay).then((v) => { if (live) setReviewInfo({ day: reviewDay, ...(v.planned ? { planned: v.planned } : {}), ...(v.note ? { note: v.note } : {}), ...(v.todos ? { todos: v.todos } : {}) }); }, () => {});
+    api.reviewThreads(reviewDay).then((v) => { if (live) setReviewInfo({ day: reviewDay, ...(v.planned ? { planned: v.planned } : {}), ...(v.note ? { note: v.note } : {}), ...(v.todos ? { todos: v.todos } : {}), ...(v.asks ? { asks: v.asks } : {}) }); }, () => {});
     return () => { live = false; };
   }, [reviewDay, open, agent.jobs.length, lastReviewStatus, again]);
   const review = reviewInfo && reviewInfo.day === reviewDay ? reviewInfo : null;
   const progress = reviewDay ? reviewProgress(agent.jobs, review?.planned, !!review?.note) : null;
   const noteJob = review?.note ? savedNoteJob(agent.jobs) : undefined;
+  const asksJob = review?.asks ? askedTodosJob(agent.jobs) : undefined;
   const todosJob = review?.todos ? offeredTodosJob(agent.jobs, review.todos.added === undefined) : undefined;
   /** what the owner changed in the todos offered, kept as they move under a newer message or the dialog goes to another conversation */
   const todoDrafts = useRef<TodoDrafts>(new Map());
@@ -533,6 +535,13 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
                 {agent.jobs.map((job) => (
                   <Answer key={job.id} job={job} names={!!reviewDay} onLeave={onClose} onOpen={(id, cite) => void openSource(id, cite)} onStop={() => void act(() => agent.stop(job.id))}
                     onSave={reviewDay ? undefined : () => void saveNote(job)} onCopy={() => void copy(job)}>
+                    {job.id === asksJob && review?.asks && (
+                      <ReviewAsks day={review.day} asks={review.asks} onAnswered={(todo, answered) => {
+                        setReviewInfo((v) => (v?.asks && v.day === review.day
+                          ? { ...v, asks: v.asks.map((a) => (a.todo.id === todo.id ? { todo, ...(answered || a.answered ? { answered: true } : {}) } : a)) } : v));
+                        setAgain((n) => n + 1);
+                      }} />
+                    )}
                     {job.id === noteJob && review?.note && (
                       <div className="ask-review-note">
                         <p className="ask-review-note-title">{review.note.title}</p>

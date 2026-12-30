@@ -56,6 +56,7 @@ export function ReviewInvite({ className, style, hidden }: { className: string; 
         <div className="review-invite-words">
           <p className="review-invite-title">{t("review.inviteTitle", { day })}</p>
           <p className="review-invite-meta">{t("review.inviteMeta", { day, list: inviteList(invite.counts) })}</p>
+          {!!invite.todos && <p className="review-invite-meta">{t("review.inviteTodos", { n: invite.todos })}</p>}
         </div>
         <button type="button" className="icon-only sm" aria-label={t("ui.close")} title={t("ui.close")} onClick={close}><CloseIcon size={16} /></button>
       </div>

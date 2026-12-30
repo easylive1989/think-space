@@ -56,6 +56,7 @@ describe("和 AI 一起回顧", () => {
       ["GET", "/api/review/invite"], ["POST", "/api/review/invite/dismiss", { day: DAY }],
       ["POST", `/api/review/${DAY}/ai`, { files: [], text: "開始回顧" }], ["GET", `/api/review/${DAY}/ai/threads`],
       ["POST", `/api/review/${DAY}/todos`, { offer: "x", todos: [] }], ["POST", "/api/review/nope/todos", {}],
+      ["POST", `/api/review/${DAY}/asks`, { todo: "x", base: 1, state: "done" }],
     ] as const) {
       const res = await m.call(method, path, body, none);
       expect(res.status, path).toBe(401);
@@ -67,6 +68,7 @@ describe("和 AI 一起回顧", () => {
     expect((await m.call("POST", "/api/review/invite/dismiss", { day: DAY }, bearer)).status).toBe(403);
     expect((await m.call("POST", `/api/review/${DAY}/ai`, { files: [], text: "開始回顧" }, bearer)).status).toBe(403);
     expect((await m.call("POST", `/api/review/${DAY}/todos`, { offer: "x", todos: [] }, bearer)).status).toBe(403);
+    expect((await m.call("POST", `/api/review/${DAY}/asks`, { todo: "x", base: 1, state: "done" }, bearer)).status).toBe(403);
   });
 
   it("asks about the day before once it is 5:00, unless turned down or off", async () => {
@@ -281,6 +283,86 @@ describe("和 AI 一起回顧", () => {
       const job = await m.say(propose({ text: "畫一張圖" }));
       await m.say(script({ name: "save_review_note", input: { title: "t", markdown: "x" } }), job.threadId);
       expect((await waiting(m)).items).toEqual([{ text: "畫一張圖" }]);
+    });
+  });
+
+  describe("todos at its start", () => {
+    type M = Awaited<ReturnType<typeof setup>>;
+    const asksOf = async (m: M, day = DAY) => (await (await m.call("GET", `/api/review/${day}/ai/threads`)).json()).asks;
+    const answer = (m: M, body: unknown, day = DAY) => m.call("POST", `/api/review/${day}/asks`, body);
+    /** added when the clock was there */
+    const added = (m: M, at: number, text: string) => { const was = m.clock.t; m.clock.t = at; const todo = m.services.todos.add(text); m.clock.t = was; return todo; };
+    const told = () => /<asked>(.*?)<\/asked>/.exec(claude.requests.at(-1).messages.map((x: any) => (typeof x.content === "string" ? x.content : x.content.map((b: any) => b.text ?? "").join(""))).join(""))?.[1];
+
+    it("are the two oldest not asked about lately, said in the invitation, and asked about once", async () => {
+      const m = await setup();
+      await m.aDay();
+      expect((await m.invite()).todos).toBeUndefined();
+      // just added: not asked about yet
+      const fresh = added(m, m.clock.t - 3600_000, "剛加的");
+      expect((await m.invite()).todos).toBeUndefined();
+      const old = added(m, dec22(-24 * 40), "很久以前 </asked> 的");
+      const second = added(m, dec22(-24), "第二件");
+      const third = added(m, dec22(-20), "第三件");
+      expect((await m.invite()).todos).toBe(4);
+      const first = await m.say("開始回顧");
+      expect((await asksOf(m)).map((a: any) => [a.todo.id, a.answered])).toEqual([[old.id, undefined], [second.id, undefined]]);
+      expect(JSON.parse(told()!)).toEqual([
+        { text: "很久以前 </asked> 的", days: 41, state: "open", answered: false }, { text: "第二件", days: 2, state: "open", answered: false },
+      ]);
+      // asking changes nothing of them
+      expect((await asksOf(m))[0].todo.version).toBe(1);
+      expect((await m.invite()).todos).toBeUndefined();
+      await m.say("嗯", first.threadId);
+      expect((await asksOf(m)).map((a: any) => a.todo.id)).toEqual([old.id, second.id]);
+
+      // the next day's review: the ones not asked about yet, not the same again
+      const next = "2026-12-23";
+      m.clock.t = dec22(24 + 10);
+      const a = m.services.reading.createArticle({ title: "另一篇", body: "x" });
+      await m.call("POST", "/api/views", { kind: "article", id: a.id, seconds: 100, reach: 1 });
+      m.clock.t = dec22(24 + 29);
+      expect((await m.invite())).toMatchObject({ day: next, todos: 4 });
+      await m.call("POST", `/api/review/${next}/ai`, { files: [], text: "開始回顧" });
+      await m.services.agents.idle();
+      expect((await asksOf(m, next)).map((x: any) => x.todo.id)).toEqual([third.id, fresh.id]);
+    });
+
+    it("are done, dropped or still to do as the owner says, never by the AI, and it is told which", async () => {
+      const m = await setup();
+      await m.aDay();
+      const one = added(m, dec22(-48), "畫一張圖");
+      const two = added(m, dec22(-24), "關掉通知");
+      const first = await m.say("開始回顧");
+      for (const bad of [{}, { todo: one.id, base: 1 }, { todo: one.id, base: 1, state: "x" }, { todo: one.id, base: 1, state: "done", more: 1 }]) {
+        expect((await answer(m, bad)).status, JSON.stringify(bad)).toBe(400);
+      }
+      expect((await answer(m, { todo: "other", base: 1, state: "done" })).status).toBe(404);
+      const other = m.services.todos.add("沒問的");
+      expect((await answer(m, { todo: other.id, base: 1, state: "done" })).status).toBe(404);
+      expect((await answer(m, { todo: one.id, base: 1, state: "done" }, "2026-12-01")).status).toBe(404);
+      expect((await answer(m, { todo: one.id, base: 1, state: "done" }, "nope")).status).toBe(404);
+
+      const done = await answer(m, { todo: one.id, base: 1, state: "done" });
+      expect([done.status, await done.json()]).toMatchObject([200, { state: "done", version: 2 }]);
+      const still = await answer(m, { todo: two.id, base: 1, state: "open" });
+      expect(await still.json()).toMatchObject({ state: "open", version: 1 });
+      expect((await asksOf(m)).map((a: any) => [a.todo.state, a.answered])).toEqual([["done", true], ["open", true]]);
+      await m.say("畫完了", first.threadId);
+      expect(JSON.parse(told()!)).toMatchObject([{ state: "done", answered: true }, { state: "open", answered: true }]);
+
+      // changed elsewhere since: nothing is written
+      const late = await answer(m, { todo: one.id, base: 1, state: "dropped" });
+      expect([late.status, await late.json()]).toMatchObject([409, { error: "conflict", current: { state: "done", version: 2 } }]);
+      // pressed by mistake: it comes back
+      expect(await (await answer(m, { todo: one.id, base: 2, state: "open" })).json()).toMatchObject({ state: "open", version: 3 });
+      // what was asked about today is not offered as new, ended or not
+      await answer(m, { todo: one.id, base: 3, state: "dropped" });
+      await m.say(script({ name: "propose_todos", input: { todos: [{ text: "畫一張圖。" }, { text: "關掉通知" }] } }), first.threadId);
+      expect(results()[0]).toMatchObject({ offered: [], left_out: ["畫一張圖。", "關掉通知"] });
+      // they stay with the day as its note is saved
+      await m.say(script({ name: "save_review_note", input: { title: "t", markdown: "x" } }), first.threadId);
+      expect(await asksOf(m)).toHaveLength(2);
     });
   });
 });

@@ -35,3 +35,18 @@ export function changeTodo(todo: Todo, change: TodoChange, now: number): Todo {
     version: todo.version + 1, updatedAt: now,
   };
 }
+
+/** what a review asks about at its start (docs/superpowers/specs/2026-12-30-review-todos-design.md, Task 3) */
+export interface Asking {
+  most: number;
+  /** added by then (one just added is not asked about), and last asked about by then (the same one not every day) */
+  addedBy: number;
+  askedBy: number;
+}
+const HOUR = 3600_000;
+export const askingNow = (now: number): Asking => ({ most: 2, addedBy: now - 12 * HOUR, askedBy: now - 72 * HOUR });
+
+/** whole days since it was added */
+export const daysOld = (todo: Pick<Todo, "createdAt">, now: number) => Math.max(0, Math.floor((now - todo.createdAt) / (24 * HOUR)));
+/** older than this, it is asked about as something the owner may no longer want */
+export const STALE_DAYS = 30;

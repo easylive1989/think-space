@@ -195,12 +195,12 @@ export function createSqliteReviewChatStore(db: Database.Database): ReviewChatSt
         ...(r.planned !== null ? { planned: r.planned } : {}),
         ...(r.note_id !== null ? { noteId: r.note_id } : {}),
         ...(r.note_version !== null ? { noteVersion: r.note_version } : {}),
-        ...(r.todos !== null ? JSON.parse(r.todos) as Pick<ReviewChat, "offer" | "settled"> : {}),
+        ...(r.todos !== null ? JSON.parse(r.todos) as Pick<ReviewChat, "offer" | "settled" | "asks"> : {}),
       };
     },
     put(day, chat, now) {
-      const { offer, settled } = chat;
-      write.run(day, chat.state, chat.planned ?? null, chat.noteId ?? null, chat.noteVersion ?? null, offer || settled ? JSON.stringify({ offer, settled }) : null, now);
+      const { offer, settled, asks } = chat;
+      write.run(day, chat.state, chat.planned ?? null, chat.noteId ?? null, chat.noteVersion ?? null, offer || settled || asks ? JSON.stringify({ offer, settled, asks }) : null, now);
     },
   };
 }

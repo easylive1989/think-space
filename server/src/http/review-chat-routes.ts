@@ -4,12 +4,13 @@ import type { AppDeps, AppEnv } from "./app";
 import { agentRoutes } from "./agent-routes";
 import { requireOwner } from "./space-routes";
 import { DomainError } from "../domain/errors";
-import { parseBody, reviewDayBody, reviewTodosBody, smallBodyLimit } from "./validation";
+import { parseBody, reviewAskBody, reviewDayBody, reviewTodosBody, smallBodyLimit } from "./validation";
 
 /**
  * 和 AI 一起回顧 (docs/superpowers/specs/2026-12-23-review-chat-design.md): GET /api/review/invite (the day to ask about,
  * or null), POST /api/review/invite/dismiss (今天不用), POST /api/review/<day>/todos (the todos chosen of the ones the AI
- * offered; 409 "offer_gone" once answered), and a day's conversation under /api/review/<day>/ai, the way an
+ * offered; 409 "offer_gone" once answered), POST /api/review/<day>/asks (what
+ * the owner says of a todo it asked about; 409 with what is there when it was changed since), and a day's conversation under /api/review/<day>/ai, the way an
  * article's is under /api/articles/<id>/ai. Owner only: everyone else gets the same 401; a read-only token's POST is
  * refused before this (403). The trial has none (404).
  */
@@ -32,13 +33,14 @@ export function reviewChatRoutes(deps: AppDeps) {
     const day = c.req.param("id");
     if (!isDay(day)) return c.json({ error: "not_found" }, 404);
     c.header("Cache-Control", "no-store");
-    const { planned, noteId, offer } = reviewChats.about(day);
+    const { planned, noteId, offer, asks } = reviewChats.about(day);
     const note = noteId ? reading.readArticle(noteId) : undefined;
     const view: ReviewThreads = {
       threads: agents.threads("review", day),
       ...(planned ? { planned } : {}),
       ...(note ? { note: { id: note.id, title: note.title } } : {}),
       ...(offer ? { todos: offer } : {}),
+      ...(asks ? { asks } : {}),
     };
     return c.json(view);
   });
@@ -54,6 +56,15 @@ export function reviewChatRoutes(deps: AppDeps) {
       if (err instanceof DomainError && err.code === "invalid_choice") return c.json({ error: "invalid_body" }, 400);
       throw err;
     }
+  });
+  routes.post("/:id/asks", smallBodyLimit, async (c) => {
+    const day = c.req.param("id");
+    if (!isDay(day)) return c.json({ error: "not_found" }, 404);
+    const body = await parseBody(c, reviewAskBody);
+    if (!body) return c.json({ error: "invalid_body" }, 400);
+    const answered = reviewChats.answerAsk(day, body.todo, body.base, body.state);
+    if (!answered) return c.json({ error: "not_found" }, 404);
+    return answered.ok ? c.json(answered.todo) : c.json({ error: "conflict", current: answered.todo }, 409);
   });
   routes.route("/", agentRoutes(deps, "review", (_deps, id) => isDay(id)));
   return routes;

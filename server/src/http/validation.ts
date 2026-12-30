@@ -69,6 +69,7 @@ export const reviewTodosBody = z.object({
   todos: z.array(z.object({ n: z.number().int().min(0).max(WAITING_MAX - 1), text: todoWords.pipe(z.string().min(1).max(TODO_TEXT_MAX)) }).strict())
     .max(WAITING_MAX).refine((list) => new Set(list.map((t) => t.n)).size === list.length),
 }).strict();
+export const reviewAskBody = z.object({ todo: z.string().min(1).max(64), base: z.number().int(), state: z.enum(TODO_STATES) }).strict();
 export const reviewDayBody = z.object({ day: z.string().refine(isDay) });
 /** whether opening the site asks to go over a day */
 export const reviewSettingsBody = z.object({ invite: z.boolean() });

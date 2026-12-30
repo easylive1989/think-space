@@ -17,6 +17,12 @@
 3. `web/src/ask/ReviewTodos.tsx`、清單卡片上的回顧與來源，單元測試先寫。
 4. e2e `review-todos`、`privacy`；ADR 0137、隱私權政策。
 
+## Task 3：回顧開場先問舊的
+
+1. `domain/todo.ts` 的 `askingNow`、repository 的 `toAsk`／`markAsked`（schema v71），`answerAsk`；`test/http-review-chat.test.ts` 先寫。
+2. `web/src/ask/ReviewAsks.tsx`、邀請多一行，單元測試先寫。
+3. e2e `review-asks`、`privacy`；ADR 0138、隱私權政策。
+
 ## 之後
 
-Task 3 回顧開場與邀請、Task 4 和 AI 一起做。
+Task 4 和 AI 一起做。
