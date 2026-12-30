@@ -959,21 +959,21 @@ describe("InboxView", () => {
     confirm.mockRestore();
   });
 
-  it("lists 全部 and every subscription by name in its side column, with what waits, marking the one shown", async () => {
+  it("lists 待辦, 全部 and every subscription by name in its side column, with what waits, marking the one shown", async () => {
     mocks.listFeeds.mockResolvedValue([feed("f1", "部落格", { unread: 2 }), feed("f2", "新聞", { unread: 0 }), feed("f3", "週報", { unread: 5 })]);
     mocks.inbox.mockResolvedValue(["一", "二", "三", "四", "五"].map((t, i) => entry(`i${i}`, t, "f3")));
     const onPicked = vi.fn();
     render(<InboxView feedId="f3" onPicked={onPicked} onRead={() => {}} onOpenArticle={() => {}} onChanged={() => {}} />);
     const side = await screen.findByRole("navigation", { name: "訂閱" });
-    await waitFor(() => expect(within(side).getAllByRole("link").length).toBe(4));
+    await waitFor(() => expect(within(side).getAllByRole("link").length).toBe(5));
     // by stroke count, as the reader's tree sorts; the count is read out as unread
     const links = within(side).getAllByRole("link");
     expect(links.map((a) => [a.querySelector(".inbox-side-name")!.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([
-      ["全部", "/inbox", null], ["部落格", "/inbox/f1", null], ["週報", "/inbox/f3", "page"], ["新聞", "/inbox/f2", null],
+      ["待辦", "/inbox/todos", null], ["全部", "/inbox", null], ["部落格", "/inbox/f1", null], ["週報", "/inbox/f3", "page"], ["新聞", "/inbox/f2", null],
     ]);
-    expect(within(side).getByRole("link", { name: "全部，7 篇未讀" })).toBe(links[0]);
-    expect(within(side).getByRole("link", { name: "週報，5 篇未讀" })).toBe(links[2]);
-    expect(within(side).getByRole("link", { name: "新聞" })).toBe(links[3]);
+    expect(within(side).getByRole("link", { name: "全部，7 篇未讀" })).toBe(links[1]);
+    expect(within(side).getByRole("link", { name: "週報，5 篇未讀" })).toBe(links[3]);
+    expect(within(side).getByRole("link", { name: "新聞" })).toBe(links[4]);
     fireEvent.click(within(side).getByRole("link", { name: /^部落格/ }));
     expect(onPicked).toHaveBeenCalled();
     fireEvent.click(within(side).getByRole("button", { name: "管理訂閱" }));
