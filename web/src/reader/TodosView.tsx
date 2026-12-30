@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { TODO_TEXT_MAX, type TodoRecord, type TodoState } from "@think/shared";
-import { ApiError } from "../api/client";
 import { t } from "../i18n";
 import { InfoTip } from "../ui/InfoTip";
 import { Loading } from "../ui/Loading";
@@ -11,14 +10,14 @@ import { useSlidingMark } from "../ui/sliding-mark";
 import { TimeAgo } from "../ui/TimeAgo";
 import { TreeIcon } from "./icons";
 import { day } from "./inbox-entry";
-import type { Todos } from "./use-todos";
+import { conflictWith, type Todos } from "./use-todos";
 
 export const todosHref = (ended = false) => `/inbox/todos${ended ? "?show=ended" : ""}`;
 /** how long what was just done or dropped can be undone from its word */
 const UNDO_MS = 6000;
 
-const failure = (err: unknown, todo?: TodoRecord) =>
-  todo && err instanceof ApiError && err.code === "conflict" ? t("todos.conflict", { text: todo.text }) : t("todos.notSaved");
+/** a result being written: from which version, and what was there then (another one written elsewhere meanwhile is shown) */
+interface Writing { id: string; text: string; version: number; seen: string | undefined }
 
 /**
  * 待辦 (/inbox/todos): what the owner wants to do, a sentence each, added here; done or dropped with one press and back
@@ -38,13 +37,13 @@ export function TodosView({ todos, ended, side }: {
   /** the word after one is done or dropped, with 復原 for a few seconds */
   const [undo, setUndo] = useState<TodoRecord | null>(null);
   /** the done one whose result is being written */
-  const [writing, setWriting] = useState<{ id: string; text: string } | null>(null);
+  const [writing, setWriting] = useState<Writing | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const views = useRef<HTMLElement>(null);
   useSlidingMark(views, '[aria-current="page"]', "::after");
 
-  const { wantEnded } = todos;
-  useEffect(() => { if (ended) wantEnded(); }, [ended, wantEnded]);
+  const { show } = todos;
+  useEffect(() => show(ended), [ended, show]);
   // a word about one list does not follow to the other
   useEffect(() => { setError(null); setWriting(null); }, [ended]);
   useEffect(() => {
@@ -54,16 +53,22 @@ export function TodosView({ todos, ended, side }: {
   }, [undo]);
 
   const list = ended ? todos.ended : todos.open;
-  // the button pressed goes with its card: the focus goes on to the next card, or the heading
-  const focusNext = useRef<{ gone: string; to: string | undefined } | null>(null);
+  // the button pressed goes with its card (or the notice): once the list has changed, the focus goes on to `to`, or the heading
+  const focusNext = useRef<{ once(list: TodoRecord[]): boolean; to: string | undefined } | null>(null);
+  const cardOf = (id: string | undefined) => [...document.querySelectorAll<HTMLElement>(".todo-list > li")].find((li) => li.dataset.id === id);
+  const nothingFocused = () => !document.activeElement || document.activeElement === document.body;
   useEffect(() => {
     const f = focusNext.current;
-    if (!f || !list || list.some((x) => x.id === f.gone)) return;
+    if (!f || !list || !f.once(list)) return;
     focusNext.current = null;
-    if (document.activeElement && document.activeElement !== document.body) return;
-    const next = [...document.querySelectorAll<HTMLElement>(".todo-list > li")].find((li) => li.dataset.id === f.to);
-    (next?.querySelector<HTMLElement>("button") ?? heading.current)?.focus({ preventScroll: true });
+    if (nothingFocused()) (cardOf(f.to)?.querySelector<HTMLElement>("button") ?? heading.current)?.focus({ preventScroll: true });
   }, [list]);
+  // the result's field closed: back to the button that opened it
+  const wrote = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!writing && wrote.current && nothingFocused()) (cardOf(wrote.current)?.querySelector<HTMLElement>(".todo-write") ?? heading.current)?.focus({ preventScroll: true });
+    wrote.current = writing?.id;
+  }, [writing]);
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -72,39 +77,55 @@ export function TodosView({ todos, ended, side }: {
     setError(null);
     try {
       await todos.add(text);
-      setText("");
-    } catch (err) {
-      setError(failure(err));
+      // what was typed meanwhile is the next one's
+      setText((now) => (now === text ? "" : now));
+    } catch {
+      setError(t("todos.notSaved"));
     } finally {
       setAdding(false);
     }
   }
 
-  /** false when it was not saved (said above the list) */
-  async function change(todo: TodoRecord, how: { state?: TodoState; result?: string }): Promise<TodoRecord | null> {
+  /** the todo as it is now, `saved` or not (what went wrong is said above the list); null when nothing is known of it */
+  async function change(todo: TodoRecord, how: { state?: TodoState; result?: string }): Promise<{ now: TodoRecord; saved: boolean } | null> {
     if (busy.has(todo.id)) return null;
     setBusy((b) => new Set(b).add(todo.id));
     setError(null);
     try {
-      return await todos.change(todo, how);
+      return { now: await todos.change(todo, how), saved: true };
     } catch (err) {
-      setError(failure(err, todo));
-      return null;
+      const now = conflictWith(err);
+      setError(now ? t("todos.conflict", { text: todo.text }) : t("todos.notSaved"));
+      return now ? { now, saved: false } : null;
     } finally {
       setBusy((b) => { const next = new Set(b); next.delete(todo.id); return next; });
     }
   }
   async function move(todo: TodoRecord, state: TodoState) {
     const at = list?.findIndex((x) => x.id === todo.id) ?? -1;
-    focusNext.current = { gone: todo.id, to: (list?.[at + 1] ?? list?.[at - 1])?.id };
+    // from the notice it comes back to the list; from its card it leaves
+    focusNext.current = at < 0 ? { once: (l) => l.some((x) => x.id === todo.id), to: todo.id }
+      : { once: (l) => !l.some((x) => x.id === todo.id), to: (list?.[at + 1] ?? list?.[at - 1])?.id };
     setUndo(null);
-    const now = await change(todo, { state });
-    if (!now) focusNext.current = null;
-    else if (state !== "open") setUndo(now);
+    const done = await change(todo, { state });
+    if (!done) focusNext.current = null;
+    else if (done.saved && state !== "open") setUndo(done.now);
   }
   async function saveResult(e: FormEvent, todo: TodoRecord) {
     e.preventDefault();
-    if (writing && await change(todo, { result: writing.text })) setWriting(null);
+    if (!writing) return;
+    const { id, text: result, version } = writing;
+    // the version it was opened at: one written elsewhere meanwhile is not written over unseen
+    const done = await change({ ...todo, version }, { result });
+    if (!done) return;
+    const { now, saved } = done;
+    if (saved) setWriting((w) => (w?.id === id && w.text === result ? null : w?.id === id ? { ...w, version: now.version, seen: now.result } : w));
+    else if (now.state === "done") setWriting((w) => (w?.id === id ? { ...w, version: now.version } : w));
+    else {
+      // no longer done: its field is gone, so what was written is said
+      setWriting((w) => (w?.id === id ? null : w));
+      setError(t("todos.conflictDraft", { text: todo.text, result }));
+    }
   }
 
   const button = (todo: TodoRecord, state: TodoState, words: string) => (
@@ -118,14 +139,15 @@ export function TodosView({ todos, ended, side }: {
           {todo.state === "open" ? <TimeAgo at={todo.createdAt} suffix={t("todos.addedSuffix")} />
             : t(todo.state === "done" ? "todos.doneAt" : "todos.droppedAt", { at: day.format(todo.endedAt ?? todo.updatedAt) })}
         </div>
-        {todo.state === "done" && (writing?.id === todo.id ? (
+        {todo.state === "done" && todo.result && (writing?.id !== todo.id || todo.result !== writing.seen) && <p className="todo-result">{todo.result}</p>}
+        {todo.state === "done" && writing?.id === todo.id && (
           <form className="todo-form todo-result-form" onSubmit={(e) => void saveResult(e, todo)}>
             <input autoFocus value={writing.text} maxLength={TODO_TEXT_MAX} aria-label={t("todos.resultLabel")} placeholder={t("todos.resultPlaceholder")}
-              onChange={(e) => setWriting({ id: todo.id, text: e.target.value })} />
+              onChange={(e) => setWriting({ ...writing, text: e.target.value })} />
             <button type="submit" disabled={busy.has(todo.id)}>{t("ui.save")}</button>
             <button type="button" className="ghost" onClick={() => setWriting(null)}>{t("ui.cancel")}</button>
           </form>
-        ) : todo.result && <p className="todo-result">{todo.result}</p>)}
+        )}
       </div>
       <div className="inbox-actions">
         {todo.state === "open" ? (
@@ -137,7 +159,8 @@ export function TodosView({ todos, ended, side }: {
           <>
             {button(todo, "open", t("reader.undo"))}
             {todo.state === "done" && writing?.id !== todo.id && (
-              <button type="button" aria-describedby={`todo-${todo.id}`} onClick={() => setWriting({ id: todo.id, text: todo.result ?? "" })}>
+              <button type="button" className="todo-write" aria-describedby={`todo-${todo.id}`}
+                onClick={() => setWriting({ id: todo.id, text: todo.result ?? "", version: todo.version, seen: todo.result })}>
                 {todo.result ? t("todos.changeResult") : t("todos.addResult")}</button>
             )}
           </>

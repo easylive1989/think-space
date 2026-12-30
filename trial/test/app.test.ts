@@ -31,6 +31,13 @@ describe("the trial's app", () => {
     expect(JSON.stringify(await (await call("/api/cards")).json())).toContain("e1234567890abcdefghij");
   });
 
+  it("has 待辦, as the site does", async () => {
+    const made = await (await call("/api/todos", json("POST", { text: "畫一張圖" }))).json();
+    expect((await call(`/api/todos/${made.id}`, json("PATCH", { base: 1, state: "done" }))).status).toBe(200);
+    expect((await call(`/api/todos/${made.id}`, json("PATCH", { base: 1, state: "open" }))).status).toBe(409);
+    expect((await (await call("/api/todos?state=ended")).json()).map((t: { text: string }) => t.text)).toEqual(["畫一張圖"]);
+  });
+
   it("keeps the version check: a write from an old version is a conflict", async () => {
     const space = await (await call("/api/spaces", json("POST", { name: "白板" }))).json();
     const first = await (await call(`/api/spaces/${space.id}/elements`, json("PUT", { upserts: [sticky("e1234567890abcdefghij", "一")], deletes: [] }))).json();

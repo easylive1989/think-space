@@ -257,7 +257,6 @@ export const createBookBody = z.object({
 }).strict();
 
 export const linkEbookBody = z.object({ bookId: id });
-/** an edit, with the version it was based on */
 /** 待辦's words: what is typed becomes one line */
 const todoWords = z.string().max(4000).transform(oneLine);
 export const newTodoBody = z.object({ text: todoWords.pipe(z.string().min(1).max(TODO_TEXT_MAX)) }).strict();
@@ -265,6 +264,7 @@ export const changeTodoBody = z.object({
   base: z.number().int(), state: z.enum(TODO_STATES).optional(), result: todoWords.pipe(z.string().max(TODO_TEXT_MAX)).optional(),
 }).strict().refine((b) => b.state !== undefined || b.result !== undefined);
 
+/** an edit, with the version it was based on */
 export const updateBookBody = z.object({
   base: z.number().int(),
   title: z.string().max(500).optional(),

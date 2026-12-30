@@ -246,9 +246,9 @@ export async function run(h: Harness) {
       "/api/settings/ai", "/api/settings/agent", "/api/settings/brief", "/api/settings/image", "/api/settings/groq", "/api/settings/backup", "/api/settings/ai-keys/removed",
       "/api/tokens", "/api/auth/google", "/api/export", "/api/export/status", "/api/oauth/connections", "/api/oauth/authorize?client_id=x",
       "/api/account/disk", "/api/proposals", "/api/ask/ai/threads", `/api/ask/ai/threads/${MISSING}`, "/api/ai/threads",
-      // 和 AI 一起回顧 (2026-12-23)
       // 待辦 (2026-12-30)
       "/api/todos", "/api/todos?state=ended",
+      // 和 AI 一起回顧 (2026-12-23)
       "/api/review/invite", "/api/review/2026-12-10/ai/threads", `/api/review/2026-12-10/ai/threads/${MISSING}`,
       // an uploaded image itself: whether it is used (版本歷史's 永久刪除, 2026-12-19)
       `/api/media/${fileId}`, `/api/media/${articleImage}`, `/api/media/${MISSING_FILE}`, "/api/trash",

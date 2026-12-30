@@ -11,12 +11,16 @@ export interface Todos {
   failed: boolean;
   /** reads them again (the ended only once they were asked for) */
   load(): void;
-  /** the ended are shown: they are read, and kept up from now on */
-  wantEnded(): void;
+  /** which list is shown: the ended are read (and kept up) from the first time, and what could not be read is asked for again */
+  show(ended: boolean): void;
   add(text: string): Promise<void>;
   /** the todo as it is now; ApiError "conflict" when it was changed elsewhere since (the lists have what is there) */
   change(todo: TodoRecord, change: { state?: TodoState; result?: string }): Promise<TodoRecord>;
 }
+
+/** what is there now, when a change was refused because it was changed elsewhere since */
+export const conflictWith = (err: unknown): TodoRecord | undefined =>
+  (err instanceof ApiError && err.code === "conflict" ? (err.body as { current?: TodoRecord } | null)?.current : undefined);
 
 const newest = (a: TodoRecord, b: TodoRecord) => b.createdAt - a.createdAt;
 const lastEnded = (a: TodoRecord, b: TodoRecord) => (b.endedAt ?? 0) - (a.endedAt ?? 0);
@@ -44,10 +48,12 @@ export function useTodos(): Todos {
     });
   }, [setOpen, setEnded]);
   useEffect(load, [load]);
-  const wantEnded = useCallback(() => {
-    if (wanted.current) return;
-    wanted.current = true;
-    load();
+  const failedNow = useRef(failed);
+  failedNow.current = failed;
+  const show = useCallback((which: boolean) => {
+    const first = which && !wanted.current;
+    if (first) wanted.current = true;
+    if (first || failedNow.current) load();
   }, [load]);
 
   /** in the list it belongs to now, and out of the other */
@@ -62,20 +68,24 @@ export function useTodos(): Todos {
   };
   async function send(ask: () => Promise<TodoRecord>): Promise<TodoRecord> {
     round.current++;
+    // a list never read cannot take it in; a change whose answer was lost may be saved all the same
+    let again = failed || !open;
     try {
       const todo = await ask();
       place(todo);
       return todo;
     } catch (err) {
-      const now = err instanceof ApiError && err.code === "conflict" ? (err.body as { current?: TodoRecord } | null)?.current : undefined;
+      const now = conflictWith(err);
       if (now) place(now);
+      else again = true;
       throw err;
     } finally {
       round.current++;
+      if (again) load();
     }
   }
   return {
-    open, ended, failed, load, wantEnded,
+    open, ended, failed, load, show,
     add: async (text) => { await send(() => api.addTodo(text)); },
     change: (todo, change) => send(() => api.changeTodo(todo.id, { base: todo.version, ...change })),
   };

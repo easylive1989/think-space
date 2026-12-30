@@ -107,6 +107,84 @@ describe("待辦", () => {
     expect(within(card("做好的")).queryByRole("textbox")).toBeNull();
   });
 
+  const doneD = (more: Partial<TodoRecord> = {}) => todo("d", "做好的", { state: "done", version: 2, endedAt: 5, ...more });
+  async function writeResult(words: string) {
+    mocks.endedTodos.mockResolvedValue([doneD()]);
+    open("/inbox/todos?show=ended");
+    await screen.findByText("做好的");
+    press(card("做好的"), "留一句結果");
+    const input = within(card("做好的")).getByRole("textbox") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: words } });
+    return input;
+  }
+
+  it("shows a result written elsewhere meanwhile before it is written over", async () => {
+    const input = await writeResult("我的");
+    // read again meanwhile: the version it was opened at still goes with it
+    mocks.endedTodos.mockResolvedValue([doneD({ version: 3, result: "別的分頁寫的" })]);
+    fireEvent(document, new Event("visibilitychange"));
+    await screen.findByText("別的分頁寫的");
+    mocks.changeTodo.mockRejectedValueOnce(new ApiError(409, "conflict", { error: "conflict", current: doneD({ version: 3, result: "別的分頁寫的" }) }));
+    fireEvent.submit(input.closest("form")!);
+    await screen.findByRole("alert");
+    expect(mocks.changeTodo).toHaveBeenLastCalledWith("d", { base: 2, result: "我的" });
+    expect(card("做好的").textContent).toContain("別的分頁寫的");
+    expect(input.value).toBe("我的");
+    mocks.changeTodo.mockResolvedValueOnce(doneD({ version: 4, result: "我的" }));
+    fireEvent.submit(input.closest("form")!);
+    await screen.findByText("我的");
+    expect(mocks.changeTodo).toHaveBeenLastCalledWith("d", { base: 3, result: "我的" });
+  });
+
+  it("says the result that has nowhere to go, when it was brought back elsewhere", async () => {
+    const input = await writeResult("寫到一半的");
+    mocks.changeTodo.mockRejectedValueOnce(new ApiError(409, "conflict", { error: "conflict", current: todo("d", "做好的", { version: 3 }) }));
+    fireEvent.submit(input.closest("form")!);
+    expect((await screen.findByRole("alert")).textContent).toContain("寫到一半的");
+  });
+
+  it("keeps what is typed while the one before is still being added", async () => {
+    open();
+    await screen.findByText("甲");
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    let answer!: (todo: TodoRecord) => void;
+    mocks.addTodo.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    fireEvent.change(input, { target: { value: "丙" } });
+    fireEvent.submit(input.closest("form")!);
+    fireEvent.change(input, { target: { value: "丁" } });
+    answer(todo("c", "丙"));
+    await screen.findByText("丙");
+    expect(input.value).toBe("丁");
+  });
+
+  it("reads the list again once one is added after it could not be read", async () => {
+    mocks.todos.mockRejectedValueOnce(new ApiError(500, "internal", null));
+    open();
+    await screen.findByText("待辦載入失敗，請稍後再試");
+    mocks.addTodo.mockResolvedValueOnce(todo("a", "甲"));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "甲" } });
+    fireEvent.submit(input.closest("form")!);
+    await screen.findByText("甲");
+    expect(screen.queryByText("待辦載入失敗，請稍後再試")).toBeNull();
+  });
+
+  it("moves the focus on as a card goes, and to the one 復原 brings back", async () => {
+    open();
+    await screen.findByText("甲");
+    const button = within(card("乙")).getByRole("button", { name: "做完了" });
+    button.focus();
+    mocks.changeTodo.mockResolvedValueOnce(todo("b", "乙", { state: "done", version: 2, endedAt: 5 }));
+    fireEvent.click(button);
+    const undo = within(await screen.findByRole("status")).getByRole("button", { name: "復原" });
+    expect(card("甲").contains(document.activeElement)).toBe(true);
+    undo.focus();
+    mocks.changeTodo.mockResolvedValueOnce(todo("b", "乙", { version: 3 }));
+    fireEvent.click(undo);
+    await screen.findByText("乙");
+    expect(card("乙").contains(document.activeElement)).toBe(true);
+  });
+
   it("does not bring back what was just ended when a list read before it answers late", async () => {
     let answer!: (list: TodoRecord[]) => void;
     open();

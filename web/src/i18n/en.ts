@@ -1852,6 +1852,7 @@ export const en: Messages = {
   "todos.loadFailed": "Couldn't load the to-dos, please try again later",
   "todos.notSaved": "It wasn't saved, please try again.",
   "todos.conflict": "“{text}” was changed somewhere else, so this change wasn't saved. What you see now is the latest.",
+  "todos.conflictDraft": "“{text}” was changed somewhere else and is no longer done, so this result wasn't saved: “{result}”",
 
   // 和 AI 一起回顧 (shell/ReviewInvite, ask/AskPage): the owl asks whether to go over a day, and the conversation
   "review.invite": "Review with AI",

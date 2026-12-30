@@ -1870,6 +1870,7 @@ export const zhHant = {
   "todos.loadFailed": "待辦載入失敗，請稍後再試",
   "todos.notSaved": "沒有存成功，請再試一次。",
   "todos.conflict": "「{text}」在別的地方改過了，剛才的修改沒有存。現在顯示的是最新的樣子。",
+  "todos.conflictDraft": "「{text}」在別的地方改過了，已經不是做完的，剛才寫的結果沒有存：「{result}」",
 
   // 和 AI 一起回顧 (shell/ReviewInvite, ask/AskPage): the owl asks whether to go over a day, and the conversation
   "review.invite": "和 AI 一起回顧",
