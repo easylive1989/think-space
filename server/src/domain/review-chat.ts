@@ -30,6 +30,8 @@ export interface ReviewChat {
   offer?: TodoOffer;
   /** the words of every todo offered and answered that day, taken or not: not offered again */
   settled?: string[];
+  /** the todos asked about at its start (their ids), and whether the owner said */
+  asks?: { id: string; answered?: boolean }[];
 }
 
 /** todos a review offers at most at once */

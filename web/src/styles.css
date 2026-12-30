@@ -3581,6 +3581,8 @@ body:has(.canvas-add > .menu-button[aria-expanded="true"], .excalidraw--mobile .
 .ask-review-note .muted { font-size: var(--text-xs); }
 .ask-review-note-title { font-weight: 600; }
 .ask-review-note-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.ask-review-asks { align-self: stretch; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ask-review-asks p { overflow-wrap: anywhere; }
 .ask-review-todos ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .ask-review-todos li { display: flex; }
 .ask-review-todos label { flex: none; box-sizing: border-box; display: flex; align-items: center; height: var(--control-h); padding-right: 10px; cursor: pointer; }

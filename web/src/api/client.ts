@@ -407,7 +407,10 @@ export const api = {
   /** the todos chosen of what a day's review offered (none: 都不用); ApiError "offer_gone" once answered or offered anew */
   answerReviewTodos: (day: string, answer: { offer: string; todos: { n: number; text: string }[] }) =>
     request<{ added: number }>("POST", `/api/review/${encodeURIComponent(day)}/todos`, answer),
-  /** a day's review threads, the questions planned, the note saved and the todos offered */
+  /** what the owner says of a todo the day's review asked about; ApiError "conflict" when it was changed elsewhere since */
+  answerReviewAsk: (day: string, answer: { todo: string; base: number; state: TodoState }) =>
+    request<TodoRecord>("POST", `/api/review/${encodeURIComponent(day)}/asks`, answer),
+  /** a day's review threads, the questions planned, the note saved, and the todos asked about and offered */
   reviewThreads: (day: string) => request<ReviewThreads>("GET", `/api/review/${encodeURIComponent(day)}/ai/threads`),
   /** every proposal that waits for the owner, the newest first */
   waitingProposals: () => request<{ waiting: WaitingProposal[] }>("GET", "/api/proposals").then((r) => r.waiting),

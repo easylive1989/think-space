@@ -15,7 +15,7 @@
  *  - `回答：…` on a line of its own: when the script is done, the answer is that line ({{$n.path}} filled in), so an
  *    answer can cite with mentions (問 AI).
  *  - 和 AI 一起回顧 (its tools offered, no script): the first message (開始回顧) reads the day, plans 3 questions and asks
- *    about the day's first highlight; 「好了」 saves FAKE_REVIEW_NOTE (with 「想做的事」 in it, it offers
+ *    about the todos of <asked>, else the day's first highlight; 「好了」 saves FAKE_REVIEW_NOTE (with 「想做的事」 in it, it offers
  *    FAKE_REVIEW_TODOS too); anything else is answered with the next question.
  */
 
@@ -82,6 +82,9 @@ function reviewAnswer(said: string, results: AgentSeen["results"]): AgentAnswer 
   if (said.includes("開始回顧") || said.includes("Let's review")) {
     if (k === 0) return { text: "", calls: [{ name: "day_activity", input: {} }] };
     if (k === 1) return { text: "", calls: [{ name: "plan_review", input: { questions: 3 } }] };
+    // the todos of the start are asked about first
+    const asked = JSON.parse(/<asked>(.*?)<\/asked>/.exec(said)?.[1] ?? "[]") as { text: string; days: number }[];
+    if (asked.length) return { text: `先問上次想做的事。${asked.map((a) => (a.days > 30 ? `「${a.text}」放了一陣子，還想做嗎？` : `「${a.text}」做了嗎？`)).join("")}`, calls: [] };
     const day = fieldOf(results, 1, "") as { articles?: { id: string; title: string }[]; highlights?: { quote: string }[] } | undefined;
     return { text: `那天你讀了《[[${day?.articles?.[0]?.id ?? ""}|${day?.articles?.[0]?.title ?? ""}]]》。你畫了「${day?.highlights?.[0]?.quote ?? ""}」，畫它的時候想到什麼？`, calls: [] };
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { offeredTodosJob, reviewProgress, savedNoteJob, shortDay } from "../src/ask/review";
+import { askedTodosJob, offeredTodosJob, reviewProgress, savedNoteJob, shortDay } from "../src/ask/review";
 
 const jobs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `j${i}`, status: "done" as const, steps: [] }));
 
@@ -19,6 +19,11 @@ describe("和 AI 一起回顧's progress", () => {
     expect(reviewProgress([ended("failed")], undefined, false)).toEqual({ kind: "none" });
     expect(reviewProgress([...jobs(1), ended("stopped"), ended("failed")], 4, false)).toEqual({ kind: "asking", n: 1, left: 3 });
     expect(reviewProgress([...jobs(1), ended("running")], 4, false)).toEqual({ kind: "asking", n: 2, left: 2 });
+  });
+
+  it("puts the todos asked about under the first message that was answered", () => {
+    expect(askedTodosJob([{ id: "f", status: "failed" }, ...jobs(2)])).toBe("j0");
+    expect(askedTodosJob([{ id: "r", status: "running" }])).toBeUndefined();
   });
 
   it("finds the message the todos stand under", () => {

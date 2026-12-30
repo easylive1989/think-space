@@ -28,6 +28,9 @@ export function offeredTodosJob(jobs: readonly Pick<AgentJob, "id" | "steps" | "
   return lastWith(over, "propose_todos") ?? (waiting ? over.at(-1)?.id : undefined);
 }
 
+/** the message the todos asked about stand under: the first that was answered */
+export const askedTodosJob = (jobs: readonly Pick<AgentJob, "id" | "status">[]): string | undefined => jobs.find((j) => j.status === "done")?.id;
+
 const lastWith = (jobs: readonly Pick<AgentJob, "id" | "steps">[], tool: string) =>
   [...jobs].reverse().find((j) => j.steps.some((s) => s.tool === tool && s.ok))?.id;
 

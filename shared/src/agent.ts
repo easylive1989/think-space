@@ -1,5 +1,5 @@
 import type { WriteAttachment } from "./article-writing";
-import type { ElementInput, SpaceKind } from "./model";
+import type { ElementInput, SpaceKind, TodoRecord } from "./model";
 
 /**
  * AI 生成 (docs/superpowers/specs/2026-11-25-ai-agent-design.md): one agent that edits the article or whiteboard it is
@@ -194,6 +194,8 @@ export const AGENT_TITLE_MAX = 30;
 export interface ReviewInvite {
   day: string;
   counts: { articles: number; books: number; spaces: number; highlights: number; notes: number };
+  /** how many todos there are to do, when one or two of them would be asked about first */
+  todos?: number;
 }
 
 /** todos the AI offers at a review's end: nothing is on the list until the owner chooses. `added`: answered, how many were taken */
@@ -203,10 +205,14 @@ export interface ReviewTodoOffer {
   added?: number;
 }
 
+/** a todo the review asks about at its start, as it is now; `answered`: the owner said, or ended it */
+export interface ReviewAsk { todo: TodoRecord; answered?: boolean }
+
 /** a day's review threads, with how many questions the AI planned, the note it saved (still there) and the todos it offered */
 export interface ReviewThreads {
   threads: AgentThread[];
   planned?: number;
   note?: { id: string; title: string };
   todos?: ReviewTodoOffer;
+  asks?: ReviewAsk[];
 }

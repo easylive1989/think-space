@@ -609,6 +609,11 @@ ALTER TABLE review_chats ADD COLUMN todos TEXT;
 ALTER TABLE todos ADD COLUMN day TEXT;
 ALTER TABLE todos ADD COLUMN source_id TEXT;
 `,
+  // v71: 回顧開場先問舊的待辦 (2026-12-30, Paul; docs/adr/0138-review-asks.md): when a todo was last asked about. Which ones
+  // a day asks about is in review_chats.todos (JSON: asks)
+  `
+ALTER TABLE todos ADD COLUMN asked_at INTEGER;
+`,
 ];
 
 function currentVersion(db: Database.Database): number {
