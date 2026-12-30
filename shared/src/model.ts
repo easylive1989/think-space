@@ -374,6 +374,9 @@ export interface TodoRecord {
   /** the day whose review it was taken from (和 AI 一起回顧), and the article, highlight, book or board it was about */
   day?: string;
   sourceId?: string;
+  /** the conversation of 問 AI it is worked on in, while that is there, and the notes saved from it (articles of 文件) */
+  threadId?: string;
+  noteIds?: string[];
   version: number;
   createdAt: number;
   updatedAt: number;

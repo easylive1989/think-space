@@ -456,6 +456,9 @@ export const api = {
   todos: () => request<TodoRecord[]>("GET", "/api/todos"),
   endedTodos: () => request<TodoRecord[]>("GET", "/api/todos?state=ended"),
   addTodo: (text: string) => request<TodoRecord>("POST", "/api/todos", { text }),
+  /** the one worked on in this conversation of 問 AI, if any; a note that came of it, put on it */
+  todoOfThread: (threadId: string) => request<TodoRecord[]>("GET", `/api/todos?thread=${encodeURIComponent(threadId)}`).then((l) => l[0] ?? null),
+  addTodoNote: (id: string, article: string) => request<TodoRecord>("POST", `/api/todos/${encodeURIComponent(id)}/notes`, { article }),
   /** 409 conflict (with `current`) when it was changed since `base` */
   changeTodo: (id: string, change: { base: number; state?: TodoState; result?: string }) =>
     request<TodoRecord>("PATCH", `/api/todos/${encodeURIComponent(id)}`, change),

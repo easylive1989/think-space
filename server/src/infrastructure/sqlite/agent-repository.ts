@@ -43,6 +43,7 @@ export function createSqliteAgentRepository(db: Database.Database): AgentReposit
   const insertThread = db.prepare("INSERT INTO agent_threads (id, scope, scope_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)");
   const oldThreads = db.prepare<[string, string, number], { id: string }>(`SELECT id FROM agent_threads WHERE scope = ? AND scope_id = ?
     AND id NOT IN (SELECT thread_id FROM agent_jobs WHERE status = 'running')
+    AND id NOT IN (SELECT thread_id FROM todos WHERE state = 'open' AND thread_id IS NOT NULL)
     ORDER BY updated_at DESC, rowid DESC LIMIT -1 OFFSET ?`);
   const touch = db.prepare("UPDATE agent_threads SET updated_at = ? WHERE id = ?");
   const dropChangesOfThread = db.prepare("DELETE FROM agent_changes WHERE job_id IN (SELECT id FROM agent_jobs WHERE thread_id = ?)");

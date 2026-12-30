@@ -11,7 +11,7 @@ import { agentStartBody, parseBody, requestKeys, writeBodyLimit } from "./valida
  * same 401; a read-only token's POST is refused before this (403).
  */
 export function askRoutes(deps: AppDeps) {
-  const { services: { agents } } = deps;
+  const { services: { agents, todos } } = deps;
   const routes = new Hono<AppEnv>();
   routes.use("/ai", requireOwner);
   routes.use("/ai/*", requireOwner);
@@ -34,7 +34,13 @@ export function askRoutes(deps: AppDeps) {
     if (!body || !keys || body.selection !== undefined || body.cursor || body.selected || body.view) {
       return c.json({ error: "invalid_body" }, 400);
     }
-    return guard(c, () => c.json(agents.start(scope, site, body, keys), 202));
+    return guard(c, () => {
+      // 和 AI 一起做: a new conversation to work on a todo, which goes back to it from then on
+      if (body.todo !== undefined && !todos.toWorkOn(body.todo)) return c.json({ error: "not_found" }, 404);
+      const job = agents.start(scope, site, body, keys);
+      if (body.todo !== undefined) todos.workOn(body.todo, job.threadId);
+      return c.json(job, 202);
+    });
   });
   routes.get("/ai/threads", (c) => guard(c, () => c.json({ threads: agents.threads(scope, site) })));
   routes.get("/ai/threads/:thread", (c) =>
@@ -49,12 +55,16 @@ export function askRoutes(deps: AppDeps) {
 
 /** every AI conversation, of 問 AI and of each article and board (docs/superpowers/specs/2026-12-16-one-ai-entry-design.md 3); owner only */
 export function aiThreadRoutes(deps: AppDeps) {
-  const { services: { agents } } = deps;
+  const { services: { agents, todos } } = deps;
   const routes = new Hono<AppEnv>();
   routes.use("/threads", requireOwner);
   routes.get("/threads", (c) => {
     c.header("Cache-Control", "no-store");
-    return c.json({ threads: agents.allThreads() });
+    const working = todos.threads();
+    return c.json({ threads: agents.allThreads().map((t) => {
+      const todo = t.scope === "ask" ? working.get(t.id) : undefined;
+      return todo === undefined ? t : { ...t, todo };
+    }) });
   });
   return routes;
 }

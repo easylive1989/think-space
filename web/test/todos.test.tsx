@@ -233,4 +233,21 @@ describe("待辦", () => {
     act(() => todosChanged());
     await screen.findByText("丙");
   });
+
+  it("opens 問 AI on it with what it was about, or the conversation it has, with the notes that came of it", async () => {
+    mocks.todos.mockResolvedValue([todo("b", "乙", { sourceId: "s", noteIds: ["n", "gone"], threadId: "t1" }), todo("a", "甲", { sourceId: "s" })]);
+    open();
+    await screen.findByText("甲");
+    const { result } = renderHook(() => useAskLaunch());
+    await waitFor(() => expect(within(card("乙")).getAllByRole("link")).toHaveLength(2));
+    expect(card("乙").textContent).toContain("做到一半");
+    expect(card("甲").textContent).not.toContain("做到一半");
+    press(card("甲"), "和 AI 一起做");
+    expect(result.current).toMatchObject({ open: true, want: { threadId: "", todo: { id: "a", text: "甲", named: [{ id: "s", label: "慢慢讀" }] } } });
+    act(() => closeAsk());
+    press(card("乙"), "接著做");
+    expect(result.current).toMatchObject({ open: true, want: { threadId: "t1" } });
+    expect(result.current.want?.todo).toBeUndefined();
+    act(() => closeAsk());
+  });
 });

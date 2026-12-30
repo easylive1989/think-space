@@ -234,7 +234,8 @@ export function createExportService(deps: {
     await put("data.json", jsonParts({
       exportedAt: new Date(now).toISOString(), format: 1,
       spaces, groups: deps.groups.list(), elements, cards, folders, articles, highlights,
-      books, ebooks, feeds, feedGroups, todos, inbox: deps.inbox.everything(), library,
+      // (the conversation of 問 AI one is worked on in is not in the export)
+      books, ebooks, feeds, feedGroups, todos: todos.map(({ threadId: _, ...todo }) => todo), inbox: deps.inbox.everything(), library,
       htmlPages: [...pages.keys()].map((id) => ({ id, ...files.pageInfo(id)! })),
     }));
     await put("README.md", readme(now, missing));
