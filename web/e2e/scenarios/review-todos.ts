@@ -51,7 +51,7 @@ export async function run(h: Harness) {
   };
   const dialogOf = (p: Page) => p.locator("dialog.ask-dialog");
   const offerOf = (p: Page) => dialogOf(p).getByRole("region", { name: "要把這些加進待辦嗎？" });
-  const texts = (p: Page) => offerOf(p).getByRole("textbox").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+  const texts = (p: Page) => offerOf(p).getByRole("textbox").evaluateAll((els) => els.map((e) => (e as HTMLTextAreaElement).value));
   const say = async (p: Page, words: string) => {
     await dialogOf(p).getByRole("textbox", { name: "問題" }).fill(words);
     await pressSend(p);

@@ -62,6 +62,20 @@ describe("the todos a review offers", () => {
     expect(offered(["關掉通知"], ["關掉通知"], waiting).chat).toEqual(waiting);
   });
 
+  it("keeps what waits for an answer, with what is new after it, six at most", () => {
+    const waiting = offered(["一", "二", "三"]).chat;
+    const more = offerTodos(waiting, "o2", [{ text: "二" }, { text: "四" }], []);
+    expect(more.chat.offer).toEqual({ id: "o2", items: ["一", "二", "三", "四"].map((text) => ({ text })) });
+    expect(more.leftOut).toEqual(["二"]);
+    const full = offerTodos(more.chat, "o3", [{ text: "五" }, { text: "六" }, { text: "七" }], []);
+    expect(full.chat.offer!.items).toHaveLength(6);
+    expect(full.leftOut).toEqual(["七"]);
+  });
+
+  it("tells apart what only a mark tells apart", () => {
+    expect(offered(["學 C#", "跑 1.5 公里"], ["學 C", "跑 15 公里"]).leftOut).toEqual([]);
+  });
+
   it("gives what was chosen, as it was reworded, with where it came from", () => {
     const { chat: on } = offerTodos(chat, "o1", [{ text: "畫一張圖", sourceId: "a" }, { text: "關掉通知" }, { text: "找人聊" }], []);
     const { chat: after, todos } = answerOffer(on, "o1", [{ n: 0, text: "畫兩張圖" }, { n: 2, text: "找人聊" }]);

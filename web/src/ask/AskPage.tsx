@@ -35,7 +35,7 @@ import { usageLine } from "./usage";
 import { iconProps } from "../canvas/icon-props";
 import { AskMascot } from "../ai/AskMascot";
 import { offeredTodosJob, reviewProgress, savedNoteJob, shortDay } from "./review";
-import { ReviewTodos } from "./ReviewTodos";
+import { ReviewTodos, type TodoDrafts } from "./ReviewTodos";
 import { confirmFirst } from "../ui/confirm";
 import { leaving, useLeaving } from "../ui/leaving";
 import { MakeRoom } from "../ui/MakeRoom";
@@ -312,7 +312,9 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   const review = reviewInfo && reviewInfo.day === reviewDay ? reviewInfo : null;
   const progress = reviewDay ? reviewProgress(agent.jobs, review?.planned, !!review?.note) : null;
   const noteJob = review?.note ? savedNoteJob(agent.jobs) : undefined;
-  const todosJob = review?.todos ? offeredTodosJob(agent.jobs) : undefined;
+  const todosJob = review?.todos ? offeredTodosJob(agent.jobs, review.todos.added === undefined) : undefined;
+  /** what the owner changed in the todos offered, kept as they move under a newer message or the dialog goes to another conversation */
+  const todoDrafts = useRef<TodoDrafts>(new Map());
   // an answer that ends while the dialog is closed: the button says so
   const wasRunning = useRef(agent.running);
   useEffect(() => {
@@ -541,8 +543,8 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
                         </div>
                       </div>
                     )}
-                    {job.id === todosJob && job.status !== "running" && review?.todos && (
-                      <ReviewTodos key={review.todos.id} day={review.day} offer={review.todos} onLeave={onClose} onGone={() => setAgain((n) => n + 1)}
+                    {job.id === todosJob && review?.todos && (
+                      <ReviewTodos key={review.todos.id} day={review.day} offer={review.todos} drafts={todoDrafts.current} onLeave={onClose} onGone={() => setAgain((n) => n + 1)}
                         onAnswered={(added) => {
                           setReviewInfo((v) => (v?.todos && v.todos.id === review.todos!.id ? { ...v, todos: { ...v.todos, added } } : v));
                           // (a read under way from before the answer would bring the offer back)

@@ -21,12 +21,22 @@ describe("和 AI 一起回顧's progress", () => {
     expect(reviewProgress([...jobs(1), ended("running")], 4, false)).toEqual({ kind: "asking", n: 2, left: 2 });
   });
 
+  it("finds the message the todos stand under", () => {
+    const offered = (id: string, status: "done" | "running" = "done") => ({ id, status, steps: [{ tool: "propose_todos", summary: "", ok: true }] });
+    expect(offeredTodosJob([offered("a"), ...jobs(1)], true)).toBe("a");
+    // they stay where they are while another message is answered
+    expect(offeredTodosJob([offered("a"), offered("b", "running")], true)).toBe("a");
+    expect(offeredTodosJob([offered("a"), offered("b")], true)).toBe("b");
+    // its steps were lost: under the last one while they wait, nowhere once answered
+    expect(offeredTodosJob(jobs(2), true)).toBe("j1");
+    expect(offeredTodosJob(jobs(2), false)).toBeUndefined();
+  });
+
   it("finds the message that saved the note, the newest", () => {
     const saved = (id: string, ok: boolean) => ({ id, steps: [{ tool: "save_review_note", summary: "", ok }] });
     expect(savedNoteJob([...jobs(2), saved("a", true), saved("b", false)])).toBe("a");
     expect(savedNoteJob([saved("a", true), saved("b", true)])).toBe("b");
     expect(savedNoteJob(jobs(2))).toBeUndefined();
-    expect(offeredTodosJob([saved("a", true), { id: "t", steps: [{ tool: "propose_todos", summary: "", ok: true }] }, ...jobs(1)])).toBe("t");
   });
 
   it("says a day short", () => {

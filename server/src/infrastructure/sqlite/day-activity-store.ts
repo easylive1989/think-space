@@ -182,7 +182,9 @@ export function createSqliteDayActivityStore(db: Database.Database): DayActivity
 export function createSqliteReviewChatStore(db: Database.Database): ReviewChatStore {
   const read = db.prepare<[string], { state: string; planned: number | null; note_id: string | null; note_version: number | null; todos: string | null }>(
     "SELECT state, planned, note_id, note_version, todos FROM review_chats WHERE day = ?");
-  const write = db.prepare("INSERT OR REPLACE INTO review_chats (day, state, planned, note_id, note_version, todos, at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  // (not REPLACE: a column of a newer release, after a rollback, keeps what it has)
+  const write = db.prepare(`INSERT INTO review_chats (day, state, planned, note_id, note_version, todos, at) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(day) DO UPDATE SET state = excluded.state, planned = excluded.planned, note_id = excluded.note_id, note_version = excluded.note_version, todos = excluded.todos, at = excluded.at`);
   const states = new Set<string>(["started", "done", "dismissed"]);
   return {
     chat(day) {

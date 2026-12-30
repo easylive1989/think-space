@@ -34,6 +34,8 @@ export interface ReviewChat {
 
 /** todos a review offers at most at once */
 export const OFFER_MAX = 3;
+/** and at most as many wait for an answer, when it offers more before the others were answered */
+export const WAITING_MAX = 6;
 /** how many answered ones a day remembers */
 const SETTLED_MAX = 60;
 
@@ -45,24 +47,29 @@ export interface TodoOffer {
   added?: number;
 }
 
-/** the same todo, however it is spaced, punctuated or capitalized */
-const sameWords = (text: string) => text.toLowerCase().replace(/[\s\p{P}]+/gu, "") || text;
+/** the same todo, however it is spaced, capitalized or punctuated as a sentence ("C#" and "1.5" keep theirs) */
+const sameWords = (text: string) => text.toLowerCase().replace(/[\s，。、；：！？「」『』《》〈〉（）()"'“”‘’…]+|[.,!?;:]+(?=\s|$)/gu, "") || text;
+
+/** the todos offered that day that wait for an answer */
+export const waitingTodos = (chat: ReviewChat | undefined): readonly OfferedTodo[] => (chat?.offer && chat.offer.added === undefined ? chat.offer.items : []);
 
 /**
  * The AI offers todos (docs/superpowers/specs/2026-12-30-review-todos-design.md, Task 2): left out are the ones on the
- * list already (`open`: their words), answered before that day, or said twice. With none left, what waits stays.
+ * list already (`open`: their words), answered before that day, or said twice. What waits for an
+ * answer stays, and what is new goes after it.
  */
 export function offerTodos(chat: ReviewChat, id: string, items: readonly OfferedTodo[], open: readonly string[]): { chat: ReviewChat; leftOut: string[] } {
-  const known = new Set([...open, ...(chat.settled ?? [])].map(sameWords));
+  const waiting = waitingTodos(chat);
+  const known = new Set([...open, ...(chat.settled ?? []), ...waiting.map((w) => w.text)].map(sameWords));
   const offered: OfferedTodo[] = [];
   const leftOut: string[] = [];
   for (const { text: words, sourceId } of items) {
     const text = oneLine(words);
-    if (known.has(sameWords(text))) { leftOut.push(text); continue; }
+    if (known.has(sameWords(text)) || waiting.length + offered.length >= WAITING_MAX) { leftOut.push(text); continue; }
     known.add(sameWords(text));
     offered.push({ text, ...(sourceId ? { sourceId } : {}) });
   }
-  return { chat: offered.length ? { ...chat, offer: { id, items: offered } } : chat, leftOut };
+  return { chat: offered.length ? { ...chat, offer: { id, items: [...waiting, ...offered] } } : chat, leftOut };
 }
 
 /**

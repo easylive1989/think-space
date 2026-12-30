@@ -9,7 +9,7 @@ import { fitsArticleBody } from "../domain/article";
 import { isEbookLocator, isFraction } from "../domain/ebook";
 import { isHighlightLocator } from "../domain/highlight";
 import { isLibraryItems, LIBRARY_MAX_BYTES } from "../domain/library";
-import { OFFER_MAX } from "../domain/review-chat";
+import { WAITING_MAX } from "../domain/review-chat";
 import { oneLine } from "../domain/todo";
 import { BOOK_READ_MAX } from "../domain/book-text";
 
@@ -66,8 +66,8 @@ export const viewBody = z.object({
 const todoWords = z.string().max(4000).transform(oneLine);
 export const reviewTodosBody = z.object({
   offer: z.string().min(1).max(64),
-  todos: z.array(z.object({ n: z.number().int().min(0).max(OFFER_MAX - 1), text: todoWords.pipe(z.string().min(1).max(TODO_TEXT_MAX)) }).strict())
-    .max(OFFER_MAX).refine((list) => new Set(list.map((t) => t.n)).size === list.length),
+  todos: z.array(z.object({ n: z.number().int().min(0).max(WAITING_MAX - 1), text: todoWords.pipe(z.string().min(1).max(TODO_TEXT_MAX)) }).strict())
+    .max(WAITING_MAX).refine((list) => new Set(list.map((t) => t.n)).size === list.length),
 }).strict();
 export const reviewDayBody = z.object({ day: z.string().refine(isDay) });
 /** whether opening the site asks to go over a day */

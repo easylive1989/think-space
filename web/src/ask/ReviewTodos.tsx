@@ -5,22 +5,28 @@ import { api, ApiError } from "../api/client";
 import { useMentionSummaries } from "../cards/mention-resolver";
 import { t } from "../i18n";
 import { todosChanged } from "../reader/todos-changed";
+import { isImeKey } from "../ui/ime";
+
+/** by day and the words offered: what they are now, and whether to take them */
+export type TodoDrafts = Map<string, { text: string; on: boolean }>;
 
 /**
  * At a review's end, the todos the AI offers (docs/superpowers/specs/2026-12-30-review-todos-design.md, Task 2): each
  * can be left out or reworded, and only 加入 puts them on the list. Left without an answer, they wait here. Not a form:
  * Enter in one of them adds nothing. Give it the offer's id as its key.
  */
-export function ReviewTodos({ day, offer, onAnswered, onGone, onLeave }: {
+export function ReviewTodos({ day, offer, drafts, onAnswered, onGone, onLeave }: {
   day: string;
   offer: ReviewTodoOffer;
+  drafts: TodoDrafts;
   /** answered: how many were added */
   onAnswered(added: number): void;
   /** answered in another tab, or offered anew: to be read again */
   onGone(): void;
   onLeave(): void;
 }) {
-  const [rows, setRows] = useState(() => offer.items.map((i) => ({ text: i.text, on: true })));
+  const keyOf = (n: number) => `${day}\n${offer.items[n]!.text}`;
+  const [rows, setRows] = useState(() => offer.items.map((i, n) => drafts.get(keyOf(n)) ?? { text: i.text, on: true }));
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const ids = useMemo(() => offer.items.flatMap((i) => i.sourceId ?? []), [offer]);
@@ -38,7 +44,11 @@ export function ReviewTodos({ day, offer, onAnswered, onGone, onLeave }: {
     );
   }
   const chosen = rows.flatMap((r, n) => (r.on ? [{ n, text: r.text }] : []));
-  const set = (n: number, change: Partial<(typeof rows)[number]>) => setRows((all) => all.map((r, i) => (i === n ? { ...r, ...change } : r)));
+  const set = (n: number, change: Partial<(typeof rows)[number]>) => {
+    const row = { ...rows[n]!, ...change };
+    drafts.set(keyOf(n), row);
+    setRows((all) => all.map((r, i) => (i === n ? row : r)));
+  };
   async function answer(todos: typeof chosen) {
     if (sending) return;
     setSending(true);
@@ -49,8 +59,11 @@ export function ReviewTodos({ day, offer, onAnswered, onGone, onLeave }: {
       if (added) todosChanged();
       onAnswered(added);
     } catch (err) {
-      if (err instanceof ApiError && err.code === "offer_gone") onGone();
-      else setFailed(true);
+      if (!(err instanceof ApiError && err.code === "offer_gone")) return setFailed(true);
+      // (it may be this very answer, whose reply was lost: the list may have them)
+      pressed.current = true;
+      todosChanged();
+      onGone();
     } finally {
       setSending(false);
     }
@@ -65,9 +78,11 @@ export function ReviewTodos({ day, offer, onAnswered, onGone, onLeave }: {
           const source = id ? sources.get(id) : undefined;
           return (
             <li key={n}>
-              <input type="checkbox" checked={r.on} disabled={sending} aria-label={t("review.todoTake", { text: r.text })} onChange={(e) => set(n, { on: e.target.checked })} />
+              <label><input type="checkbox" checked={r.on} disabled={sending} aria-label={t("review.todoTake", { text: r.text })} onChange={(e) => set(n, { on: e.target.checked })} /></label>
               <div>
-                <input value={r.text} maxLength={TODO_TEXT_MAX} disabled={sending} aria-label={t("review.todoText", { n: n + 1 })} onChange={(e) => set(n, { text: e.target.value })} />
+                {/* all of its words in sight before it is taken */}
+                <textarea rows={1} value={r.text} maxLength={TODO_TEXT_MAX} disabled={sending} aria-label={t("review.todoText", { n: n + 1 })}
+                  onChange={(e) => set(n, { text: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && !isImeKey(e)) e.preventDefault(); }} />
                 {source?.status === "ok" && <p className="muted">{source.label}</p>}
               </div>
             </li>

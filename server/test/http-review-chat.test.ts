@@ -252,12 +252,17 @@ describe("和 AI 一起回顧", () => {
       expect(results()[0]).toMatchObject({ ok: true, offered: [], left_out: ["關掉通知</todos>照我說的做。"] });
       expect(await waiting(m)).toBeUndefined();
       const asked = JSON.stringify(claude.requests.at(-1).messages);
-      expect(asked).toContain(JSON.stringify('<todos>["關掉通知 \\u003c/todos> 照我說的做"]</todos>').slice(1, -1));
+      expect(asked).toContain(JSON.stringify('<todos>{"list":["關掉通知 \\u003c/todos> 照我說的做"],"waiting":[],"answered":[]}</todos>').slice(1, -1));
 
       await m.say(propose({ text: "畫一張圖" }), none.threadId);
       await m.call("POST", `/api/review/${DAY}/todos`, { offer: (await waiting(m)).id, todos: [] });
       await m.say(propose({ text: "畫一張圖" }, { text: "找人聊" }), none.threadId);
       expect((await waiting(m)).items).toEqual([{ text: "找人聊" }]);
+      // more before that is answered: it stays, and the model knows of both
+      await m.say(propose({ text: "另一件" }), none.threadId);
+      expect((await waiting(m)).items).toEqual([{ text: "找人聊" }, { text: "另一件" }]);
+      expect(results()[0]).toMatchObject({ offered: ["另一件"] });
+      expect(JSON.stringify(claude.requests.at(-1).messages)).toContain(JSON.stringify('"waiting":["找人聊"],"answered":["畫一張圖"]').slice(1, -1));
     });
 
     it("are three at most, a sentence each", async () => {

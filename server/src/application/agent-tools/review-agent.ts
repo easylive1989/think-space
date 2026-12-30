@@ -2,7 +2,7 @@ import { isDay, TODO_TEXT_MAX, withoutOutsideMedia } from "@think/shared";
 import { dayBounds, isEmptyActivity, type DayActivity } from "../../domain/day-activity";
 import { DomainError } from "../../domain/errors";
 import type { DayActivityStore, ReviewChatStore, TodoRepository } from "../../domain/repositories";
-import { canReview, OFFER_MAX, offerTodos, REVIEW_FOLDER, REVIEW_QUESTIONS_MAX, REVIEW_QUESTIONS_MIN, knownMentions, reviewChatName } from "../../domain/review-chat";
+import { canReview, OFFER_MAX, offerTodos, REVIEW_FOLDER, REVIEW_QUESTIONS_MAX, REVIEW_QUESTIONS_MIN, knownMentions, reviewChatName, waitingTodos } from "../../domain/review-chat";
 import { oneLine } from "../../domain/todo";
 import type { AgentHost } from "../agent-job-service";
 import type { AgentTool, ToolOutcome } from "../agent-loop";
@@ -22,7 +22,7 @@ const REVIEW_AGENT_SYSTEM = `You are Think Space AI, the review partner inside T
 - 一次只問一題，一則訊息最後一句是那個問題。他回答之後，先簡短回應（一兩句，可以追問一次），再問下一題。
 - 他說「跳過這題」就換下一題；說「換下一個主題」就換到別的主題；說「好了」「幫我整理」或題目問完了，就整理。
 - 整理：用 save_review_note 存一篇回顧筆記。內容用他的話（不要替他編想法），分主題寫他說了什麼、想試的事、還沒讀完的東西；提到的文章、書、畫線、以前的筆記寫成提及 [[id|名稱]]（id 一定要是工具給的），收件匣的文章寫《標題》。存好後用一句話收尾，不要把筆記再貼一次。
-- 待辦：存好筆記之後、收尾之前，他在對話裡自己說過之後想做的事，用 propose_todos 提出來（最多 ${OFFER_MAX} 件，每件一句話、用他的話、寫成做得完的一件事，source 寫它是從哪篇文章、哪條畫線或哪個白板來的）。畫面會讓他勾選要不要加，所以收尾時不要再列一次，也不要說已經加進清單。只提他自己說想做的，不要替他想；「還沒讀完，想繼續讀」不算。他沒有說想做什麼就不要用這個工具。<todos> 是他的清單上已經有的，不要再提；他沒有選的也不要再提。
+- 待辦：存好筆記之後、收尾之前，他在對話裡自己說過之後想做的事，用 propose_todos 提出來（最多 ${OFFER_MAX} 件，每件一句話、用他的話、寫成做得完的一件事，source 寫它是從哪篇文章、哪條畫線或哪個白板來的）。畫面會讓他勾選要不要加，所以收尾時不要再列一次，也不要說已經加進清單。只提他自己說想做的，不要替他想；「還沒讀完，想繼續讀」不算。他沒有說想做什麼就不要用這個工具。<todos> 裡，list 是他的清單上已經有的，waiting 是提了、等他勾選的，answered 是他這天已經回答過的（選了或沒選）：都不要再提，換句話說也不要。
 - save_review_note 說擁有者改過那篇筆記時，不要再寫；問他要不要另存一篇（new: true）。
 - 你不能改任何其他東西；他要改文章或白板時，告訴他打開那篇再問。
 
@@ -137,7 +137,7 @@ export function createReviewAgentHost(deps: {
         {
           spec: {
             name: "propose_todos",
-            description: `提議把他在這次回顧裡說想做的事加進他的待辦清單（最多 ${OFFER_MAX} 件）。畫面會讓他勾選、改字，他選了才加入；再提一次會換掉他還沒回答的。`,
+            description: `提議把他在這次回顧裡說想做的事加進他的待辦清單（最多 ${OFFER_MAX} 件）。畫面會讓他勾選、改字，他選了才加入；他還沒回答的會留著，再提的接在後面。`,
             schema: {
               type: "object",
               properties: {
@@ -167,20 +167,21 @@ export function createReviewAgentHost(deps: {
               chats.put(day, offered.chat, deps.now());
               return offered;
             });
-            const offered = chat.offer?.id === id ? chat.offer.items.map((i) => i.text) : [];
+            const offered = chat.offer?.id === id ? chat.offer.items.slice(-(todos.length - leftOut.length)).map((i) => i.text) : [];
             return {
-              content: json({ ok: true, offered, left_out: leftOut, ...(leftOut.length ? { note: "left_out 的已經在清單上，或他回答過了，不要再提。" } : {}) }),
+              content: json({ ok: true, offered, left_out: leftOut, ...(leftOut.length ? { note: "left_out 的已經在清單上、正在等他勾選，或他回答過了，不要再提。" } : {}) }),
               summary: offered.length ? `提了 ${offered.length} 件待辦` : "沒有新的待辦要提",
             };
           },
         },
         ...read.tools,
       ];
-      const open = deps.todos.open().slice(0, TODOS_TOLD).map((t) => t.text);
+      const chat = chats.chat(day);
+      const told = { list: deps.todos.open().slice(0, TODOS_TOLD).map((t) => t.text), waiting: waitingTodos(chat).map((t) => t.text), answered: chat?.settled ?? [] };
       const preface = [
         `<day>${day}（${reviewChatName(day)}）</day>`,
         // (a "<" in its words closes nothing)
-        open.length ? `<todos>${json(open).replace(/</g, "\\u003c")}</todos>` : "",
+        Object.values(told).some((texts) => texts.length) ? `<todos>${json(told).replace(/</g, "\\u003c")}</todos>` : "",
         read.preface,
       ].filter(Boolean).join("\n");
       return { system: REVIEW_AGENT_SYSTEM, tools, preface };
