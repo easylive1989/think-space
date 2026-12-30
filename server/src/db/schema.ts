@@ -614,6 +614,12 @@ ALTER TABLE todos ADD COLUMN source_id TEXT;
   `
 ALTER TABLE todos ADD COLUMN asked_at INTEGER;
 `,
+  // v72: 和 AI 一起做 (2026-12-30, Paul; docs/adr/0139-work-on-a-todo.md): the conversation of 問 AI a todo is worked on in
+  // (it may be gone since), and the notes saved from it (JSON: article ids)
+  `
+ALTER TABLE todos ADD COLUMN thread_id TEXT;
+ALTER TABLE todos ADD COLUMN notes TEXT;
+`,
 ];
 
 function currentVersion(db: Database.Database): number {

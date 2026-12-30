@@ -67,7 +67,7 @@ describe("exporting everything", () => {
   });
 
   it("has 待辦, done and dropped ones too, as a list other tools tick", async () => {
-    const { app, services } = makeApp();
+    const { app, db, services } = makeApp();
     const cookie = await login(app);
     const files = async () => {
       const all = await unzip(await app.request("/api/export", { headers: { cookie } }));
@@ -83,6 +83,11 @@ describe("exporting everything", () => {
     expect(out["待辦.md"]).toBe("# 待辦\n\n## 要做的\n\n- [ ] 讀 \\[第三章\\]\n\n## 做完了\n\n- [x] 畫一張圖\n  - 三個框就夠\n\n## 不做了\n\n- 比較兩本書\n");
     expect(JSON.parse(out["data.json"]!).todos.map((t: { text: string; state: string }) => [t.text, t.state]))
       .toEqual([["讀 [第三章]", "open"], ["畫一張圖", "done"], ["比較兩本書", "dropped"]]);
+    // the conversation one is worked on in stays out, as every other does
+    db.prepare("INSERT INTO agent_threads (id, scope, scope_id, title, created_at, updated_at) VALUES ('t', 'ask', 'ask', '', 1, 1)").run();
+    services.todos.workOn(done.id, "t");
+    expect(services.todos.ofThread("t")).toMatchObject({ threadId: "t" });
+    expect((await files())["data.json"]).not.toContain("threadId");
   });
 
   it("lets go of an export whose download was cancelled", async () => {

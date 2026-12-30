@@ -8,7 +8,7 @@ import { useAgent, type Agent } from "../ai/use-agent";
 import { JobProposal } from "../ai/ProposalCard";
 import { readAgentSize } from "../reader/article-look";
 import { deviceStorage } from "../ui/device-storage";
-import { useAskPlaceLendsNone, useAskPlaceShown, type AskLaunch } from "../shell/ask-launch";
+import { useAskPlaceLendsNone, useAskPlaceShown, type AskLaunch, type TodoLaunch } from "../shell/ask-launch";
 import { renderMarkdown } from "../cards/markdown";
 import { useMathRenderer } from "../cards/use-math";
 import { mentionResolver } from "../cards/mention-resolver";
@@ -36,6 +36,8 @@ import { iconProps } from "../canvas/icon-props";
 import { AskMascot } from "../ai/AskMascot";
 import { askedTodosJob, offeredTodosJob, reviewProgress, savedNoteJob, shortDay } from "./review";
 import { ReviewAsks } from "./ReviewAsks";
+import { TodoBar, useThreadTodo } from "./TodoBar";
+import { todosChanged } from "../reader/todos-changed";
 import { ReviewTodos, type TodoDrafts } from "./ReviewTodos";
 import { confirmFirst } from "../ui/confirm";
 import { leaving, useLeaving } from "../ui/leaving";
@@ -89,7 +91,7 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   const [textSize, setTextSize] = useState(() => readAgentSize(deviceStorage()));
   useEffect(() => { if (open) setTextSize(readAgentSize(deviceStorage())); }, [open]);
   // (2026-12-12, Paul's ask) the first opening is a new question, not the one asked last: the ones before are on the left
-  const askAgent = useAgent("ask", ASK_SCOPE_ID, { open, onWrote: () => {}, first: want && !want.scope ? want.threadId : null });
+  const askAgent = useAgent("ask", ASK_SCOPE_ID, { open, onWrote: () => {}, first: want && !want.scope ? want.threadId || null : null });
   // the article or board the page shows, when AI may propose changes to it: the page's own conversations
   const shownPlace = useAskPlaceShown();
   const lendsNone = useAskPlaceLendsNone();
@@ -124,10 +126,15 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
     return () => document.removeEventListener("pointerdown", away);
   }, [scopeOpen]);
   const [text, setTyped] = useState(readAskDraft);
-  const setText = (words: string) => { setTyped(words); keepAskDraft(words); };
+  /** 和 AI 一起做: the todo the new conversation is to be on, until it is sent; the question typed before it waits (its files here) */
+  const [doing, setDoing] = useState<{ id: string; files: Attached[] } | null>(null);
+  /** whose draft is in the box now, for what comes back later (a message sent, a file read) */
+  const doingNow = useRef(doing);
+  doingNow.current = doing;
+  const setText = (words: string) => { setTyped(words); if (!doing) keepAskDraft(words); };
   // what the question names (@ or [[): read first, whatever the scope; kept with the draft
   const [named, setNamedState] = useState<Named[]>(readAskNamed);
-  const setNamed = (list: Named[]) => { setNamedState(list); keepAskNamed(list); };
+  const setNamed = (list: Named[]) => { setNamedState(list); if (!doing) keepAskNamed(list); };
   const [asking, setAsking] = useState<{ query: string; from: number; to: number } | null>(null);
   // what the page under the dialog shows, offered as a tag (an article in 文件 or the inbox, a board, a book); an inbox
   // article is not looked up (a lookup says it is not there), so its title is read as the inbox page reads it
@@ -151,8 +158,8 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   const [webOn, setWebOn] = useState(false);
   useEffect(() => { if (!open) setWebOn(false); }, [open]);
   useEffect(() => { if (open) setHereOn(true); }, [open, hereId]);
-  // (a day's review is not about the page under it: its tag is neither offered nor sent)
-  const hereKnown = current?.scope !== "review" && hereId && hereLabel !== undefined && !named.some((n) => n.id === hereId) ? { id: hereId, label: hereLabel } : null;
+  // (a day's review is not about the page under it, nor is a todo's first message: its tag is neither offered nor sent)
+  const hereKnown = !doing && current?.scope !== "review" && hereId && hereLabel !== undefined && !named.some((n) => n.id === hereId) ? { id: hereId, label: hereLabel } : null;
   const hereTag = hereKnown && hereOn && named.length < NAMED_MAX ? hereKnown : null;
   const offerHere = hereKnown && !hereOn && named.length < NAMED_MAX ? hereKnown : null;
   const asked = hereTag ? [hereTag, ...named] : named;
@@ -171,7 +178,9 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   const fileInput = useRef<HTMLInputElement>(null);
   const filesRef = useRef(files);
   filesRef.current = files;
-  useEffect(() => () => dropPreviews(filesRef.current), []);
+  const waiting = useRef<Attached[]>([]);
+  waiting.current = doing?.files ?? [];
+  useEffect(() => () => dropPreviews([...filesRef.current, ...waiting.current]), []);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [noKey, setNoKey] = useState(false);
@@ -213,6 +222,12 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
     setReading(true);
     const added = await attachFiles(filesRef.current, adding);
     setReading(false);
+    if (doingNow.current?.id !== doing?.id) {
+      // read for a draft no longer in the box: the question's waits with it, a todo's message let go is gone
+      if (doing) dropPreviews(added.files);
+      else setDoing((d) => d && { ...d, files: added.files });
+      return;
+    }
     setFiles(added.files);
     setNotices(added.notices);
   };
@@ -289,11 +304,12 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   }, [ended?.id, ended?.status]);
   // a question asked for (an old /ask/<id> address), when the dialog was already there; a conversation of an article's or
   // a board's is picked on that place's own agent also as the dialog first comes (問 AI's own is its `first`)
-  const wanted = useRef(want?.scope ? undefined : want?.seq);
+  const wanted = useRef(want?.scope || want?.todo ? undefined : want?.seq);
   useEffect(() => {
     if (!want || want.seq === wanted.current) return;
     wanted.current = want.seq;
-    if (want.scope === "review" && !want.threadId && want.scopeId) startReview(want.scopeId, !want.look);
+    if (want.todo) startTodo(want.todo);
+    else if (want.scope === "review" && !want.threadId && want.scopeId) startReview(want.scopeId, !want.look);
     else pick({ id: want.threadId, scope: want.scope ?? "ask", scopeId: want.scopeId ?? ASK_SCOPE_ID });
   }, [want?.seq]);
   // 和 AI 一起回顧: the day's place is read; no conversation yet, the first message begins it
@@ -310,6 +326,8 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
     api.reviewThreads(reviewDay).then((v) => { if (live) setReviewInfo({ day: reviewDay, ...(v.planned ? { planned: v.planned } : {}), ...(v.note ? { note: v.note } : {}), ...(v.todos ? { todos: v.todos } : {}), ...(v.asks ? { asks: v.asks } : {}) }); }, () => {});
     return () => { live = false; };
   }, [reviewDay, open, agent.jobs.length, lastReviewStatus, again]);
+  /** 和 AI 一起做: the todo the conversation shown is on */
+  const [threadTodo, setThreadTodo] = useThreadTodo(on.scope === "ask" ? agent.threadId : null, open);
   const review = reviewInfo && reviewInfo.day === reviewDay ? reviewInfo : null;
   const progress = reviewDay ? reviewProgress(agent.jobs, review?.planned, !!review?.note) : null;
   const noteJob = review?.note ? savedNoteJob(agent.jobs) : undefined;
@@ -348,22 +366,31 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
       if (notReady) { setProblem(notReady); return; }
       // a quick reply (or a review's first message) is only its words: what the draft has (tags, files, a quote) stays for it
       const quick = words !== undefined;
+      const sent = filesRef.current;
       await agent.send({
-        text: quick ? said : withNamed(withQuote(said, quote), asked), files: quick ? [] : filesRef.current.map((f) => f.attachment),
-        ...(within ? { within } : {}), ...(webOn && !reviewDay ? { webSearch: true } : {}), ...(lent?.context?.() ?? {}),
+        text: quick ? said : withNamed(withQuote(said, quote), asked), files: quick ? [] : sent.map((f) => f.attachment),
+        ...(within ? { within } : {}), ...(webOn && !reviewDay ? { webSearch: true } : {}), ...(lent?.context?.() ?? {}), ...(doing ? { todo: doing.id } : {}),
       });
       if (on.scope !== "ask") sentHere.current = true;
+      if (doing) todosChanged();
+      if (doingNow.current?.id !== doing?.id) {
+        // the box was given to another draft meanwhile: that one stays, on its own new conversation
+        if (!quick && !doing) { keepAskDraft(""); keepAskNamed([]); setDoing((d) => d && { ...d, files: [] }); }
+        if (!quick) dropPreviews(sent);
+        if (doingNow.current) askAgent.fresh();
+        return;
+      }
       setCurrent(on);
       if (quick) return;
-      setText("");
       setQuote(null);
-      setNamed([]);
       setAsking(null);
-      dropPreviews(filesRef.current);
-      setFiles([]);
+      // a todo's first message: the question typed before it comes back
+      if (doing) leaveTodo();
+      else { dropPreviews(sent); setText(""); setNamed([]); setFiles([]); }
       setNotices([]);
     } catch (err) {
       if (err instanceof ApiError && err.code === "no_api_key") setNoKey(true);
+      else if (doing && err instanceof ApiError && err.status === 404) { setProblem(t("ask.todoGone")); todosChanged(); }
       else setProblem(refusal(err));
     } finally {
       setSending(false);
@@ -378,9 +405,39 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
     setProblem(null);
     try { await work(); } catch (err) { setProblem(refusal(err)); }
   };
-  const fresh = () => { askAgent.fresh(); placeHere?.agent.fresh(); setCurrent(null); setHereOn(true); setWebOn(false); setProblem(null); setHistory(false); box.current?.focus(); };
+  /** 和 AI 一起做: a new conversation with its first message written, to change or send */
+  const startTodo = (todo: TodoLaunch) => {
+    setHistory(false);
+    setProblem(null);
+    // asked for again before it was sent: as the owner left it
+    if (doing?.id !== todo.id) {
+      if (doing) dropPreviews(filesRef.current);
+      setDoing({ id: todo.id, files: doing?.files ?? filesRef.current });
+      setFiles([]);
+      setNotices([]);
+      setAsking(null);
+      setTyped(todoFirst(todo.text));
+      setNamedState(todo.named.slice(0, NAMED_MAX));
+    }
+    askAgent.fresh();
+    setWebOn(false);
+    setCurrent({ scope: "ask", scopeId: ASK_SCOPE_ID });
+    box.current?.focus();
+  };
+  /** no todo's first message any more: the question typed before it is back in the box */
+  const leaveTodo = () => {
+    const left = doingNow.current;
+    if (!left) return;
+    dropPreviews(filesRef.current);
+    setDoing(null);
+    setTyped(readAskDraft());
+    setNamedState(readAskNamed());
+    setFiles(left.files);
+  };
+  const fresh = () => { leaveTodo(); askAgent.fresh(); placeHere?.agent.fresh(); setCurrent(null); setHereOn(true); setWebOn(false); setProblem(null); setHistory(false); box.current?.focus(); };
   /** 和 AI 一起回顧: that day's conversation, begun when it has none (unless only looked at) */
   const startReview = (day: string, begin = true) => {
+    leaveTodo();
     setHistory(false);
     setProblem(null);
     awayWant.current = null;
@@ -389,6 +446,7 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   };
   /** a conversation of 之前問過的, on whichever place it is */
   const pick = (thread: { id: string; scope: AgentScope; scopeId: string }) => {
+    leaveTodo();
     setHistory(false);
     setProblem(null);
     const to = { scope: thread.scope, scopeId: thread.scopeId };
@@ -400,7 +458,8 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
     else awayWant.current = thread.id;
   };
   const removeThread = (thread: AgentPlaceThread) => act(async () => {
-    if (thread.scope === "ask") await askAgent.remove(thread.id);
+    // (a todo worked on in it has none to go back to: the list under the dialog reads that)
+    if (thread.scope === "ask") { await askAgent.remove(thread.id); todosChanged(); }
     else if (onHere && thread.scope === on.scope && thread.scopeId === on.scopeId) await agent.remove(thread.id);
     else await api.deleteAgentThread(thread.scope, thread.scopeId, thread.id);
     if (thread.id === agent.threadId) { agent.fresh(); setCurrent(null); }
@@ -420,9 +479,24 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   const go = (href: string) => { onClose(); navigate(href); };
 
   const saveNote = (job: AgentJob) => act(async () => {
-    const note = noteOf(job.text, job.reply, t("ask.sourcesHeading"));
+    // (a todo's first message begins with words of the page's own: its note is called what the todo says)
+    // (its todo may not have been read yet)
+    const todo = threadTodo ?? (on.scope === "ask" && agent.threadId ? await api.todoOfThread(agent.threadId).catch(() => null) : null);
+    const { said } = splitQuote(splitNamed(job.text).said);
+    const first = todo && said === todoFirst(todo.text);
+    const note = noteOf(first ? todo.text : said, job.reply, t("ask.sourcesHeading"));
     const made = await api.createArticle(note);
-    setToast({ text: t("ask.saved"), href: `/read/${encodeURIComponent(made.id)}` });
+    const href = `/read/${encodeURIComponent(made.id)}`;
+    if (!todo) { setToast({ text: t("ask.saved"), href }); return; }
+    try {
+      await api.addTodoNote(todo.id, made.id);
+      setToast({ text: t("ask.savedOnTodo"), href });
+      todosChanged();
+    } catch {
+      // the note itself is there
+      setToast({ text: t("ask.saved"), href });
+      setProblem(t("ask.notOnTodo"));
+    }
   });
   const copy = (job: AgentJob) => act(async () => {
     await navigator.clipboard.writeText(job.reply);
@@ -454,11 +528,12 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
             <li key={thread.id} className="ask-thread-row">
               <button type="button" className="ask-thread" aria-current={thread.id === agent.threadId ? "true" : undefined}
                 onClick={() => pick(thread)}>
-                <span className="ask-thread-title">{thread.title || t("ai.noText")}</span>
+                <span className="ask-thread-title">{thread.todo ?? (thread.title || t("ai.noText"))}</span>
                 {thread.scope !== "ask" && <span className="ask-thread-place">{thread.scope === "review" ? t("review.name", { day: shortDay(thread.scopeId) }) : thread.gone ? t("ask.placeGone") : thread.name || t("ask.unnamed")}</span>}
+                {thread.todo !== undefined && <span className="ask-thread-place">{t("ask.todoThread")}</span>}
                 <span className="ask-thread-when">{timeAgo(thread.updatedAt)}</span>
               </button>
-              <Menu label={t("ask.threadMenu", { title: thread.title })} floating items={[{
+              <Menu label={t("ask.threadMenu", { title: thread.todo ?? thread.title })} floating items={[{
                 label: t("ask.deleteThread"), danger: true,
                 run: async () => { if (await confirmFirst(t("ai.deleteThreadConfirm"), t("ui.delete"))) void removeThread(thread); },
               }]}>⋯</Menu>
@@ -494,7 +569,7 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
           <header className="ask-head">
             <button type="button" className="icon-only ask-narrow" aria-label={t("ask.before")} aria-expanded={history}
               onClick={() => setHistory(!history)}><HistoryIcon /></button>
-            <h2 id="ask-title"><span className="ask-head-mark" aria-hidden="true"><AskMascot /></span><span className="ask-head-title">{(reviewDay ? placeName : title) || t("ask.title")}</span></h2>
+            <h2 id="ask-title"><span className="ask-head-mark" aria-hidden="true"><AskMascot /></span><span className="ask-head-title">{(reviewDay ? placeName : threadTodo ? null : title) || t("ask.title")}</span></h2>
             {reviewDay && <span className="ask-head-review">{t("review.tag")}</span>}
             {progress && progress.kind !== "none" && (
               <span className="ask-head-progress" role="status">{progress.kind === "done" ? t("review.done")
@@ -504,6 +579,7 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
             <button type="button" className="icon-only ask-narrow" aria-label={t("ask.newShort")} title={t("ask.newShort")} onClick={fresh}><PlusIcon /></button>
             <button type="button" className="icon-only" aria-label={t("ui.close")} title={t("ui.close")} onClick={onClose}><CloseIcon /></button>
           </header>
+          {threadTodo && <TodoBar todo={threadTodo} onChanged={setThreadTodo} onProblem={setProblem} />}
           <div className="ask-scroll" ref={list}>
             {held ? (
               // another conversation is being read: the one before stays, only to look at, until it is here
@@ -685,6 +761,9 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
     </dialog>
   );
 }
+
+/** 和 AI 一起做: the first message, as it is written for the owner */
+const todoFirst = (text: string) => t("ask.todoFirst", { text: text.replace(/[。.]+$/, "") });
 
 /** where an article or board is opened */
 const placeHref = (on: { scope: AgentScope; scopeId: string }) => `${on.scope === "article" ? "/read/" : "/s/"}${encodeURIComponent(on.scopeId)}`;

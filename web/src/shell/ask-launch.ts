@@ -14,7 +14,7 @@ export interface AskLaunch {
    * a conversation to show when it opens (an old /ask/<id> address, 看提議 on an article or board): seq tells one ask
    * from the next; scope and scopeId: the place it is on (none: 問 AI's own)
    */
-  want: { threadId: string; seq: number; scope?: "article" | "space" | "review"; scopeId?: string; look?: boolean } | null;
+  want: { threadId: string; seq: number; scope?: "article" | "space" | "review"; scopeId?: string; look?: boolean; todo?: TodoLaunch } | null;
   /** an answer came while the dialog was closed: the button says so until it is opened */
   answered: boolean;
   /** the words selected on the page when it was opened (2026-12-14, Paul's ask): quoted with the question; seq tells one opening from the next */
@@ -50,6 +50,16 @@ export function openReview(day: string, look = false) {
   if (__TRIAL__) return;
   const want = { threadId: "", seq: (state.want?.seq ?? 0) + 1, scope: "review" as const, scopeId: day, ...(look ? { look } : {}) };
   set({ open: true, answered: false, quote: null, want });
+}
+/** 和 AI 一起做: the todo a new conversation is to work on, and what is named with it (what it was about, the notes on it) */
+export interface TodoLaunch { id: string; text: string; named: { id: string; label: string }[] }
+/**
+ * 和 AI 一起做 (docs/superpowers/specs/2026-12-30-review-todos-design.md, Task 4): opens the dialog on a new
+ * conversation with the first message written, not sent. Going on with one is openAsk(its conversation)
+ */
+export function openTodo(todo: TodoLaunch) {
+  if (__TRIAL__) return showSiteOnly("ask");
+  set({ open: true, answered: false, quote: null, want: { threadId: "", seq: (state.want?.seq ?? 0) + 1, todo } });
 }
 export const closeAsk = () => { if (state.open) set({ open: false }); };
 export const toggleAsk = () => (state.open ? closeAsk() : openAsk());

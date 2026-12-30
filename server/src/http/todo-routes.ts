@@ -2,10 +2,11 @@ import { Hono } from "hono";
 import type { AppDeps, AppEnv } from "./app";
 import { DomainError } from "../domain/errors";
 import { requireOwner } from "./space-routes";
-import { changeTodoBody, newTodoBody, parseBody, smallBodyLimit } from "./validation";
+import { changeTodoBody, newTodoBody, parseBody, smallBodyLimit, todoNoteBody } from "./validation";
 
 /**
- * 待辦 (docs/superpowers/specs/2026-12-30-review-todos-design.md): GET /api/todos (?state=ended), POST /api/todos,
+ * 待辦 (docs/superpowers/specs/2026-12-30-review-todos-design.md): GET /api/todos (?state=ended; ?thread=<id>: the one worked on in
+ * that conversation, in a list), POST /api/todos/<id>/notes (a note that came of it), POST /api/todos,
  * PATCH /api/todos/<id> naming the version it changes (409 with what is there otherwise). The owner's alone, the same
  * 401 for everyone else.
  */
@@ -14,6 +15,12 @@ export function todoRoutes({ services: { todos } }: AppDeps) {
   routes.use("*", requireOwner);
 
   routes.get("/", (c) => {
+    const thread = c.req.query("thread");
+    if (thread !== undefined) {
+      c.header("Cache-Control", "no-store");
+      const todo = todos.ofThread(thread);
+      return c.json(todo ? [todo] : []);
+    }
     const state = c.req.query("state") ?? "open";
     if (state !== "open" && state !== "ended") return c.json({ error: "invalid_query" }, 400);
     c.header("Cache-Control", "no-store");
@@ -24,6 +31,13 @@ export function todoRoutes({ services: { todos } }: AppDeps) {
     const body = await parseBody(c, newTodoBody);
     if (!body) return c.json({ error: "invalid_body" }, 400);
     return c.json(todos.add(body.text), 201);
+  });
+
+  routes.post("/:id/notes", smallBodyLimit, async (c) => {
+    const body = await parseBody(c, todoNoteBody);
+    if (!body) return c.json({ error: "invalid_body" }, 400);
+    const todo = todos.attachNote(c.req.param("id"), body.article);
+    return todo ? c.json(todo) : c.json({ error: "not_found" }, 404);
   });
 
   routes.patch("/:id", smallBodyLimit, async (c) => {

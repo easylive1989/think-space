@@ -271,6 +271,8 @@ export const changeTodoBody = z.object({
   base: z.number().int(), state: z.enum(TODO_STATES).optional(), result: todoWords.pipe(z.string().max(TODO_TEXT_MAX)).optional(),
 }).strict().refine((b) => b.state !== undefined || b.result !== undefined);
 
+export const todoNoteBody = z.object({ article: z.string().min(1).max(100) }).strict();
+
 /** an edit, with the version it was based on */
 export const updateBookBody = z.object({
   base: z.number().int(),
@@ -316,7 +318,8 @@ export const agentStartBody = z.object({
   view: z.object({ x: finiteNumber, y: finiteNumber, width: finiteNumber.refine((n) => n > 0), height: finiteNumber.refine((n) => n > 0) }).optional(),
   within: askWithinBody.optional(),
   webSearch: z.boolean().optional(),
-}).strict();
+  todo: z.string().min(1).max(64).optional(),
+}).strict().refine((b) => b.todo === undefined || b.threadId === undefined);
 
 /** which places of a proposal to write, picked on the proposal as it was read (`seen`: its updatedAt) */
 export const agentPickBody = z.object({

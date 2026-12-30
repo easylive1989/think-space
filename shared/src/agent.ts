@@ -34,7 +34,7 @@ export interface AgentThread { id: string; title: string; createdAt: number; upd
 
 /** a thread with the place it is on (docs/superpowers/specs/2026-12-16-one-ai-entry-design.md 3): 問 AI's ("ask",
  * "site"), an article's or a board's, with its name; gone: the article or board is not there any more */
-export interface AgentPlaceThread extends AgentThread { scope: AgentScope; scopeId: string; name?: string; gone?: true }
+export interface AgentPlaceThread extends AgentThread { scope: AgentScope; scopeId: string; name?: string; gone?: true; /** 問 AI's: what the todo worked on in it says */ todo?: string }
 
 export type AgentJobStatus = "running" | "done" | "failed" | "stopped";
 
@@ -172,6 +172,8 @@ export interface AgentStart {
   within?: AskWithin;
   /** the owner turned 搜尋網路 on for this message: the provider's own web search may be used (none: never) */
   webSearch?: boolean;
+  /** 問 AI, a new conversation: the todo it is to work on (和 AI 一起做) */
+  todo?: string;
 }
 
 /** one message's words at most */

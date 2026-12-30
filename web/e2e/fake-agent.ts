@@ -57,6 +57,9 @@ export function fakeAgentAnswer(seen: AgentSeen, waitMs = 6_000): AgentAnswer {
   return { ...answer, search: FAKE_SEARCH_QUERY, text: `搜尋到：${FAKE_SEARCH_TITLE}。${answer.text}` };
 }
 
+/** what the AI says on a todo (和 AI 一起做) */
+export const FAKE_TODO_STEP = "第一步：先挑兩篇，各寫一句它在說什麼。\n\n挑好了告訴我，我們再比較。";
+
 function scriptedAnswer(seen: AgentSeen, waitMs: number): AgentAnswer {
   const { said, results } = seen;
   if (said.includes("太忙")) return { text: "", calls: [], busy: true };
@@ -73,6 +76,8 @@ function scriptedAnswer(seen: AgentSeen, waitMs: number): AgentAnswer {
   if (k < script.length) return { text: "", calls: [{ name: script[k]!.name, input: resolve(script[k]!.input, results) }], delayMs };
   const answer = /(?:^|\n)回答：(.*)/.exec(said)?.[1];
   if (answer !== undefined) return { text: String(resolve(answer.replace(/\\n/g, "\n"), results)), calls: [], delayMs };
+  // 和 AI 一起做: its first message, with no steps scripted
+  if (said.includes("<todo>") && !script.length) return { text: FAKE_TODO_STEP, calls: [], delayMs };
   return { text: `${FAKE_AGENT_DONE}${results.at(-1)?.content ?? ""}`, calls: [], delayMs };
 }
 

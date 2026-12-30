@@ -50,7 +50,7 @@ export function agentRoutes(deps: AppDeps, scope: AgentScope, known: (deps: AppD
   routes.post("/:id/ai", writeBodyLimit, async (c) => {
     const body = await parseBody(c, agentStartBody);
     const keys = requestKeys(c);
-    if (!body || !keys) return c.json({ error: "invalid_body" }, 400);
+    if (!body || !keys || body.todo !== undefined) return c.json({ error: "invalid_body" }, 400);
     return guard(c, (id) => c.json(agents.start(scope, id, body, keys), 202));
   });
   routes.get("/:id/ai/threads", (c) => guard(c, (id) => {

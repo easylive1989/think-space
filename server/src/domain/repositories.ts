@@ -284,6 +284,13 @@ export interface TodoRepository {
   toAsk(asking: Asking): Todo[];
   /** notes that they were asked about (no change of theirs: their versions stay) */
   markAsked(ids: readonly string[], now: number): void;
+  /** the one worked on in this conversation */
+  ofThread(threadId: string): Todo | undefined;
+  /** the conversations todos are worked on in, with what each todo says */
+  threads(): { threadId: string; text: string }[];
+  /** what it is worked on in, and the notes that came of it (no change of it either) */
+  setThread(id: string, threadId: string): void;
+  setNotes(id: string, noteIds: readonly string[]): void;
 }
 
 export interface FeedGroupRepository {

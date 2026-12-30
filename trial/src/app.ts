@@ -234,7 +234,7 @@ export function createTrialApp(trialDb: TrialDatabase, options: TrialAppOptions 
       uow, feeds: feedRepo, groups: createSqliteFeedGroupRepository(db), inbox: inboxRepo,
       reader: createTrialFeedReader(feedFile), reading, held: articleStores.inbox, now, newId,
     }),
-    todos: createTodoService({ uow, todos: todoRepo, now, newId }),
+    todos: createTodoService({ uow, todos: todoRepo, now, newId, isArticle: (id) => reading.readArticle(id) !== undefined }),
     library: createLibraryService({ uow, library: createSqliteLibraryRepository(db), now }),
     highlights: createHighlightService({ uow, highlights, docs: createSqliteHighlightDocReader(db), elements, spaces, articles: articleStores.articles, now, newId }),
     // 垃圾桶 (2026-12-19): with no clock running, what stayed thirty days leaves as the trash is looked at (TrashService

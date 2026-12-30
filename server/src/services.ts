@@ -406,7 +406,7 @@ export function createServices(
     repo: createSqliteAgentRepository(db),
     hosts: [
       createArticleAgentHost({ uow, articles, reading, mentionable, media: agentMedia, site: askReading }),
-      createAskAgentHost({ reading: askReading }),
+      createAskAgentHost({ reading: askReading, todos }),
       createReviewAgentHost({ uow, reading: askReading, days: dayActivity, chats: reviewChats, articles: reading, todos, mentionable, now: deps.now, newId: deps.newId }),
       createSpaceAgentHost({
         uow, canvas, media: agentMedia, site: askReading,
@@ -435,7 +435,7 @@ export function createServices(
     reading,
     articleHistory: createArticleHistoryService({ articles, history: articleHistory!, reading }),
     bookmarks: createBookmarkService({ reader: deps.bookmarkReader ?? createWebBookmarkReader() }),
-    todos: createTodoService({ uow, todos, ...deps }),
+    todos: createTodoService({ uow, todos, now: deps.now, newId: deps.newId, isArticle: (id) => reading.readArticle(id) !== undefined }),
     feedGroups: createFeedGroupService({ uow, groups: feedGroups, feeds, ...deps }),
     library,
     feeds: feedService,

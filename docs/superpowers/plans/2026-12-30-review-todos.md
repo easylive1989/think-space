@@ -23,6 +23,12 @@
 2. `web/src/ask/ReviewAsks.tsx`、邀請多一行，單元測試先寫。
 3. e2e `review-asks`、`privacy`；ADR 0138、隱私權政策。
 
+## Task 4：和 AI 一起做
+
+1. schema v72、`todo-service` 的 `workOn`／`ofThread`／`attachNote`、問 AI 的 `todo`；`test/http-todo-work.test.ts` 先寫。
+2. `web/src/ask/TodoBar.tsx`、`openTodo`、清單的按鈕與筆記，單元測試先寫。
+3. e2e `todo-work`、`privacy`；ADR 0139、隱私權政策。
+
 ## 之後
 
-Task 4 和 AI 一起做。
+CLI 與 connector 要不要能讀寫待辦，還沒決定。
