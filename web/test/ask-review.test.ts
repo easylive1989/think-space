@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reviewProgress, savedNoteJob, shortDay } from "../src/ask/review";
+import { offeredTodosJob, reviewProgress, savedNoteJob, shortDay } from "../src/ask/review";
 
 const jobs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `j${i}`, status: "done" as const, steps: [] }));
 
@@ -26,6 +26,7 @@ describe("和 AI 一起回顧's progress", () => {
     expect(savedNoteJob([...jobs(2), saved("a", true), saved("b", false)])).toBe("a");
     expect(savedNoteJob([saved("a", true), saved("b", true)])).toBe("b");
     expect(savedNoteJob(jobs(2))).toBeUndefined();
+    expect(offeredTodosJob([saved("a", true), { id: "t", steps: [{ tool: "propose_todos", summary: "", ok: true }] }, ...jobs(1)])).toBe("t");
   });
 
   it("says a day short", () => {

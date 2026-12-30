@@ -10,6 +10,13 @@
 4. `web/src/reader/TodosView.tsx`、側欄的一列、`/inbox/todos`，`web/test/todos.test.tsx` 先寫。
 5. e2e `todos`、`privacy`、`export`；ADR 0136、隱私權政策、README。
 
+## Task 2：回顧結尾勾選
+
+1. `domain/review-chat.ts` 的 `offerTodos`、`answerOffer`，單元測試先寫。
+2. schema v70、兩個 repository 的新欄位、`propose_todos` 工具、`POST /api/review/:day/todos`，`test/http-review-chat.test.ts` 先寫。
+3. `web/src/ask/ReviewTodos.tsx`、清單卡片上的回顧與來源，單元測試先寫。
+4. e2e `review-todos`、`privacy`；ADR 0137、隱私權政策。
+
 ## 之後
 
-Task 2 回顧結尾、Task 3 回顧開場與邀請、Task 4 和 AI 一起做。
+Task 3 回顧開場與邀請、Task 4 和 AI 一起做。

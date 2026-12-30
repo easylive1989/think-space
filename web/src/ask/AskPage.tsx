@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type FocusEvent } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  AGENT_MAX_MESSAGE, ASK_SCOPE_ID, WRITE_MAX_ATTACHMENTS, keysForChoice, type AgentFailure, type AgentJob, type AgentPlaceThread, type AgentScope, type AskWithin, type ElementSummary,
+  AGENT_MAX_MESSAGE, ASK_SCOPE_ID, WRITE_MAX_ATTACHMENTS, keysForChoice, type AgentFailure, type AgentJob, type AgentPlaceThread, type AgentScope, type AskWithin, type ElementSummary, type ReviewThreads,
 } from "@think/shared";
 import { api, ApiError } from "../api/client";
 import { useAgent, type Agent } from "../ai/use-agent";
@@ -34,7 +34,8 @@ import { splitQuote, withQuote } from "./quote";
 import { usageLine } from "./usage";
 import { iconProps } from "../canvas/icon-props";
 import { AskMascot } from "../ai/AskMascot";
-import { reviewProgress, savedNoteJob, shortDay } from "./review";
+import { offeredTodosJob, reviewProgress, savedNoteJob, shortDay } from "./review";
+import { ReviewTodos } from "./ReviewTodos";
 import { confirmFirst } from "../ui/confirm";
 import { leaving, useLeaving } from "../ui/leaving";
 import { MakeRoom } from "../ui/MakeRoom";
@@ -256,8 +257,9 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   const away = useAgent(awayOn?.scope ?? "ask", awayOn?.scopeId ?? "", { open, off: !awayOn, onWrote: () => {}, first: awayFirst });
   const agent: Agent = on.scope === "ask" ? askAgent : onHere ? placeHere!.agent : away;
   const reviewDay = on.scope === "review" ? on.scopeId : null;
-  /** a day's review: the questions planned and the note saved, read again as each message ends */
-  const [reviewInfo, setReviewInfo] = useState<{ day: string; planned?: number; note?: { id: string; title: string } } | null>(null);
+  /** a day's review: the questions planned, the note saved and the todos offered, read again as each message ends (and when `again` goes up) */
+  const [reviewInfo, setReviewInfo] = useState<({ day: string } & Pick<ReviewThreads, "planned" | "note" | "todos">) | null>(null);
+  const [again, setAgain] = useState(0);
   const placeName = on.scope === "ask" ? null : on.scope === "review" ? t("review.name", { day: shortDay(on.scopeId) })
     : allThreads?.find((th) => th.scope === on.scope && th.scopeId === on.scopeId)?.name ?? (onHere ? hereLabel : undefined) ?? t("ask.unnamed");
   // the page changed to another place: a conversation on the one before is not carried over (one of 問 AI's or a review's is)
@@ -290,7 +292,7 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   useEffect(() => {
     if (!want || want.seq === wanted.current) return;
     wanted.current = want.seq;
-    if (want.scope === "review" && !want.threadId && want.scopeId) startReview(want.scopeId);
+    if (want.scope === "review" && !want.threadId && want.scopeId) startReview(want.scopeId, !want.look);
     else pick({ id: want.threadId, scope: want.scope ?? "ask", scopeId: want.scopeId ?? ASK_SCOPE_ID });
   }, [want?.seq]);
   // 和 AI 一起回顧: the day's place is read; no conversation yet, the first message begins it
@@ -304,12 +306,13 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   useEffect(() => {
     if (!reviewDay || !open) return;
     let live = true;
-    api.reviewThreads(reviewDay).then((v) => { if (live) setReviewInfo({ day: reviewDay, ...(v.planned ? { planned: v.planned } : {}), ...(v.note ? { note: v.note } : {}) }); }, () => {});
+    api.reviewThreads(reviewDay).then((v) => { if (live) setReviewInfo({ day: reviewDay, ...(v.planned ? { planned: v.planned } : {}), ...(v.note ? { note: v.note } : {}), ...(v.todos ? { todos: v.todos } : {}) }); }, () => {});
     return () => { live = false; };
-  }, [reviewDay, open, agent.jobs.length, lastReviewStatus]);
+  }, [reviewDay, open, agent.jobs.length, lastReviewStatus, again]);
   const review = reviewInfo && reviewInfo.day === reviewDay ? reviewInfo : null;
   const progress = reviewDay ? reviewProgress(agent.jobs, review?.planned, !!review?.note) : null;
   const noteJob = review?.note ? savedNoteJob(agent.jobs) : undefined;
+  const todosJob = review?.todos ? offeredTodosJob(agent.jobs) : undefined;
   // an answer that ends while the dialog is closed: the button says so
   const wasRunning = useRef(agent.running);
   useEffect(() => {
@@ -372,12 +375,12 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
     try { await work(); } catch (err) { setProblem(refusal(err)); }
   };
   const fresh = () => { askAgent.fresh(); placeHere?.agent.fresh(); setCurrent(null); setHereOn(true); setWebOn(false); setProblem(null); setHistory(false); box.current?.focus(); };
-  /** 和 AI 一起回顧: that day's conversation, begun when it has none */
-  const startReview = (day: string) => {
+  /** 和 AI 一起回顧: that day's conversation, begun when it has none (unless only looked at) */
+  const startReview = (day: string, begin = true) => {
     setHistory(false);
     setProblem(null);
     awayWant.current = null;
-    kickoff.current = day;
+    kickoff.current = begin ? day : null;
     setCurrent({ scope: "review", scopeId: day });
   };
   /** a conversation of 之前問過的, on whichever place it is */
@@ -537,6 +540,14 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
                           <Link href={`/read/${encodeURIComponent(review.note.id)}`} className="button-link sm primary" onClick={onClose}>{t("review.openNote")}</Link>
                         </div>
                       </div>
+                    )}
+                    {job.id === todosJob && job.status !== "running" && review?.todos && (
+                      <ReviewTodos key={review.todos.id} day={review.day} offer={review.todos} onLeave={onClose} onGone={() => setAgain((n) => n + 1)}
+                        onAnswered={(added) => {
+                          setReviewInfo((v) => (v?.todos && v.todos.id === review.todos!.id ? { ...v, todos: { ...v.todos, added } } : v));
+                          // (a read under way from before the answer would bring the offer back)
+                          setAgain((n) => n + 1);
+                        }} />
                     )}
                     {on.scope !== "ask" && !reviewDay && <JobProposal job={job} agent={agent} beforeSend={onHere ? placeHere?.beforeSend : undefined} onProblem={setProblem}
                       onReview={() => onHere ? (onClose(), placeHere?.review()) : go(placeHref(on))}
@@ -738,8 +749,8 @@ function Answer({ job, names = false, onOpen, onStop, onSave, onCopy, onLeave, c
   const html = useMemo(() => previewHtml(renderMarkdown(job.reply, names ? nameView : citeView(cites), undefined, math)), [job.reply, cites, math, names]);
   const counts = stepCounts(job.steps);
   const looked = counts.searched + counts.read + counts.web;
-  /** a review's message that only wrote its note says that, not that it looked at nothing */
-  const saved = job.steps.find((s) => s.tool === "save_review_note" && s.ok);
+  /** a review's message that only wrote its note and offered todos says that, not that it looked at nothing */
+  const did = job.steps.filter((s) => (s.tool === "save_review_note" || s.tool === "propose_todos") && s.ok).map((s) => s.summary).join(t("ui.listSep"));
   const [card, setCard] = useState<{ id: string; x: number; y: number } | null>(null);
   const [, redraw] = useState(0);
   useEffect(() => mentionResolver.subscribe(() => redraw((n) => n + 1)), []);
@@ -777,7 +788,7 @@ function Answer({ job, names = false, onOpen, onStop, onSave, onCopy, onLeave, c
       <AskSaid job={job} />
       {job.steps.length > 0 && (
         <details className="ask-steps">
-          <summary>{looked === 0 && saved ? saved.summary : <>{t("ask.looked", { searched: counts.searched, read: counts.read })}{counts.web > 0 && t("ask.lookedWeb", { n: counts.web })}</>}</summary>
+          <summary>{looked === 0 && did ? did : <>{t("ask.looked", { searched: counts.searched, read: counts.read })}{counts.web > 0 && t("ask.lookedWeb", { n: counts.web })}</>}</summary>
           <ul>{job.steps.map((s, i) => <li key={i} className={s.ok ? "ok" : "failed"}>{s.ok ? "✓" : "✗"} {s.summary}</li>)}</ul>
         </details>
       )}

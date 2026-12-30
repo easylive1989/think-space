@@ -1,5 +1,7 @@
 import { MENTION_RE, shiftDay } from "@think/shared";
 import { lastReviewDay, type DayActivity } from "./day-activity";
+import { DomainError } from "./errors";
+import { oneLine } from "./todo";
 
 /**
  * 和 AI 一起回顧 (2026-12-23, Paul; docs/superpowers/specs/2026-12-23-review-chat-design.md): opening the site, the owner
@@ -24,6 +26,59 @@ export interface ReviewChat {
   /** the note it saved, and that note's version as it wrote it */
   noteId?: string;
   noteVersion?: number;
+  /** the todos the AI offered at its end, last */
+  offer?: TodoOffer;
+  /** the words of every todo offered and answered that day, taken or not: not offered again */
+  settled?: string[];
+}
+
+/** todos a review offers at most at once */
+export const OFFER_MAX = 3;
+/** how many answered ones a day remembers */
+const SETTLED_MAX = 60;
+
+export interface OfferedTodo { text: string; sourceId?: string }
+export interface TodoOffer {
+  id: string;
+  items: OfferedTodo[];
+  /** how many of them the owner took; absent while it waits for an answer */
+  added?: number;
+}
+
+/** the same todo, however it is spaced, punctuated or capitalized */
+const sameWords = (text: string) => text.toLowerCase().replace(/[\s\p{P}]+/gu, "") || text;
+
+/**
+ * The AI offers todos (docs/superpowers/specs/2026-12-30-review-todos-design.md, Task 2): left out are the ones on the
+ * list already (`open`: their words), answered before that day, or said twice. With none left, what waits stays.
+ */
+export function offerTodos(chat: ReviewChat, id: string, items: readonly OfferedTodo[], open: readonly string[]): { chat: ReviewChat; leftOut: string[] } {
+  const known = new Set([...open, ...(chat.settled ?? [])].map(sameWords));
+  const offered: OfferedTodo[] = [];
+  const leftOut: string[] = [];
+  for (const { text: words, sourceId } of items) {
+    const text = oneLine(words);
+    if (known.has(sameWords(text))) { leftOut.push(text); continue; }
+    known.add(sameWords(text));
+    offered.push({ text, ...(sourceId ? { sourceId } : {}) });
+  }
+  return { chat: offered.length ? { ...chat, offer: { id, items: offered } } : chat, leftOut };
+}
+
+/**
+ * The owner's answer: the ones chosen (`n`: which of the offer), in their own words by now. DomainError "offer_gone":
+ * answered already, or another one was offered since; "invalid_choice": the offer has no such one.
+ */
+export function answerOffer(chat: ReviewChat | undefined, id: string, chosen: readonly { n: number; text: string }[]): { chat: ReviewChat; todos: OfferedTodo[] } {
+  const offer = chat?.offer;
+  if (!chat || !offer || offer.id !== id || offer.added !== undefined) throw new DomainError("offer_gone");
+  const todos = chosen.map(({ n, text }) => {
+    const item = offer.items[n];
+    if (!item) throw new DomainError("invalid_choice");
+    return { ...item, text };
+  });
+  const settled = [...(chat.settled ?? []), ...offer.items.map((i) => i.text)].slice(-SETTLED_MAX);
+  return { chat: { ...chat, offer: { ...offer, added: todos.length }, settled }, todos };
 }
 
 /** the days that may be asked about now, the newest first: the last one over, and the one before it when that had nothing */

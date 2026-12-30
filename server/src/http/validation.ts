@@ -9,6 +9,7 @@ import { fitsArticleBody } from "../domain/article";
 import { isEbookLocator, isFraction } from "../domain/ebook";
 import { isHighlightLocator } from "../domain/highlight";
 import { isLibraryItems, LIBRARY_MAX_BYTES } from "../domain/library";
+import { OFFER_MAX } from "../domain/review-chat";
 import { oneLine } from "../domain/todo";
 import { BOOK_READ_MAX } from "../domain/book-text";
 
@@ -61,6 +62,13 @@ export const viewBody = z.object({
   /** where it was opened at; how long its video or audio is, when that is what is played */
   from: z.number().finite().min(0).max(1).optional(), length: z.number().finite().positive().optional(), edited: z.boolean().optional(),
 });
+/** 待辦's words: what is typed becomes one line */
+const todoWords = z.string().max(4000).transform(oneLine);
+export const reviewTodosBody = z.object({
+  offer: z.string().min(1).max(64),
+  todos: z.array(z.object({ n: z.number().int().min(0).max(OFFER_MAX - 1), text: todoWords.pipe(z.string().min(1).max(TODO_TEXT_MAX)) }).strict())
+    .max(OFFER_MAX).refine((list) => new Set(list.map((t) => t.n)).size === list.length),
+}).strict();
 export const reviewDayBody = z.object({ day: z.string().refine(isDay) });
 /** whether opening the site asks to go over a day */
 export const reviewSettingsBody = z.object({ invite: z.boolean() });
@@ -257,8 +265,6 @@ export const createBookBody = z.object({
 }).strict();
 
 export const linkEbookBody = z.object({ bookId: id });
-/** 待辦's words: what is typed becomes one line */
-const todoWords = z.string().max(4000).transform(oneLine);
 export const newTodoBody = z.object({ text: todoWords.pipe(z.string().min(1).max(TODO_TEXT_MAX)) }).strict();
 export const changeTodoBody = z.object({
   base: z.number().int(), state: z.enum(TODO_STATES).optional(), result: todoWords.pipe(z.string().max(TODO_TEXT_MAX)).optional(),

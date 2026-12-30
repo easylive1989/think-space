@@ -602,6 +602,13 @@ CREATE TABLE todos (
   version INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 `,
+  // v70: todos from a review (2026-12-30, Paul; docs/adr/0137-review-todos.md). review_chats.todos: what the AI offered
+  // and what was answered, JSON {offer, settled}; todos.day, source_id: the review a todo came from and what it was about
+  `
+ALTER TABLE review_chats ADD COLUMN todos TEXT;
+ALTER TABLE todos ADD COLUMN day TEXT;
+ALTER TABLE todos ADD COLUMN source_id TEXT;
+`,
 ];
 
 function currentVersion(db: Database.Database): number {

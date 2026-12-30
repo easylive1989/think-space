@@ -404,7 +404,10 @@ export const api = {
   reviewInvite: () => request<{ invite: ReviewInvite | null }>("GET", "/api/review/invite").then((r) => r.invite),
   /** 今天不用: that day is not asked about again, on any device */
   dismissReview: (day: string) => request<void>("POST", "/api/review/invite/dismiss", { day }),
-  /** a day's review threads, the questions planned and the note saved */
+  /** the todos chosen of what a day's review offered (none: 都不用); ApiError "offer_gone" once answered or offered anew */
+  answerReviewTodos: (day: string, answer: { offer: string; todos: { n: number; text: string }[] }) =>
+    request<{ added: number }>("POST", `/api/review/${encodeURIComponent(day)}/todos`, answer),
+  /** a day's review threads, the questions planned, the note saved and the todos offered */
   reviewThreads: (day: string) => request<ReviewThreads>("GET", `/api/review/${encodeURIComponent(day)}/ai/threads`),
   /** every proposal that waits for the owner, the newest first */
   waitingProposals: () => request<{ waiting: WaitingProposal[] }>("GET", "/api/proposals").then((r) => r.waiting),

@@ -9,7 +9,7 @@ export type DomainErrorCode =
   | "already_subscribed"
   | "backup_off" | "backup_busy" | "export_busy" | "quota_exceeded" | "uploads_busy"
   | "bad_answer" | "invalid_model"
-  | "ai_busy" | "job_not_found" | "thread_not_found" | "nothing_to_undo" | "changed_since" | "proposal_not_found" | "proposal_closed" | "proposal_changed" | "proposal_waiting"
+  | "ai_busy" | "job_not_found" | "thread_not_found" | "nothing_to_undo" | "offer_gone" | "invalid_choice" | "changed_since" | "proposal_not_found" | "proposal_closed" | "proposal_changed" | "proposal_waiting"
   | "invalid_month" | "no_such_article"
   | "no_such_book" | "book_linked"
   | "invalid_name" | "token_not_found"

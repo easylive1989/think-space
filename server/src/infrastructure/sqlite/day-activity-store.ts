@@ -3,7 +3,7 @@ import { INBOX_DAYS, highlightLabel, isSpaceKind, type EbookProgress, type Highl
 import { DEFAULT_REVIEW_SETTINGS, emptyActivity, type DayActivity, type ReviewSettings, type View } from "../../domain/day-activity";
 import type { DayActivityStore, ReviewChatStore } from "../../domain/repositories";
 import { wasRead, type Readable } from "../../domain/reading";
-import type { ReviewChatState } from "../../domain/review-chat";
+import type { ReviewChat, ReviewChatState } from "../../domain/review-chat";
 
 const DAY_MS = 86_400_000;
 /** a section lists at most this many (what a day could open is far fewer) */
@@ -178,11 +178,11 @@ export function createSqliteDayActivityStore(db: Database.Database): DayActivity
   };
 }
 
-/** 和 AI 一起回顧's days (schema v65) */
+/** 和 AI 一起回顧's days (schema v65; its todos v70) */
 export function createSqliteReviewChatStore(db: Database.Database): ReviewChatStore {
-  const read = db.prepare<[string], { state: string; planned: number | null; note_id: string | null; note_version: number | null }>(
-    "SELECT state, planned, note_id, note_version FROM review_chats WHERE day = ?");
-  const write = db.prepare("INSERT OR REPLACE INTO review_chats (day, state, planned, note_id, note_version, at) VALUES (?, ?, ?, ?, ?, ?)");
+  const read = db.prepare<[string], { state: string; planned: number | null; note_id: string | null; note_version: number | null; todos: string | null }>(
+    "SELECT state, planned, note_id, note_version, todos FROM review_chats WHERE day = ?");
+  const write = db.prepare("INSERT OR REPLACE INTO review_chats (day, state, planned, note_id, note_version, todos, at) VALUES (?, ?, ?, ?, ?, ?, ?)");
   const states = new Set<string>(["started", "done", "dismissed"]);
   return {
     chat(day) {
@@ -193,10 +193,12 @@ export function createSqliteReviewChatStore(db: Database.Database): ReviewChatSt
         ...(r.planned !== null ? { planned: r.planned } : {}),
         ...(r.note_id !== null ? { noteId: r.note_id } : {}),
         ...(r.note_version !== null ? { noteVersion: r.note_version } : {}),
+        ...(r.todos !== null ? JSON.parse(r.todos) as Pick<ReviewChat, "offer" | "settled"> : {}),
       };
     },
     put(day, chat, now) {
-      write.run(day, chat.state, chat.planned ?? null, chat.noteId ?? null, chat.noteVersion ?? null, now);
+      const { offer, settled } = chat;
+      write.run(day, chat.state, chat.planned ?? null, chat.noteId ?? null, chat.noteVersion ?? null, offer || settled ? JSON.stringify({ offer, settled }) : null, now);
     },
   };
 }

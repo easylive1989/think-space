@@ -14,7 +14,7 @@ export interface AskLaunch {
    * a conversation to show when it opens (an old /ask/<id> address, 看提議 on an article or board): seq tells one ask
    * from the next; scope and scopeId: the place it is on (none: 問 AI's own)
    */
-  want: { threadId: string; seq: number; scope?: "article" | "space" | "review"; scopeId?: string } | null;
+  want: { threadId: string; seq: number; scope?: "article" | "space" | "review"; scopeId?: string; look?: boolean } | null;
   /** an answer came while the dialog was closed: the button says so until it is opened */
   answered: boolean;
   /** the words selected on the page when it was opened (2026-12-14, Paul's ask): quoted with the question; seq tells one opening from the next */
@@ -43,11 +43,12 @@ export function openAsk(threadId?: string, selected?: string | null, on?: { scop
 }
 /**
  * 和 AI 一起回顧 (docs/superpowers/specs/2026-12-23-review-chat-design.md 2): opens the dialog on that day's review, its
- * conversation so far or, none yet, a new one the dialog begins (threadId "")
+ * conversation so far or, none yet, a new one the dialog begins (threadId ""). `look`: only to look at it (from a todo),
+ * so none is begun by itself where it was deleted since: that is what 開始回顧 there is for
  */
-export function openReview(day: string) {
+export function openReview(day: string, look = false) {
   if (__TRIAL__) return;
-  const want = { threadId: "", seq: (state.want?.seq ?? 0) + 1, scope: "review" as const, scopeId: day };
+  const want = { threadId: "", seq: (state.want?.seq ?? 0) + 1, scope: "review" as const, scopeId: day, ...(look ? { look } : {}) };
   set({ open: true, answered: false, quote: null, want });
 }
 export const closeAsk = () => { if (state.open) set({ open: false }); };

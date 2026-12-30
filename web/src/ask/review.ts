@@ -17,7 +17,12 @@ export function reviewProgress(jobs: readonly Pick<AgentJob, "id" | "status">[],
 
 /** the message that saved the day's note: its tool ran well (the newest one, when it was saved again) */
 export function savedNoteJob(jobs: readonly Pick<AgentJob, "id" | "steps">[]): string | undefined {
-  return [...jobs].reverse().find((j) => j.steps.some((s) => s.tool === "save_review_note" && s.ok))?.id;
+  return lastWith(jobs, "save_review_note");
 }
+/** the message that offered the day's todos, the newest one */
+export const offeredTodosJob = (jobs: readonly Pick<AgentJob, "id" | "steps">[]): string | undefined => lastWith(jobs, "propose_todos");
+
+const lastWith = (jobs: readonly Pick<AgentJob, "id" | "steps">[], tool: string) =>
+  [...jobs].reverse().find((j) => j.steps.some((s) => s.tool === tool && s.ok))?.id;
 
 export { shortDay } from "../shell/review-day";

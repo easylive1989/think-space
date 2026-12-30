@@ -371,6 +371,9 @@ export interface TodoRecord {
   result?: string;
   /** when it was done or dropped; absent while it is to be done */
   endedAt?: number;
+  /** the day whose review it was taken from (和 AI 一起回顧), and the article, highlight, book or board it was about */
+  day?: string;
+  sourceId?: string;
   version: number;
   createdAt: number;
   updatedAt: number;

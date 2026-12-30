@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { TodoRecord, TodoState } from "@think/shared";
 import { api, ApiError } from "../api/client";
 import { useKept } from "../ui/kept";
+import { onTodosChanged } from "./todos-changed";
 
 export interface Todos {
   /** what is to be done, the newest first; null before it was read */
@@ -48,6 +49,7 @@ export function useTodos(): Todos {
     });
   }, [setOpen, setEnded]);
   useEffect(load, [load]);
+  useEffect(() => onTodosChanged(() => { round.current++; load(); }), [load]);
   const failedNow = useRef(failed);
   failedNow.current = failed;
   const show = useCallback((which: boolean) => {

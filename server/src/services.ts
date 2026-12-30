@@ -407,7 +407,7 @@ export function createServices(
     hosts: [
       createArticleAgentHost({ uow, articles, reading, mentionable, media: agentMedia, site: askReading }),
       createAskAgentHost({ reading: askReading }),
-      createReviewAgentHost({ uow, reading: askReading, days: dayActivity, chats: reviewChats, articles: reading, mentionable, now: deps.now }),
+      createReviewAgentHost({ uow, reading: askReading, days: dayActivity, chats: reviewChats, articles: reading, todos, mentionable, now: deps.now, newId: deps.newId }),
       createSpaceAgentHost({
         uow, canvas, media: agentMedia, site: askReading,
         sources: {
@@ -483,7 +483,7 @@ export function createServices(
       uow, files: unusedFiles, now: deps.now, sweep: async () => { await deps.droppedFiles?.sweep(); },
     }),
     dayViews: createDayViewsService({ uow, store: dayActivity, now: deps.now }),
-    reviewChats: createReviewChatService({ uow, days: dayActivity, chats: reviewChats, now: deps.now }),
+    reviewChats: createReviewChatService({ uow, days: dayActivity, chats: reviewChats, todos, now: deps.now, newId: deps.newId }),
     exports: createExportService({
       spaces, groups, elements, folders: createSqliteFolderRepository(db), articles, highlights, docs, ebooks,
       books: createSqliteBookRepository(db), feeds, feedGroups, todos, inbox: createSqliteInboxRepository(db),

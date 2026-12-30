@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { TODO_TEXT_MAX, type TodoRecord, type TodoState } from "@think/shared";
+import { useMentionSummaries } from "../cards/mention-resolver";
 import { t } from "../i18n";
+import { summaryTarget, targetHref } from "../search/SearchResults";
+import { openReview } from "../shell/ask-launch";
+import { shortDay } from "../shell/review-day";
 import { InfoTip } from "../ui/InfoTip";
 import { Loading } from "../ui/Loading";
 import { leaving } from "../ui/leaving";
@@ -53,6 +57,9 @@ export function TodosView({ todos, ended, side }: {
   }, [undo]);
 
   const list = ended ? todos.ended : todos.open;
+  /** what the ones from a review were about, by id */
+  const sourceIds = useMemo(() => [...new Set((list ?? []).flatMap((x) => x.sourceId ?? []))], [list]);
+  const sources = useMentionSummaries(sourceIds);
   // the button pressed goes with its card (or the notice): once the list has changed, the focus goes on to `to`, or the heading
   const focusNext = useRef<{ once(list: TodoRecord[]): boolean; to: string | undefined } | null>(null);
   const cardOf = (id: string | undefined) => [...document.querySelectorAll<HTMLElement>(".todo-list > li")].find((li) => li.dataset.id === id);
@@ -131,6 +138,17 @@ export function TodosView({ todos, ended, side }: {
   const button = (todo: TodoRecord, state: TodoState, words: string) => (
     <button type="button" disabled={busy.has(todo.id)} aria-describedby={`todo-${todo.id}`} onClick={() => void move(todo, state)}>{words}</button>
   );
+  /** the review it was taken from, to open, and what it was about (while that is there) */
+  const from = (todo: TodoRecord) => {
+    const source = todo.sourceId ? sources.get(todo.sourceId) : undefined;
+    if (!todo.day && source?.status !== "ok") return null;
+    return (
+      <div className="todo-from muted">
+        {todo.day && <button type="button" className="link" aria-describedby={`todo-${todo.id}`} onClick={() => openReview(todo.day!, true)}>{t("review.name", { day: shortDay(todo.day) })}</button>}
+        {source?.status === "ok" && <Link href={targetHref(summaryTarget(source))}>{source.label}</Link>}
+      </div>
+    );
+  };
   const card = (todo: TodoRecord) => (
     <li key={todo.id} className="inbox-item" data-id={todo.id} data-state={todo.state}>
       <div className="inbox-entry">
@@ -139,6 +157,7 @@ export function TodosView({ todos, ended, side }: {
           {todo.state === "open" ? <TimeAgo at={todo.createdAt} suffix={t("todos.addedSuffix")} />
             : t(todo.state === "done" ? "todos.doneAt" : "todos.droppedAt", { at: day.format(todo.endedAt ?? todo.updatedAt) })}
         </div>
+        {from(todo)}
         {todo.state === "done" && todo.result && (writing?.id !== todo.id || todo.result !== writing.seen) && <p className="todo-result">{todo.result}</p>}
         {todo.state === "done" && writing?.id === todo.id && (
           <form className="todo-form todo-result-form" onSubmit={(e) => void saveResult(e, todo)}>

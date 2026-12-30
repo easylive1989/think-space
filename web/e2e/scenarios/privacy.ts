@@ -280,7 +280,7 @@ export async function run(h: Harness) {
       ["POST", "/api/ask/ai"], ["DELETE", `/api/ask/ai/threads/${MISSING}`], ["POST", `/api/ask/ai/jobs/${MISSING}/stop`],
       ["POST", "/api/views"], ["GET", "/api/settings/review"], ["PUT", "/api/settings/review"],
       ["POST", "/api/todos"], ["PATCH", `/api/todos/${todo.id}`], ["PATCH", `/api/todos/${MISSING}`],
-      ["POST", "/api/review/invite/dismiss"], ["POST", "/api/review/2026-12-10/ai"], ["POST", `/api/review/2026-12-10/ai/jobs/${MISSING}/stop`],
+      ["POST", "/api/review/invite/dismiss"], ["POST", "/api/review/2026-12-10/todos"], ["POST", "/api/review/2026-12-10/ai"], ["POST", `/api/review/2026-12-10/ai/jobs/${MISSING}/stop`],
       ["DELETE", `/api/media/${fileId}`], ["DELETE", `/api/media/${MISSING_FILE}`], ["DELETE", `/api/trash/${fileId}`],
     ] as const) await refused(method, path, { name: "訪客的", base: 1, body: "x", isPublic: true, highlightId, from: sticky.id });
     equal((await (await h.api(`/api/articles/${noteId}/ai/proposals/${proposed}`)).json()).status, "pending", "a visitor decides nothing about AI's proposal");
@@ -303,7 +303,7 @@ export async function run(h: Harness) {
       // 待辦 (2026-12-30): read, never added to nor changed
       const todos = await fetch(`${h.apiUrl}/api/todos`, { headers: auth });
       equal([todos.status, JSON.stringify(await todos.json()).includes("ZQXTODO")], [200, true], "a read-only token reads the todos");
-      for (const [method, path, body] of [["POST", "/api/todos", { text: "多的" }], ["PATCH", `/api/todos/${todo.id}`, { base: 1, state: "done" }]] as const) {
+      for (const [method, path, body] of [["POST", "/api/todos", { text: "多的" }], ["POST", "/api/review/2026-12-10/todos", { offer: "x", todos: [] }], ["PATCH", `/api/todos/${todo.id}`, { base: 1, state: "done" }]] as const) {
         const res = await fetch(`${h.apiUrl}${path}`, { method, headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify(body) });
         equal([res.status, (await res.json()).error], [403, "read_only_token"], `a read-only token's ${method} ${path}`);
       }

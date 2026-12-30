@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { Route, Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 import type { TodoRecord } from "@think/shared";
 
 const mocks = vi.hoisted(() => ({
   listFeeds: vi.fn(async () => []), inbox: vi.fn(async () => []), listFeedGroups: vi.fn(async () => []), inboxSources: vi.fn(async () => []), listFolders: vi.fn(async () => []),
+  lookup: vi.fn(async (ids: string[]) => ids.map((id) => (id === "gone" ? { status: "deleted", id } : { status: "ok", kind: "article", id, label: "慢慢讀", folderPath: "" }))),
   todos: vi.fn(), endedTodos: vi.fn(), addTodo: vi.fn(), changeTodo: vi.fn(),
 }));
 vi.mock("../src/api/client", async (orig) => {
@@ -14,9 +15,11 @@ vi.mock("../src/api/client", async (orig) => {
 });
 vi.mock("../src/auth/auth", () => ({ useAuth: () => ({ owner: true, loading: false, logout: async () => {} }) }));
 
+import { closeAsk, useAskLaunch } from "../src/shell/ask-launch";
 import { InboxPage } from "../src/reader/InboxPage";
 import { ApiError } from "../src/api/client";
 import { forgetKept } from "../src/ui/kept";
+import { todosChanged } from "../src/reader/todos-changed";
 
 const todo = (id: string, text: string, more: Partial<TodoRecord> = {}): TodoRecord =>
   ({ id, text, state: "open", version: 1, createdAt: Date.now(), updatedAt: Date.now(), ...more });
@@ -207,5 +210,27 @@ describe("待辦", () => {
     mocks.todos.mockRejectedValue(new ApiError(500, "internal", null));
     open();
     await screen.findByText("待辦載入失敗，請稍後再試");
+  });
+
+  it("says which review one is from, to open, and what it was about while that is there", async () => {
+    mocks.todos.mockResolvedValue([todo("a", "甲", { day: "2026-12-29", sourceId: "art" }), todo("b", "乙", { day: "2026-12-28", sourceId: "gone" }), todo("c", "丙")]);
+    open();
+    await screen.findByText("甲");
+    expect((await within(card("甲")).findByRole("link", { name: "慢慢讀" })).getAttribute("href")).toBe("/read/art");
+    const launch = renderHook(() => useAskLaunch());
+    act(() => press(card("甲"), "12/29 的回顧"));
+    // only looked at: a review deleted since is not begun by itself
+    expect(launch.result.current).toMatchObject({ open: true, want: { scope: "review", scopeId: "2026-12-29", look: true } });
+    act(() => closeAsk());
+    expect(within(card("乙")).queryByRole("link")).toBeNull();
+    expect(within(card("丙")).queryByRole("button", { name: /回顧/ })).toBeNull();
+  });
+
+  it("reads the list again when some were added from a review", async () => {
+    open();
+    await screen.findByText("甲");
+    mocks.todos.mockResolvedValue([todo("c", "丙"), todo("a", "甲")]);
+    act(() => todosChanged());
+    await screen.findByText("丙");
   });
 });
