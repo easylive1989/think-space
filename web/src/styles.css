@@ -2419,6 +2419,16 @@ button.link.hl-side-quote:hover:not(:disabled) { color: var(--fg); }
 .inbox-views + :not(.inbox-filter) { margin-top: 16px; }
 .inbox-head + .inbox-filter { margin-top: 12px; }
 .inbox-list { list-style: none; margin: 0; padding: 2px 1px; display: flex; flex-direction: column; gap: 12px; }
+/* 待辦: the field that adds one over the list, a sentence a card */
+.todo-form { display: flex; gap: 8px; }
+.todo-form input { flex: 1; min-width: 0; }
+.todo-form button { flex: none; }
+.todo-add, .todo-error { margin-bottom: 16px; }
+.todo-text { margin: 0; font-size: var(--text-lg); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.todo-list [data-state="done"] .todo-text, .todo-list [data-state="dropped"] .todo-text { color: var(--muted); }
+.todo-result { margin: 6px 0 0; font-size: var(--text-md); line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+.todo-result-form { margin-top: 8px; flex-wrap: wrap; }
+.todo-result-form input { flex-basis: 200px; }
 /* the entry's words with its buttons under them, its picture a thumbnail on the right (when there is one that loads) */
 .inbox-item {
   padding: var(--card-pad); border-radius: var(--card-radius); background: var(--surface); box-shadow: var(--card-shadow);

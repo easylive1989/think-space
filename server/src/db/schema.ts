@@ -594,6 +594,14 @@ ALTER TABLE agent_jobs ADD COLUMN output_tokens INTEGER;
 CREATE TABLE connector_calls (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, app TEXT NOT NULL, tool TEXT NOT NULL, ok INTEGER NOT NULL, ms INTEGER NOT NULL);
 CREATE INDEX connector_calls_by_time ON connector_calls(at);
 `,
+  // v69: 待辦 (2026-12-30, Paul; docs/adr/0136-todos.md): what the owner wants to do, a sentence each. state: open, done
+  // or dropped (ended_at says when); result: what came of it. Never deleted
+  `
+CREATE TABLE todos (
+  id TEXT PRIMARY KEY, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open', result TEXT, ended_at INTEGER,
+  version INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+`,
 ];
 
 function currentVersion(db: Database.Database): number {

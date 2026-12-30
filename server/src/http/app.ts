@@ -29,6 +29,7 @@ import { backupRoutes } from "./backup-routes";
 import { trashRoutes } from "./trash-routes";
 import { mediaRoutes } from "./media-routes";
 import { dayViewsRoutes } from "./day-views-routes";
+import { todoRoutes } from "./todo-routes";
 import { reviewChatRoutes } from "./review-chat-routes";
 import { exportRoutes } from "./export-routes";
 import { settingsRoutes } from "./settings-routes";
@@ -183,6 +184,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route("/api/views", dayViews.views);
   app.route("/api/settings/review", dayViews.settings);
   app.route("/api/review", reviewChatRoutes(deps));
+  app.route("/api/todos", todoRoutes(deps));
   app.route("/api/export", exportRoutes(deps));
   app.route("/api/files", fileRoutes(deps));
   app.route("/api/videos", videoRoutes(deps));

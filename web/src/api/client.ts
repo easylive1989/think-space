@@ -2,7 +2,7 @@ import { forgetKept } from "../ui/kept";
 import type {
   ArticleListItem, ArticleRecord, EbookProgress, EbookRecord, EbookSummary, EbookUploadResult,
   BookEdit, BookRecord,
-  CardPlacement, CardWallKind, CardWallPage, WallCard, FeedGroupRecord, FeedListItem, FeedRecord, FeedRefreshResult, FeedSubscribeResult, HandledInboxState, InboxItem, InboxReadResult, InboxSourceCount, OpmlImportRow, ArticleSummary,
+  CardPlacement, CardWallKind, CardWallPage, WallCard, FeedGroupRecord, FeedListItem, FeedRecord, FeedRefreshResult, FeedSubscribeResult, HandledInboxState, InboxItem, InboxReadResult, InboxSourceCount, TodoRecord, TodoState, OpmlImportRow, ArticleSummary,
   ElementRecord, ElementSummary, FolderColor, FolderIconName, FolderRecord, HighlightChange, HighlightInput, HighlightItem, RelationsResult, SaveBatch,
   ApiTokenCreated, ApiTokenRecord,
   SaveResult, SearchResult, SpaceGroupRecord, SpaceListItem, SpaceRecord, AiChoiceInput, AiChoiceView, AiProvider, KeyOwner,  TranslationProgress, SpeechSettingsInput, SpeechSettingsView, TranscriptionProgress, BackupView,
@@ -446,6 +446,13 @@ export const api = {
   /** the owner's Excalidraw library; a save names the version it was read at (409 conflict otherwise) */
   getLibrary: () => request<{ items: unknown[]; version: number }>("GET", "/api/library"),
   saveLibrary: (items: unknown[], base: number) => request<{ items: unknown[]; version: number }>("PUT", "/api/library", { items, base }),
+  /** 待辦: what is to be done; what was done or dropped */
+  todos: () => request<TodoRecord[]>("GET", "/api/todos"),
+  endedTodos: () => request<TodoRecord[]>("GET", "/api/todos?state=ended"),
+  addTodo: (text: string) => request<TodoRecord>("POST", "/api/todos", { text }),
+  /** 409 conflict (with `current`) when it was changed since `base` */
+  changeTodo: (id: string, change: { base: number; state?: TodoState; result?: string }) =>
+    request<TodoRecord>("PATCH", `/api/todos/${encodeURIComponent(id)}`, change),
   listFeedGroups: () => request<FeedGroupRecord[]>("GET", "/api/feed-groups"),
   createFeedGroup: (name: string) => request<FeedGroupRecord>("POST", "/api/feed-groups", { name }),
   renameFeedGroup: (id: string, name: string) => request<FeedGroupRecord>("PATCH", `/api/feed-groups/${encodeURIComponent(id)}`, { name }),

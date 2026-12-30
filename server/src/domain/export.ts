@@ -2,7 +2,7 @@ import {
   BACKGROUND_RE, COLOR_RE, LOOP_KIND_NAMES, loopDiagramOf, loopItemsOf, loopMermaid,
   cardTitle, loopsOf, MENTION_RE, mentionsAsNames, mindMermaid, signWords,
   mindNodesOf, mindOutline, mindTree, taipeiDayOf,
-  type ArticleRecord, type ElementInput, type FeedGroupRecord, type FeedRecord, type HighlightColor, type HighlightRecord,
+  type ArticleRecord, type ElementInput, type FeedGroupRecord, type FeedRecord, type HighlightColor, type HighlightRecord, type TodoRecord, type TodoState,
 } from "@think/shared";
 
 /**
@@ -189,7 +189,7 @@ const COLOR_NAMES: Record<HighlightColor, string> = { yellow: "黃", green: "綠
 export function looseCardsMarkdown(cards: readonly Pick<ElementInput, "kind" | "text" | "data">[], path: string, links: ExportLinks): string {
   const parts = cards.map((c) => {
     const title = cardTitle(c);
-    return `## ${title ? title.replace(/[\\`*_[\]<>#]/g, "\\$&") : "卡片"}\n\n${nodeMarkdown(c.text, path, links)}\n`;
+    return `## ${title ? inlineText(title) : "卡片"}\n\n${nodeMarkdown(c.text, path, links)}\n`;
   });
   return `# 沒放進白板的卡片\n\n${parts.join("\n")}`;
 }
@@ -205,6 +205,19 @@ export function highlightsMarkdown(title: string, highlights: readonly Highlight
 }
 
 const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** words shown as they are in markdown */
+const inlineText = (text: string) => text.replace(/[\\`*_[\]<>#]/g, "\\$&");
+
+/** 待辦 as a task list (Obsidian and others tick it): what is to be done, then what was done, then what was dropped */
+export function todosMarkdown(todos: readonly TodoRecord[]): string {
+  const of = (state: TodoState) => todos.filter((t) => t.state === state);
+  const line = (t: TodoRecord) => `- [${t.state === "done" ? "x" : " "}] ${inlineText(t.text)}${t.state === "done" && t.result ? `\n  - ${inlineText(t.result)}` : ""}`;
+  // one dropped is no task any more: without a box
+  const dropped = of("dropped").map((t) => `- ${inlineText(t.text)}`);
+  const parts = [["要做的", of("open").map(line)], ["做完了", of("done").map(line)], ["不做了", dropped]] as const;
+  return `# 待辦\n${parts.filter(([, l]) => l.length).map(([head, l]) => `\n## ${head}\n\n${l.join("\n")}\n`).join("")}`;
+}
 
 /** the subscriptions as OPML 2.0, which every feed reader imports; a group is an outline holding its feeds */
 export function feedsOpml(feeds: readonly FeedRecord[], groups: readonly FeedGroupRecord[], now: number): string {
@@ -244,10 +257,11 @@ export function readme(now: number, missing: readonly string[]): string {
 - \`白板/\`：每個白板一個 \`.excalidraw\` 檔，可以在 https://excalidraw.com 或 Obsidian 的 Excalidraw 外掛打開。便利貼、畫線卡、嵌入與白板卡換成了方塊加文字。
 - \`畫線/\`：一本書或一篇文章的畫線一個檔案；手動打的畫線在「手動畫線.md」。
 - \`書/\`：\`books.json\` 是書庫裡每本書的資訊；電子書檔（PDF、EPUB）也在這裡。
+- \`待辦.md\`：待辦清單，做完的打勾。
 - \`訂閱/feeds.opml\`：RSS 訂閱，可以匯入任何 RSS 閱讀器。
 - \`素材庫/library.excalidrawlib\`：Excalidraw 的素材庫。
 - \`檔案/\`：文章與白板用到的圖片、影片，以及封面。
-- \`data.json\`：所有資料的原始內容（白板的元素、文章、畫線、書、訂閱、收件匣），要搬到別的工具時可以用。
+- \`data.json\`：所有資料的原始內容（白板的元素、文章、畫線、書、訂閱、待辦、收件匣），要搬到別的工具時可以用。
 `;
   return missing.length ? `${text}\n## 沒有匯出的檔案\n\n${missing.map((m) => `- ${m}`).join("\n")}\n` : text;
 }

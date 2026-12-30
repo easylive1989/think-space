@@ -186,6 +186,7 @@ export async function run(h: Harness) {
     listedBookId: listedBook.id,
   });
   const bookCover = book.coverFileId!;
+  const todo = await (await h.api("/api/todos", { method: "POST", body: JSON.stringify({ text: "機密待辦-ZQXTODO" }) })).json() as { id: string };
   const newHighlight = async (body: object) =>
     (await (await h.api("/api/highlights", { method: "POST", body: JSON.stringify(body) })).json()).highlight.id as string;
   const highlightId = await newHighlight({ quote: "機密畫線引文-ZQXQ", doc: { kind: "book", id: book.id }, locator: { kind: "pdf", page: 1, offset: 0 }, where: "p.1" });
@@ -245,6 +246,8 @@ export async function run(h: Harness) {
       "/api/settings/ai", "/api/settings/agent", "/api/settings/brief", "/api/settings/image", "/api/settings/groq", "/api/settings/backup", "/api/settings/ai-keys/removed",
       "/api/tokens", "/api/auth/google", "/api/export", "/api/export/status", "/api/oauth/connections", "/api/oauth/authorize?client_id=x",
       "/api/account/disk", "/api/proposals", "/api/ask/ai/threads", `/api/ask/ai/threads/${MISSING}`, "/api/ai/threads",
+      // 待辦 (2026-12-30)
+      "/api/todos", "/api/todos?state=ended",
       // 和 AI 一起回顧 (2026-12-23)
       "/api/review/invite", "/api/review/2026-12-10/ai/threads", `/api/review/2026-12-10/ai/threads/${MISSING}`,
       // an uploaded image itself: whether it is used (版本歷史's 永久刪除, 2026-12-19)
@@ -276,6 +279,7 @@ export async function run(h: Harness) {
       ["DELETE", `/api/oauth/connections/${MISSING}`], ["POST", "/api/oauth/authorize"],
       ["POST", "/api/ask/ai"], ["DELETE", `/api/ask/ai/threads/${MISSING}`], ["POST", `/api/ask/ai/jobs/${MISSING}/stop`],
       ["POST", "/api/views"], ["GET", "/api/settings/review"], ["PUT", "/api/settings/review"],
+      ["POST", "/api/todos"], ["PATCH", `/api/todos/${todo.id}`], ["PATCH", `/api/todos/${MISSING}`],
       ["POST", "/api/review/invite/dismiss"], ["POST", "/api/review/2026-12-10/ai"], ["POST", `/api/review/2026-12-10/ai/jobs/${MISSING}/stop`],
       ["DELETE", `/api/media/${fileId}`], ["DELETE", `/api/media/${MISSING_FILE}`], ["DELETE", `/api/trash/${fileId}`],
     ] as const) await refused(method, path, { name: "訪客的", base: 1, body: "x", isPublic: true, highlightId, from: sticky.id });
@@ -295,6 +299,13 @@ export async function run(h: Harness) {
         ["/api/review/invite/dismiss", { day: "2026-12-10" }], ["/api/review/2026-12-10/ai", { files: [], text: "開始回顧" }]] as const) {
         const res = await fetch(`${h.apiUrl}${path}`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify(body) });
         equal([res.status, (await res.json()).error], [403, "read_only_token"], `a read-only token on ${path}`);
+      }
+      // 待辦 (2026-12-30): read, never added to nor changed
+      const todos = await fetch(`${h.apiUrl}/api/todos`, { headers: auth });
+      equal([todos.status, JSON.stringify(await todos.json()).includes("ZQXTODO")], [200, true], "a read-only token reads the todos");
+      for (const [method, path, body] of [["POST", "/api/todos", { text: "多的" }], ["PATCH", `/api/todos/${todo.id}`, { base: 1, state: "done" }]] as const) {
+        const res = await fetch(`${h.apiUrl}${path}`, { method, headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify(body) });
+        equal([res.status, (await res.json()).error], [403, "read_only_token"], `a read-only token's ${method} ${path}`);
       }
       const putReview = await fetch(`${h.apiUrl}/api/settings/review`, { method: "PUT", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ invite: false }) });
       equal([putReview.status, (await putReview.json()).error], [403, "read_only_token"], "a read-only token changes no review settings");

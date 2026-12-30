@@ -36,6 +36,8 @@ import { createSqliteArticleStores } from "./infrastructure/sqlite/article-repos
 import type { PageClipper, PageReader } from "./application/page-reader";
 import type { FeedReader } from "./application/feed-reader";
 import { createFeedService, type FeedService } from "./application/feed-service";
+import { createTodoService, type TodoService } from "./application/todo-service";
+import { createSqliteTodoRepository } from "./infrastructure/sqlite/todo-repository";
 import { createFeedGroupService, type FeedGroupService } from "./application/feed-group-service";
 import { createSqliteFeedGroupRepository } from "./infrastructure/sqlite/feed-group-repository";
 import { createWebFeedReader } from "./infrastructure/web/feed-reader";
@@ -113,6 +115,7 @@ export interface Services {
   /** RSS and Atom subscriptions and their inbox (owner only) */
   feeds: FeedService;
   feedGroups: FeedGroupService;
+  todos: TodoService;
   /** the owner's Excalidraw library, shared by every space (owner only) */
   library: LibraryService;
   /** the 書庫: e-books (owner only) */
@@ -277,6 +280,7 @@ export function createServices(
   const groups = createSqliteGroupRepository(db);
   const feeds = createSqliteFeedRepository(db);
   const feedGroups = createSqliteFeedGroupRepository(db);
+  const todos = createSqliteTodoRepository(db);
   const highlights = createSqliteHighlightRepository(db);
   const docs = createSqliteHighlightDocReader(db);
   const naming = createHighlightNaming(docs);
@@ -431,6 +435,7 @@ export function createServices(
     reading,
     articleHistory: createArticleHistoryService({ articles, history: articleHistory!, reading }),
     bookmarks: createBookmarkService({ reader: deps.bookmarkReader ?? createWebBookmarkReader() }),
+    todos: createTodoService({ uow, todos, ...deps }),
     feedGroups: createFeedGroupService({ uow, groups: feedGroups, feeds, ...deps }),
     library,
     feeds: feedService,
@@ -481,7 +486,7 @@ export function createServices(
     reviewChats: createReviewChatService({ uow, days: dayActivity, chats: reviewChats, now: deps.now }),
     exports: createExportService({
       spaces, groups, elements, folders: createSqliteFolderRepository(db), articles, highlights, docs, ebooks,
-      books: createSqliteBookRepository(db), feeds, feedGroups, inbox: createSqliteInboxRepository(db),
+      books: createSqliteBookRepository(db), feeds, feedGroups, todos, inbox: createSqliteInboxRepository(db),
       library: createSqliteLibraryRepository(db), now: deps.now,
     }),
   };

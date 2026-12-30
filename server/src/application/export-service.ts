@@ -1,10 +1,10 @@
 import { excalidrawFile, exportElements, type HighlightRecord } from "@think/shared";
 import type {
   ArticleRepository, BookRepository, EbookRepository, ElementRepository, FeedGroupRepository, FeedRepository, FolderRepository,
-  HighlightDocReader, HighlightRepository, InboxRepository, LibraryRepository, SpaceGroupRepository, SpaceRepository,
+  HighlightDocReader, HighlightRepository, InboxRepository, LibraryRepository, SpaceGroupRepository, SpaceRepository, TodoRepository,
 } from "../domain/repositories";
 import { DomainError } from "../domain/errors";
-import { withExportedFiles, articleMarkdown, relativePath, exportFileName, feedsOpml, highlightsMarkdown, looseCardsMarkdown, mindMapMarkdown, loopDiagramMarkdown, PathBook, readme } from "../domain/export";
+import { withExportedFiles, articleMarkdown, relativePath, exportFileName, feedsOpml, highlightsMarkdown, todosMarkdown, looseCardsMarkdown, mindMapMarkdown, loopDiagramMarkdown, PathBook, readme } from "../domain/export";
 import type { Chunks, ExportFiles, ZipSink } from "./export";
 
 /**
@@ -35,7 +35,7 @@ export function createExportService(deps: {
   folders: FolderRepository; articles: ArticleRepository;
   highlights: HighlightRepository; docs: HighlightDocReader;
   ebooks: EbookRepository; books: BookRepository;
-  feeds: FeedRepository; feedGroups: FeedGroupRepository; inbox: InboxRepository; library: LibraryRepository;
+  feeds: FeedRepository; feedGroups: FeedGroupRepository; todos: TodoRepository; inbox: InboxRepository; library: LibraryRepository;
   now: () => number;
 }): ExportService {
   let running = false;
@@ -225,6 +225,8 @@ export function createExportService(deps: {
     const feeds = deps.feeds.list();
     const feedGroups = deps.feedGroups.list();
     await put("訂閱/feeds.opml", feedsOpml(feeds, feedGroups, now));
+    const todos = deps.todos.all();
+    if (todos.length) await put("待辦.md", todosMarkdown(todos));
     const library = deps.library.get();
     await put("素材庫/library.excalidrawlib", JSON.stringify({ type: "excalidrawlib", version: 2, source: site, libraryItems: library.items }));
 
@@ -232,7 +234,7 @@ export function createExportService(deps: {
     await put("data.json", jsonParts({
       exportedAt: new Date(now).toISOString(), format: 1,
       spaces, groups: deps.groups.list(), elements, cards, folders, articles, highlights,
-      books, ebooks, feeds, feedGroups, inbox: deps.inbox.everything(), library,
+      books, ebooks, feeds, feedGroups, todos, inbox: deps.inbox.everything(), library,
       htmlPages: [...pages.keys()].map((id) => ({ id, ...files.pageInfo(id)! })),
     }));
     await put("README.md", readme(now, missing));

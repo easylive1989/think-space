@@ -11,7 +11,7 @@ const LISTS: Record<string, () => [string, () => Promise<unknown>][]> = {
   "/spaces": () => [["spaces", api.listSpaces], ["spaces.groups", api.listGroups]],
   "/books": () => [["books", api.listEbooks], ["books.listed", api.listBooks], ["books.categories", api.listBookCategories]],
   "/read": () => [["docs.folders", api.listFolders], ["docs.articles", api.listArticles]],
-  "/inbox": () => [["inbox.feeds", api.listFeeds], ["inbox.sources", api.inboxSources], ["inbox.groups", api.listFeedGroups],
+  "/inbox": () => [["inbox.feeds", api.listFeeds], ["inbox.sources", api.inboxSources], ["inbox.groups", api.listFeedGroups], ["inbox.todos", api.todos],
     ["inbox.lists", () => api.inbox({}).then((all: InboxItem[]) => ({ "": all }))]],
 };
 
