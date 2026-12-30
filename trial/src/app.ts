@@ -42,6 +42,9 @@ import { feedRoutes, inboxRoutes } from "../../server/src/http/feed-routes";
 import { createSqliteFeedRepository } from "../../server/src/infrastructure/sqlite/feed-repository";
 import { createSqliteFeedGroupRepository } from "../../server/src/infrastructure/sqlite/feed-group-repository";
 import { createSqliteInboxRepository } from "../../server/src/infrastructure/sqlite/inbox-repository";
+import { todoRoutes } from "../../server/src/http/todo-routes";
+import { createSqliteTodoRepository } from "../../server/src/infrastructure/sqlite/todo-repository";
+import { createTodoService } from "../../server/src/application/todo-service";
 import { createFeedService } from "../../server/src/application/feed-service";
 import { createSqliteUnitOfWork } from "../../server/src/infrastructure/sqlite/unit-of-work";
 import { createSqliteSpaceRepository } from "../../server/src/infrastructure/sqlite/space-repository";
@@ -210,13 +213,14 @@ export function createTrialApp(trialDb: TrialDatabase, options: TrialAppOptions 
   const feedRepo = createSqliteFeedRepository(db);
   const folderRepo = createSqliteFolderRepository(db);
   const feedGroupRepo = createSqliteFeedGroupRepository(db);
+  const todoRepo = createSqliteTodoRepository(db);
   const libraryRepo = createSqliteLibraryRepository(db);
   const docs = createSqliteHighlightDocReader(db);
   // 匯出所有資料 (2026-12-19): the server's export, packed by the trial's own zip (no Node zlib in the Service Worker)
   const exports = createExportService({
     spaces, groups, elements, folders: folderRepo, articles: articleStores.articles, highlights, docs,
     ebooks: ebookRepo, books: bookRepo,
-    feeds: feedRepo, feedGroups: feedGroupRepo, inbox: inboxRepo, library: libraryRepo, now,
+    feeds: feedRepo, feedGroups: feedGroupRepo, todos: todoRepo, inbox: inboxRepo, library: libraryRepo, now,
   });
   const services = {
     spaces: createSpaceService({ uow, spaces, elements, groups, now, newId }),
@@ -230,6 +234,7 @@ export function createTrialApp(trialDb: TrialDatabase, options: TrialAppOptions 
       uow, feeds: feedRepo, groups: createSqliteFeedGroupRepository(db), inbox: inboxRepo,
       reader: createTrialFeedReader(feedFile), reading, held: articleStores.inbox, now, newId,
     }),
+    todos: createTodoService({ uow, todos: todoRepo, now, newId }),
     library: createLibraryService({ uow, library: createSqliteLibraryRepository(db), now }),
     highlights: createHighlightService({ uow, highlights, docs: createSqliteHighlightDocReader(db), elements, spaces, articles: articleStores.articles, now, newId }),
     // 垃圾桶 (2026-12-19): with no clock running, what stayed thirty days leaves as the trash is looked at (TrashService
@@ -376,6 +381,7 @@ export function createTrialApp(trialDb: TrialDatabase, options: TrialAppOptions 
   }
   app.route("/api/feeds", feedRoutes(deps));
   app.route("/api/inbox", inboxRoutes(deps));
+  app.route("/api/todos", todoRoutes(deps));
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
   app.onError((err, c) => {

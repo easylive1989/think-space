@@ -66,6 +66,25 @@ describe("exporting everything", () => {
     expect((await app.request("/api/export", { headers: { cookie, "sec-fetch-site": "same-origin" } })).status).toBe(200);
   });
 
+  it("has 待辦, done and dropped ones too, as a list other tools tick", async () => {
+    const { app, services } = makeApp();
+    const cookie = await login(app);
+    const files = async () => {
+      const all = await unzip(await app.request("/api/export", { headers: { cookie } }));
+      return Object.fromEntries(Object.entries(all).map(([k, v]) => [k.slice(k.indexOf("/") + 1), v]));
+    };
+    expect(await files()).not.toHaveProperty("待辦.md");
+    services.todos.add("讀 [第三章]");
+    const done = services.todos.add("畫一張圖");
+    services.todos.change(done.id, 1, { state: "done", result: "三個框就夠" });
+    const dropped = services.todos.add("比較兩本書");
+    services.todos.change(dropped.id, 1, { state: "dropped" });
+    const out = await files();
+    expect(out["待辦.md"]).toBe("# 待辦\n\n## 要做的\n\n- [ ] 讀 \\[第三章\\]\n\n## 做完了\n\n- [x] 畫一張圖\n  - 三個框就夠\n\n## 不做了\n\n- 比較兩本書\n");
+    expect(JSON.parse(out["data.json"]!).todos.map((t: { text: string; state: string }) => [t.text, t.state]))
+      .toEqual([["讀 [第三章]", "open"], ["畫一張圖", "done"], ["比較兩本書", "dropped"]]);
+  });
+
   it("lets go of an export whose download was cancelled", async () => {
     const { app, services } = makeApp();
     const cookie = await login(app);

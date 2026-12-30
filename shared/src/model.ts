@@ -357,6 +357,25 @@ export interface FeedRecord {
   updatedAt: number;
 }
 
+/** to be done; done; given up (不做了) */
+export const TODO_STATES = ["open", "done", "dropped"] as const;
+export type TodoState = (typeof TODO_STATES)[number];
+/** how long a todo and what came of it may be, in characters */
+export const TODO_TEXT_MAX = 300;
+/** 待辦: one thing the owner wants to do, in a sentence */
+export interface TodoRecord {
+  id: string;
+  text: string;
+  state: TodoState;
+  /** what came of it, in a sentence; shown once it is done */
+  result?: string;
+  /** when it was done or dropped; absent while it is to be done */
+  endedAt?: number;
+  version: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 /** a named section of the inbox's subscriptions; each subscription is in at most one, and groups do not nest */
 export interface FeedGroupRecord {
   id: string;

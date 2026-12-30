@@ -1,5 +1,5 @@
 import { isPublishedOn, SUMMARY_MAX } from "../domain/article";
-import { AGENT_MAX_CURSOR, AGENT_MAX_SELECTED, AGENT_MAX_MESSAGE, AGENT_MAX_SELECTION, ASK_WITHIN_MAX, BRIEF_PROMPT_MAX, EPUB_MAX_BYTES, PDF_ARTICLE_MAX_BYTES, isDay } from "@think/shared";
+import { AGENT_MAX_CURSOR, AGENT_MAX_SELECTED, AGENT_MAX_MESSAGE, AGENT_MAX_SELECTION, ASK_WITHIN_MAX, BRIEF_PROMPT_MAX, EPUB_MAX_BYTES, PDF_ARTICLE_MAX_BYTES, TODO_STATES, TODO_TEXT_MAX, isDay } from "@think/shared";
 import { z } from "zod";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -9,6 +9,7 @@ import { fitsArticleBody } from "../domain/article";
 import { isEbookLocator, isFraction } from "../domain/ebook";
 import { isHighlightLocator } from "../domain/highlight";
 import { isLibraryItems, LIBRARY_MAX_BYTES } from "../domain/library";
+import { oneLine } from "../domain/todo";
 import { BOOK_READ_MAX } from "../domain/book-text";
 
 export const limitBody = (maxSize: number) =>
@@ -257,6 +258,13 @@ export const createBookBody = z.object({
 
 export const linkEbookBody = z.object({ bookId: id });
 /** an edit, with the version it was based on */
+/** 待辦's words: what is typed becomes one line */
+const todoWords = z.string().max(4000).transform(oneLine);
+export const newTodoBody = z.object({ text: todoWords.pipe(z.string().min(1).max(TODO_TEXT_MAX)) }).strict();
+export const changeTodoBody = z.object({
+  base: z.number().int(), state: z.enum(TODO_STATES).optional(), result: todoWords.pipe(z.string().max(TODO_TEXT_MAX)).optional(),
+}).strict().refine((b) => b.state !== undefined || b.result !== undefined);
+
 export const updateBookBody = z.object({
   base: z.number().int(),
   title: z.string().max(500).optional(),

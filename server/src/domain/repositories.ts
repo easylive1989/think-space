@@ -11,6 +11,7 @@ import type { Space } from "./space";
 import type { DayActivity, ReviewSettings, View } from "./day-activity";
 import type { ReviewChat } from "./review-chat";
 import type { SpaceGroup } from "./space-group";
+import type { Todo } from "./todo";
 import type { FeedGroup } from "./feed-group";
 import type { Folder } from "./folder";
 import type { Article } from "./article";
@@ -267,6 +268,18 @@ export interface FeedRepository {
   remove(id: string, now: number): boolean;
   /** takes every subscription (deleted ones too) out of the group; nothing else changes */
   ungroupAll(groupId: string): void;
+}
+
+export interface TodoRepository {
+  /** every one, in the order they were added */
+  all(): Todo[];
+  /** what is to be done, the newest first */
+  open(): Todo[];
+  /** what was done or dropped, the last ended first */
+  ended(limit: number): Todo[];
+  get(id: string): Todo | undefined;
+  add(todo: Todo): void;
+  save(todo: Todo): void;
 }
 
 export interface FeedGroupRepository {
