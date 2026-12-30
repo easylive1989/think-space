@@ -27,6 +27,8 @@ import { useSlidingMark } from "../ui/sliding-mark";
 import { showSiteOnly } from "../trial/site-only";
 import { confirmFirst } from "../ui/confirm";
 import { leaving } from "../ui/leaving";
+import { TodosView, todosHref } from "./TodosView";
+import { useTodos } from "./use-todos";
 import { MakeRoom } from "../ui/MakeRoom";
 
 /** the key of 全部's list among the subscriptions' lists: every entry, newest first */
@@ -147,6 +149,8 @@ export function InboxView(props: {
   source?: string | null;
   /** 全部: what waits with what was skipped or kept */
   show?: InboxShow;
+  /** 待辦 in place of what waits: what is to be done, or what ended */
+  todos?: "open" | "ended";
   /** a subscription or 全部 was picked in the side column (a narrower screen closes it) */
   onPicked?(): void;
   /** the side column over the page (a phone): whether it is open, and the buttons that open and close it */
@@ -184,6 +188,8 @@ export function InboxView(props: {
   const [translating, setTranslating] = useState<Record<string, { articleId: string; progress: TranslationProgress }>>({});
   /** 有全文: only what was read (or sent in) */
   const [fullOnly, setFullOnly] = useState(false);
+  const todos = useTodos();
+  const loadTodos = todos.load;
   const [now, setNow] = useState(() => Date.now());
   /** 全部 reads what was dealt with again when this changes (a card was skipped, kept, or brought back) */
   const [handledRev, setHandledRev] = useState(0);
@@ -263,10 +269,10 @@ export function InboxView(props: {
   }, [reading, load]);
   // what came in while the tab was elsewhere (the ribbon's count is read again too)
   useEffect(() => {
-    const onShow = () => { if (document.visibilityState !== "hidden") load(); };
+    const onShow = () => { if (document.visibilityState !== "hidden") { load(); loadTodos(); } };
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
-  }, [load]);
+  }, [load, loadTodos]);
 
   // the list shown: at once, and again after 全部略過 or a change of subscriptions emptied it
   useEffect(() => {
@@ -599,7 +605,7 @@ export function InboxView(props: {
     focusNext.current = null;
     focusCard(cards().find((c) => c.dataset.id === f.to));
   }, [shownItems]);
-  const listing = !props.reading && !show && Array.isArray(shownItems) && shownItems.length > 0;
+  const listing = !props.reading && !props.todos && !show && Array.isArray(shownItems) && shownItems.length > 0;
   // back from reading one with o: focus goes to that card again, so j and k go on from there
   useEffect(() => {
     if (!listing || !lastRead) return;
@@ -622,7 +628,7 @@ export function InboxView(props: {
       at?.querySelector<HTMLButtonElement>(".keep-menu .menu-button:not(:disabled)")?.click();
     } },
     { key: "s", label: "help.inboxSkip", when: listing, run: press("s", true) },
-    { key: "z", label: "help.inboxUndo", when: !props.reading && !!skipped, run: () => { if (skipped) void undoSkip(skipped); } },
+    { key: "z", label: "help.inboxUndo", when: !props.reading && !props.todos && !!skipped, run: () => { if (skipped) void undoSkip(skipped); } },
   ]);
 
   /**
@@ -750,11 +756,19 @@ export function InboxView(props: {
           </div>
         )}
         <ul>
-          {/* 全部 and what was sent in (and the subscriptions, when there are no groups): one card on a phone */}
+          {/* 待辦, 全部 and what was sent in (and the subscriptions, when there are no groups): one card on a phone */}
           <li className="inbox-side-top">
             <ul>
               <li>
-                <Link href={inboxHref(undefined, show)} aria-current={!feedId && source === undefined && !props.reading ? "page" : undefined} onClick={props.onPicked}>
+                <Link href={todosHref()} aria-current={props.todos ? "page" : undefined} onClick={props.onPicked}>
+                  <span className="inbox-side-name">{t("todos.title")}</span>
+                  {!!todos.open?.length && (
+                    <><span className="inbox-side-count" aria-hidden="true">{todos.open.length}</span><span className="visually-hidden">{t("todos.nHidden", { n: todos.open.length })}</span></>
+                  )}
+                </Link>
+              </li>
+              <li>
+                <Link href={inboxHref(undefined, show)} aria-current={!feedId && source === undefined && !props.reading && !props.todos ? "page" : undefined} onClick={props.onPicked}>
                   <span className="inbox-side-name">{t("reader.all")}</span>
                   {total > 0 && <Count n={total} />}
                 </Link>
@@ -777,7 +791,9 @@ export function InboxView(props: {
           <button type="button" onClick={manage}>{t("reader.manageFeeds")}</button>
         </div>
       </nav>
-      {props.reading ?? (
+      {props.reading ?? (props.todos ? (
+        <TodosView todos={todos} ended={props.todos === "ended"} {...(props.side ? { side: props.side } : {})} />
+      ) : (
       <div className="inbox">
         <div className="inbox-head">
           {props.side && (
@@ -870,7 +886,7 @@ export function InboxView(props: {
           </>
         )}
       </div>
-      )}
+      ))}
       {managing && !__TRIAL__ && <FeedsDialog onClose={() => setManaging(false)} onChanged={() => { load(); props.onChanged(); }} />}
     </>
   );

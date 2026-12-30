@@ -13,7 +13,9 @@ import { t } from "../i18n";
 import { useTitle } from "../ui/title";
 import { TrialBanner } from "../trial/TrialPages";
 
-/** the inbox, an area of its own (/inbox, one subscription at /inbox/<id>, what was sent in at /inbox/saved[/<name>], what was skipped or kept at ?show=); the owner's alone, like the reading area */
+const TODOS = "todos";
+
+/** the inbox, an area of its own (/inbox, one subscription at /inbox/<id>, what was sent in at /inbox/saved[/<name>], what was skipped or kept at ?show=, 待辦 at /inbox/todos); the owner's alone, like the reading area */
 export function InboxPage({ params, source, reading }: { params?: { feedId?: string }; source?: string | null; reading?: ReactNode }) {
   const { owner, loading } = useAuth();
   if (loading) return <Loading />;
@@ -25,13 +27,16 @@ export function InboxPage({ params, source, reading }: { params?: { feedId?: str
       </>
     );
   }
+  // 待辦 is under the subscriptions' route (their ids are never "todos"), so that the page stays as it is opened from another list
+  if (params?.feedId === TODOS) return <Inbox todos reading={reading} />;
   return <Inbox feedId={params?.feedId} {...(source !== undefined ? { source } : {})} reading={reading} />;
 }
 
-function Inbox({ feedId, source, reading }: { feedId?: string; source?: string | null; reading?: ReactNode }) {
+function Inbox({ feedId, source, reading, todos }: { todos?: boolean; feedId?: string; source?: string | null; reading?: ReactNode }) {
   const [, navigate] = useLocation();
-  const show = inboxShowOf(useSearch());
-  useTitle(reading ? null : t("reader.inboxPageTitle"));
+  const search = useSearch();
+  const show = todos ? undefined : inboxShowOf(search);
+  useTitle(reading ? null : t(todos ? "todos.pageTitle" : "reader.inboxPageTitle"));
 
   // the subscriptions are the side column beside the ribbon
   const side = usePageSide();
@@ -44,7 +49,7 @@ function Inbox({ feedId, source, reading }: { feedId?: string; source?: string |
   // the list shown: an article read from it leads back to it
   const list = source !== undefined ? sourceHref(source, show) : inboxHref(feedId, show);
   const view = (
-    <InboxView feedId={feedId} {...(source !== undefined ? { source } : {})} {...(show ? { show } : {})} onPicked={picked}
+    <InboxView feedId={feedId} {...(source !== undefined ? { source } : {})} {...(show ? { show } : {})} {...(todos ? { todos: new URLSearchParams(search).get("show") === "ended" ? "ended" as const : "open" as const } : {})} onPicked={picked}
       side={{ open: side.open, toggle: side.toggle, dismiss: side.dismiss }}
       onOpenArticle={(id) => navigate(articleHref(id))} onRead={(id) => navigate(inboxArticleHref(id), { state: openedFrom(list) })}
       onChanged={refreshUnread} {...(reading ? { reading } : {})} />

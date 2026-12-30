@@ -110,6 +110,10 @@ export async function run(h: Harness) {
   await post(h, "/api/articles", { title: "有白板的筆記", body: `> [!BOARD] [[${space}|]]\n\n> [!BOARD] [[${map.id}|]]\n\n> [!BOARD] [[${deletedSpace}|]]` });
 
   equal((await h.api("/api/highlights", { method: "POST", body: JSON.stringify({ quote: "手打的一段畫線", source: "某本紙本書 p.12" }) })).status, 201, "a highlight typed in");
+  // 待辦 (2026-12-30): one to do, one done
+  await post(h, "/api/todos", { text: "把第三章畫成圖" });
+  const did = await post(h, "/api/todos", { text: "重看第一章" });
+  equal((await h.api(`/api/todos/${did.id}`, { method: "PATCH", body: JSON.stringify({ base: 1, state: "done", result: "重點是速度" }) })).status, 200, "a todo done");
   await post(h, "/api/listed-books", { title: "原子習慣", author: "James Clear", category: "習慣" });
   // a subscription (to a feed served here) and a shape kept in the Excalidraw library
   const blog = createServer((_req, res) => {
@@ -192,6 +196,7 @@ export async function run(h: Harness) {
   equal(books.map((b: any) => [b.title, b.author, b.category]), [["原子習慣", "James Clear", "習慣"]], "the book's info");
   equal(files["訂閱/feeds.opml"]?.includes(`text="匯出的部落格" title="匯出的部落格" xmlUrl="${feedUrl}"`), true,
     `the subscription in the OPML: ${files["訂閱/feeds.opml"]}`);
+  equal(files["待辦.md"], "# 待辦\n\n## 要做的\n\n- [ ] 把第三章畫成圖\n\n## 做完了\n\n- [x] 重看第一章\n  - 重點是速度\n", "待辦 as a task list");
   const lib = JSON.parse(files["素材庫/library.excalidrawlib"]!);
   equal([lib.type, lib.libraryItems.map((i: any) => [i.id, i.name, i.elements.map((e: any) => e.type)])],
     ["excalidrawlib", [["lib-export", "匯出的方塊", ["rectangle"]]]], "the library as Excalidraw opens it");
@@ -199,6 +204,8 @@ export async function run(h: Harness) {
   equal(data.articles.map((a: any) => a.title).sort(), ["另一篇", "心理學講義", "思考 / 快與慢", "有白板的筆記"], "data.json's articles");
   equal(data.spaces.map((s: any) => [s.name, s.kind ?? null]).sort(), [["我的白板", null], ["讀書心智圖", "mindmap"], ["讀書的迴路", "loops"]], "data.json's whiteboards");
   equal(data.htmlPages.map((p: any) => [p.id, p.title]), [[htmlPage.id, "引擎剖面"]], "data.json's 互動頁, without their content");
+
+  equal(data.todos.map((t: any) => [t.text, t.state]), [["把第三章畫成圖", "open"], ["重看第一章", "done"]], "data.json's 待辦");
 
   // 6. nothing deleted is in it
   equal(Object.keys(files).filter((p) => p.includes("刪掉的")), [], "no deleted whiteboard or article");
