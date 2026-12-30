@@ -15,7 +15,8 @@
  *  - `回答：…` on a line of its own: when the script is done, the answer is that line ({{$n.path}} filled in), so an
  *    answer can cite with mentions (問 AI).
  *  - 和 AI 一起回顧 (its tools offered, no script): the first message (開始回顧) reads the day, plans 3 questions and asks
- *    about the day's first highlight; 「好了」 saves FAKE_REVIEW_NOTE; anything else is answered with the next question.
+ *    about the day's first highlight; 「好了」 saves FAKE_REVIEW_NOTE (with 「想做的事」 in it, it offers
+ *    FAKE_REVIEW_TODOS too); anything else is answered with the next question.
  */
 
 export const isAgentAsk = (system: string) => system.startsWith("You are Think Space AI");
@@ -45,6 +46,8 @@ export const FAKE_SEARCH_TITLE = "假的搜尋結果";
 export const FAKE_SEARCH_URL = "https://search.example/fake";
 /** 和 AI 一起回顧: the next question, and the note it saves */
 export const FAKE_REVIEW_NEXT = "下一題：這件事你想怎麼試試看？";
+/** what 「好了」 with 「想做的事」 offers for the list, about the day's first article */
+export const FAKE_REVIEW_TODOS = ["把慢慢讀的三個重點畫成一張圖", "關掉手機的通知一個星期", "找朋友聊這篇文章"];
 export const FAKE_REVIEW_NOTE = { title: "回顧筆記", markdown: "- 想慢慢讀，少切去看訊息。" };
 
 /** 搜尋網路 in the owner's words: the first step searches the web (with the provider's tool) before the rest */
@@ -84,6 +87,11 @@ function reviewAnswer(said: string, results: AgentSeen["results"]): AgentAnswer 
   }
   if (said.includes("好了")) {
     if (k === 0) return { text: "", calls: [{ name: "save_review_note", input: FAKE_REVIEW_NOTE }] };
+    if (said.includes("想做的事") && k === 1) return { text: "", calls: [{ name: "day_activity", input: {} }] };
+    if (said.includes("想做的事") && k === 2) {
+      const source = fieldOf(results, 2, "articles[0].id") as string;
+      return { text: "", calls: [{ name: "propose_todos", input: { todos: FAKE_REVIEW_TODOS.map((text, i) => ({ text, ...(i === 1 ? {} : { source }) })) } }] };
+    }
     return { text: "整理好了，放在文件的「回顧」。", calls: [] };
   }
   return { text: FAKE_REVIEW_NEXT, calls: [] };

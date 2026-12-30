@@ -10,8 +10,9 @@ export type Todo = TodoRecord;
 /** its words on one line */
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-export const newTodo = (id: string, text: string, now: number): Todo =>
-  ({ id, text: oneLine(text), state: "open", version: 1, createdAt: now, updatedAt: now });
+/** `from`: the day whose review it was taken from, and what it was about */
+export const newTodo = (id: string, text: string, now: number, from: Pick<Todo, "day" | "sourceId"> = {}): Todo =>
+  ({ id, text: oneLine(text), state: "open", ...from, version: 1, createdAt: now, updatedAt: now });
 
 export interface TodoChange {
   state?: TodoState | undefined;

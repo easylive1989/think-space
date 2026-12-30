@@ -196,9 +196,17 @@ export interface ReviewInvite {
   counts: { articles: number; books: number; spaces: number; highlights: number; notes: number };
 }
 
-/** a day's review threads, with how many questions the AI planned and the note it saved (still there) */
+/** todos the AI offers at a review's end: nothing is on the list until the owner chooses. `added`: answered, how many were taken */
+export interface ReviewTodoOffer {
+  id: string;
+  items: { text: string; sourceId?: string }[];
+  added?: number;
+}
+
+/** a day's review threads, with how many questions the AI planned, the note it saved (still there) and the todos it offered */
 export interface ReviewThreads {
   threads: AgentThread[];
   planned?: number;
   note?: { id: string; title: string };
+  todos?: ReviewTodoOffer;
 }

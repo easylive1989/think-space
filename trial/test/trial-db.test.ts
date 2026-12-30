@@ -268,9 +268,9 @@ describe("the trial's database in the visitor's browser", () => {
     it("does not take a save that failed while bringing the database up to date for old data", async () => {
       const db = sqlite.open();
       migrate(db as never);
-      db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(MIGRATIONS.length - 25));
-      // the twenty-five migrations after it are run again: make them safe to (a version 25 behind with v45–69 undone;
-      // v64's and v67's columns go with agent_jobs, v66's with day_views)
+      db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(MIGRATIONS.length - 26));
+      // the twenty-six migrations after it are run again: make them safe to (a version 26 behind with v45–70 undone;
+      // v64's and v67's columns go with agent_jobs, v66's with day_views, v70's with todos and review_chats)
       db.exec(`DROP TABLE todos; DROP TABLE connector_calls; DROP TABLE review_chats; DROP INDEX articles_inbox_kept; DROP TABLE file_unused; ALTER TABLE articles DROP COLUMN inbox_kept_source; ALTER TABLE articles DROP COLUMN inbox_kept_at;
         DROP TRIGGER day_views_inbox_gone; DROP TRIGGER articles_kept; ALTER TABLE articles DROP COLUMN kept_version; DROP TABLE daily_reviews; DROP TABLE day_views; DROP TABLE article_pdf_places; DROP INDEX articles_by_pdf; ALTER TABLE articles DROP COLUMN pdf_id; DROP TABLE pdf_files; ALTER TABLE articles DROP COLUMN brief_sections; ALTER TABLE articles DROP COLUMN clip_note; DROP TABLE article_version_parts; DROP TABLE article_versions; ALTER TABLE articles DROP COLUMN brief; ALTER TABLE articles DROP COLUMN deleted_at; ALTER TABLE spaces DROP COLUMN deleted_at; ALTER TABLE elements DROP COLUMN with_space;
         DROP TRIGGER agent_files_of_job; DROP TABLE agent_files; DROP TABLE file_drops;
