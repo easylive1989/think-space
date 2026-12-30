@@ -356,6 +356,10 @@ describe("和 AI 一起回顧", () => {
       expect([late.status, await late.json()]).toMatchObject([409, { error: "conflict", current: { state: "done", version: 2 } }]);
       // pressed by mistake: it comes back
       expect(await (await answer(m, { todo: one.id, base: 2, state: "open" })).json()).toMatchObject({ state: "open", version: 3 });
+      // what was asked about today is not offered as new, ended or not
+      await answer(m, { todo: one.id, base: 3, state: "dropped" });
+      await m.say(script({ name: "propose_todos", input: { todos: [{ text: "畫一張圖。" }, { text: "關掉通知" }] } }), first.threadId);
+      expect(results()[0]).toMatchObject({ offered: [], left_out: ["畫一張圖。", "關掉通知"] });
       // they stay with the day as its note is saved
       await m.say(script({ name: "save_review_note", input: { title: "t", markdown: "x" } }), first.threadId);
       expect(await asksOf(m)).toHaveLength(2);

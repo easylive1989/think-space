@@ -62,7 +62,12 @@ describe("the todos a review asks about", () => {
     press("畫一張圖", "做完了");
     await waitFor(() => expect(m.onAnswered).toHaveBeenCalledWith(now, false));
     m.again([{ todo: now, answered: true }]);
-    screen.getByText("不做了：畫一張圖");
+    expect(document.activeElement).toBe(screen.getByText("不做了：畫一張圖"));
+    // changed elsewhere later: the focus stays where the owner is
+    (document.activeElement as HTMLElement).blur();
+    m.again([{ todo: { ...now, state: "done", version: 3 }, answered: true }]);
+    expect(document.activeElement).toBe(document.body);
+    m.again([{ todo: now, answered: true }]);
     expect(screen.getByRole("alert").textContent).toContain("在別的地方改過了");
   });
 });

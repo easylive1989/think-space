@@ -27,7 +27,13 @@ function Ask({ day, ask: { todo, answered }, onAnswered }: { day: string; ask: R
   // the button pressed goes with the card: the focus goes on to the line in its place
   const said = useRef<HTMLParagraphElement>(null);
   const pressed = useRef(false);
-  useEffect(() => { if (answered && pressed.current) said.current?.focus({ preventScroll: true }); }, [answered, todo.state]);
+  const over = answered || todo.state !== "open";
+  useEffect(() => {
+    if (!over || !pressed.current) return;
+    // once for a press: changed elsewhere later, it takes the focus from nothing
+    pressed.current = false;
+    said.current?.focus({ preventScroll: true });
+  }, [over, todo]);
 
   async function say(state: TodoState) {
     if (sending) return;
@@ -41,7 +47,7 @@ function Ask({ day, ask: { todo, answered }, onAnswered }: { day: string; ask: R
     } catch (err) {
       const now = conflictWith(err);
       setProblem(now ? t("todos.conflict", { text: now.text }) : t("todos.notSaved"));
-      if (now) { onAnswered(now, false); todosChanged(); }
+      if (now) { pressed.current = now.state !== "open"; onAnswered(now, false); todosChanged(); }
     } finally {
       setSending(false);
     }
@@ -49,7 +55,6 @@ function Ask({ day, ask: { todo, answered }, onAnswered }: { day: string; ask: R
   const button = (state: TodoState, words: string, look = "") => (
     <button type="button" className={`sm ${look}`.trim()} disabled={sending} aria-describedby={`ask-${todo.id}`} onClick={() => void say(state)}>{words}</button>
   );
-  const over = answered || todo.state !== "open";
   return (
     <li className={over ? undefined : "ask-review-note"}>
       {over ? (
