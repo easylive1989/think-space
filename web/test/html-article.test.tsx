@@ -13,9 +13,24 @@ describe("an HTML article", () => {
     const frame = container.querySelector("iframe")!;
     expect(frame.getAttribute("sandbox")).toBe(HTML_ARTICLE_SANDBOX);
     expect(frame.getAttribute("sandbox")).not.toContain("allow-scripts");
-    expect(frame.getAttribute("srcdoc")).toBe(htmlArticleDocument(article.body));
+    expect(frame.getAttribute("srcdoc")).toBe(htmlArticleDocument(article.body, window.innerHeight));
     expect(frame.getAttribute("title")).toBe("2026-11-18 日報");
-    expect(htmlArticleDocument("<p>x</p>")).toBe('<!doctype html><html><head><meta charset="utf-8"><base target="_blank"></head><body><p>x</p></body></html>');
+const doc = htmlArticleDocument("<p>x</p>", 800);
+    expect(doc.startsWith('<!doctype html><html><head><meta charset="utf-8"><base target="_blank"></head><body><p>x</p>')).toBe(true);
+  });
+
+  it("measures vh by the window, not by the frame, which is as tall as the page", () => {
+    const at = (body: string) => htmlArticleDocument(body, 800);
+    expect(at("<style>body{min-height:100vh}</style>")).toContain("<style>body{min-height:800px}</style>");
+    expect(at("<style>.a{margin:-10vh 0;height:calc(100dvh - 2.5svh)}</style>")).toContain(".a{margin:-80px 0;height:calc(800px - 20px)}");
+    expect(at('<main class="x" style="min-height:50vh">x</main>')).toContain('<main class="x" style="min-height:400px">x</main>');
+    // a name, another unit and the words of the page stay as they are
+    expect(at("<style>.h-100vh{width:50vw}</style><p>用 100vh 排版</p>")).toContain("<style>.h-100vh{width:50vw}</style><p>用 100vh 排版</p>");
+  });
+
+  it("has no scroll up and down of its own, after the page's styles so it wins", () => {
+    const doc = htmlArticleDocument("<style>html,body{height:100%;overflow-x:hidden}</style><p>x</p>", 800);
+    expect(doc.lastIndexOf("overflow-y:hidden!important")).toBeGreaterThan(doc.indexOf("<p>x</p>"));
   });
 
   it("offers no 編輯, 來源網址 nor 發佈日期; moving, the link and deleting stay", () => {
