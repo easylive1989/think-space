@@ -165,4 +165,50 @@ async function scenario(h: Harness, origin: string, hits: string[]) {
   equal(await phone.getByRole("menuitem").allInnerTexts(), ["改標題…", "移到資料夾…", "複製連結", "刪除"], "its ⋯ on a phone");
   if (SHOTS) await phone.screenshot({ path: `${SHOTS}/article-html-phone.png` });
   await phone.close();
+
+  // 9. in the inbox, a page that fits itself to the window (vh, 100%): one scroll bar, the reader's. Its frame is as
+  // tall as the page, so a height taken from the frame would grow with every measure and never settle
+  const paragraphs = "<p>長長的一段日報內文，讓整頁比畫面還高，捲動時只有外面的閱讀區在捲。</p>".repeat(60);
+  const pages: [string, string][] = [
+    ["貼齊視窗的日報", `<style>body { min-height: 100vh; padding: 20px; background: rgb(251, 249, 244); }</style><main style="min-height: 100vh">${paragraphs}</main>`],
+    ["自己捲的日報", `<style>html, body { height: 100%; overflow-x: hidden; }</style><main>${paragraphs}</main>`],
+    ["太寬的日報", `<div style="width: 2000px">很寬的表格</div>${paragraphs}`],
+  ];
+  // with scroll bars that take room, as a mouse on a Mac has
+  const reader = await h.newPage({ loggedIn: true, scrollBars: true });
+  for (const [title, body] of pages) {
+    const sent = (await json("/api/inbox/articles", { method: "POST", body: JSON.stringify({ title, format: "html", body: `${body}<p>到底了</p>`, source: "社團日報" }) })).article;
+    await reader.goto(`${h.baseUrl}/inbox/read/${sent.id}`);
+    await visible(frameOf(reader).getByText("到底了"));
+    const iframe = reader.locator(".article-html iframe");
+    const tall = () => iframe.evaluate((el) => el.clientHeight);
+    await eventually(async () => (await tall()) > 900, true, `${title}: the frame is as tall as its page`);
+    await reader.waitForTimeout(300);
+    const settled = await tall();
+    await reader.waitForTimeout(500);
+    equal(await tall(), settled, `${title}: its height settles`);
+    // the wheel over the page moves the reading area by all of it, and nothing in the frame
+    const box = (await reader.locator(".reader-main").boundingBox())!;
+    await reader.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 5; i++) await reader.mouse.wheel(0, 100);
+    await eventually(() => reader.locator(".reader-main").evaluate((el) => Math.round(el.scrollTop)), 500, `${title}: the reading area scrolls`);
+    for (let i = 0; i < 5; i++) await reader.mouse.wheel(0, 3000);
+    await reader.waitForTimeout(300);
+    equal(await iframe.evaluate((el) => {
+      const d = (el as HTMLIFrameElement).contentDocument!;
+      return [d.documentElement.scrollTop, d.body.scrollTop];
+    }), [0, 0], `${title}: nothing scrolls inside the frame`);
+    equal(await iframe.evaluate((el) => {
+      const f = el as HTMLIFrameElement;
+      const last = [...f.contentDocument!.querySelectorAll("p")].at(-1)!.getBoundingClientRect();
+      return last.bottom <= f.contentDocument!.documentElement.clientHeight;
+    }), true, `${title}: its last line is not cut off`);
+    if (SHOTS) await reader.screenshot({ path: `${SHOTS}/article-html-inbox-${pages.findIndex((p) => p[0] === title) + 1}.png` });
+  }
+  // what is wider than the frame can still be reached sideways
+  equal(await reader.locator(".article-html iframe").evaluate((el) => {
+    const d = (el as HTMLIFrameElement).contentDocument!;
+    return getComputedStyle(d.documentElement).overflowX !== "hidden" && d.documentElement.scrollWidth > d.documentElement.clientWidth;
+  }), true, "a wide page scrolls sideways");
+  await reader.close();
 }
