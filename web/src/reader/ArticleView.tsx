@@ -9,7 +9,8 @@ import { useMathRenderer } from "../cards/use-math";
 import { summaryView } from "../cards/mention-view";
 import { highlightQuotes } from "../cards/highlight-quote";
 import { mentionResolver, useMentionSummaries } from "../cards/mention-resolver";
-import { anchorQuote, articleLocator, articleText } from "../highlights/article-anchor";
+import { articleLocator } from "../highlights/article-anchor";
+import { drawHighlights, drawnHighlights } from "../highlights/draw";
 import { createPainter, rangeAt } from "../highlights/paint";
 import { clipQuote, type DocHighlights } from "../highlights/use-doc-highlights";
 import type { SpacePanelHandle } from "../space-panel/use-space-panel";
@@ -28,6 +29,7 @@ import { articlePictureAt } from "./article-picture";
 import type { BookPicture } from "../books/epub-picture";
 import { clockOf, createPlayedSaver } from "./played";
 import { api } from "../api/client";
+import { useKeepOffline } from "../offline/use-keep-offline";
 import { playedTo } from "../shell/seen";
 import { formatTime } from "../i18n/format";
 import { t } from "../i18n";
@@ -109,7 +111,7 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b
  * highlights drawn over its words (found again by their words and the text around them, after edits). Selected text
  * is highlighted in a colour, or sent to a space; a highlight tapped changes colour, goes to a space, or is deleted.
  */
-export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, inbox = false, at, control, lead, onMention, onShowBacklinks, onQuoted, onLost, onShown, toPanel }: {
+export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, inbox = false, keepAs, at, control, lead, onMention, onShowBacklinks, onQuoted, onLost, onShown, toPanel }: {
   article: ArticleRecord;
   /** how many places mention it; absent until known */
   mentionedBy?: number;
@@ -117,6 +119,8 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
   highlights?: DocHighlights;
   /** an article still in the inbox (only read there): no highlights drawn or made until it is kept in 文件 */
   inbox?: boolean;
+  /** read as itself, not beside something else: kept on this device for reading offline, where the owner turned that on */
+  keepAs?: "docs" | "inbox";
   /** a highlight to go to as it opens (?at=, from a highlight card's mention) */
   at?: string | null;
   control?: { current: ArticleControl | null };
@@ -151,6 +155,8 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
     const page = highlightQuotes(renderMarkdown(text.body, summaryView(summaries, ""), code, math), summaries);
     return video ? withoutVideoImage(page, video.videoId) : page;
   }, [text.body, summaries, video, code, math]);
+
+  useKeepOffline(keepAs, article, html, Array.isArray(highlights.items) ? highlights.items : null);
 
   const body = useRef<HTMLDivElement>(null);
   // an image deleted for good (an old version restored) is said so, not drawn broken
@@ -187,17 +193,8 @@ export function ArticleView({ article, mentionedBy, highlights = NO_HIGHLIGHTS, 
     painter.clear();
     drawn.current = new Map();
     if (!root || !items || !highlightable) return;
-    const here = items.flatMap(({ highlight: h }) => (h.locator?.kind === "article" && h.doc?.id === article.id ? [{ h, locator: h.locator }] : []));
-    // (its text is read only when it has highlights to find in it)
-    const text = here.length > 0 ? articleText(root) : null;
-    const missing = new Set<string>();
-    if (text) for (const { h, locator } of here) {
-      const span = anchorQuote(text.text, h.quote, locator);
-      if (!span) { missing.add(h.id); continue; }
-      const range = text.range(span.start, span.end);
-      drawn.current.set(h.id, [range]);
-      painter.set(h.id, h.color, [range]);
-    }
+    const { ranges, missing } = drawHighlights(root, drawnHighlights(items, article.id), painter);
+    drawn.current = ranges;
     if (!sameSet(missing, lost.current)) {
       lost.current = missing;
       onLost?.(missing);

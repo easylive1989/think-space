@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useSeen } from "../shell/seen";
 import { readByScrolling } from "./article-video";
 import { takeKeyboardOpen } from "./keyboard-open";
@@ -18,6 +18,7 @@ import { useTitle } from "../ui/title";
 import { readArticleSize } from "./article-look";
 import { ArticleBrief } from "./ArticleBrief";
 import { ArticleView } from "./ArticleView";
+import { KeptInstead } from "../offline/KeptInstead";
 import { HtmlArticleView } from "./HtmlArticleView";
 import { ExternalIcon, SkipIcon, TranscriptIcon, TranslateIcon } from "./icons";
 import { BACK } from "../shell/places";
@@ -198,7 +199,16 @@ function HeldArticle({ articleId }: { articleId: string }) {
       </main>
     );
   }
-  if (load.state === "error" || !article) return <p className="page error">{t("reader.loadFailed")}</p>;
+  if (load.state === "error" || !article) {
+    return (
+      <KeptInstead id={articleId} onBack={() => fetchArticle(false)} page={(kept) => (
+        <InboxPaper textSize={textSize}>
+          <div className="inbox-article-top"><Link href={back} state={BACK} className="inbox-article-back" aria-label={t("reader.backToInbox")}>{t("reader.inboxBack")}</Link></div>
+          {kept}
+        </InboxPaper>
+      )}><p className="page error">{t("reader.loadFailed")}</p></KeptInstead>
+    );
+  }
 
   const openSummary = (s: ElementSummary | undefined) => {
     if (s?.status === "ok") followTarget(summaryTarget(s), navigate);
@@ -230,38 +240,44 @@ function HeldArticle({ articleId }: { articleId: string }) {
     </div>
   );
   return (
+    <InboxPaper textSize={textSize}>
+      <div className="inbox-article-top" ref={measureTop}>
+        <Link href={back} state={BACK} className="inbox-article-back" aria-label={t("reader.backToInbox")}>{t("reader.inboxBack")}</Link>
+        {article.inboxSource && <span className="inbox-article-from muted">{article.inboxSource}</span>}
+        {actions("top")}
+        {article.sourceUrl && (
+          <a className="inbox-original" href={article.sourceUrl} target="_blank" rel="noreferrer noopener" title={t("reader.openOriginalTab")}
+            aria-label={t("reader.openOriginalTab")}><ExternalIcon /></a>
+        )}
+      </div>
+      <p className={left <= 3 ? "inbox-article-note soon" : "inbox-article-note"} role="note">
+        {t("reader.inboxLeft", { days: left })}
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <TranslationBar progress={translation.progress} problem={translateProblem}
+        {...(canTranslate ? { onTranslate: () => void translate() } : {})} onCancel={() => void translation.cancel()}
+        onDismiss={() => setTranslateProblem(null)} />
+      {article.audioUrl && (
+        <TranscriptionBar progress={transcription.progress} problem={transcribeProblem}
+          onTranscribe={() => void transcribe()} onCancel={() => void transcription.cancel()}
+          onDismiss={() => setTranscribeProblem(null)} />
+      )}
+      {article.format === "html" ? <>{lead}<HtmlArticleView key={article.id} article={article} keepAs="inbox" /></> : (
+        <ArticleView key={article.id} article={article} inbox keepAs="inbox" lead={lead} onMention={(id) => openMention(id, openSummary)} />
+      )}
+      <div className="inbox-article-end">
+        <p className="muted">{t("reader.doneReading")}</p>
+        {actions("end")}
+      </div>
+    </InboxPaper>
+  );
+}
+
+function InboxPaper({ textSize, children }: { textSize: number; children: ReactNode }) {
+  return (
     <div className="reader-page inbox-article">
       <div className="reader-paper">
-        <main className="reader-main" style={{ "--article-scale": String(textSize / 100) } as CSSProperties}>
-          <div className="inbox-article-top" ref={measureTop}>
-            <Link href={back} state={BACK} className="inbox-article-back" aria-label={t("reader.backToInbox")}>{t("reader.inboxBack")}</Link>
-            {article.inboxSource && <span className="inbox-article-from muted">{article.inboxSource}</span>}
-            {actions("top")}
-            {article.sourceUrl && (
-              <a className="inbox-original" href={article.sourceUrl} target="_blank" rel="noreferrer noopener" title={t("reader.openOriginalTab")}
-                aria-label={t("reader.openOriginalTab")}><ExternalIcon /></a>
-            )}
-          </div>
-          <p className={left <= 3 ? "inbox-article-note soon" : "inbox-article-note"} role="note">
-            {t("reader.inboxLeft", { days: left })}
-          </p>
-          {error && <p className="error" role="alert">{error}</p>}
-          <TranslationBar progress={translation.progress} problem={translateProblem}
-            {...(canTranslate ? { onTranslate: () => void translate() } : {})} onCancel={() => void translation.cancel()}
-            onDismiss={() => setTranslateProblem(null)} />
-          {article.audioUrl && (
-            <TranscriptionBar progress={transcription.progress} problem={transcribeProblem}
-              onTranscribe={() => void transcribe()} onCancel={() => void transcription.cancel()}
-              onDismiss={() => setTranscribeProblem(null)} />
-          )}
-          {article.format === "html" ? <>{lead}<HtmlArticleView key={article.id} article={article} /></> : (
-            <ArticleView key={article.id} article={article} inbox lead={lead} onMention={(id) => openMention(id, openSummary)} />
-          )}
-          <div className="inbox-article-end">
-            <p className="muted">{t("reader.doneReading")}</p>
-            {actions("end")}
-          </div>
-        </main>
+        <main className="reader-main" style={{ "--article-scale": String(textSize / 100) } as CSSProperties}>{children}</main>
       </div>
     </div>
   );

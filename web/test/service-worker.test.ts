@@ -110,15 +110,17 @@ describe("the site's Service Worker", () => {
 });
 
 describe("the files it keeps", () => {
-  it("are the entry, what it imports and their styles, not what is loaded lazily", () => {
+  it("are the entry, what it imports and their styles, and offline reading, not what else is loaded lazily", () => {
     const chunk = (fileName: string, imports: string[], css: string[], more: object = {}) =>
-      ({ type: "chunk", fileName, imports, dynamicImports: ["lazy.js"], viteMetadata: { importedCss: new Set(css) }, ...more });
+      ({ type: "chunk", fileName, imports, dynamicImports: ["lazy.js"], viteMetadata: { importedCss: new Set(css) }, modules: {}, ...more });
     const bundle = {
       "index.js": chunk("index.js", ["react.js"], ["index.css"], { isEntry: true, facadeModuleId: "/web/index.html" }),
       "react.js": chunk("react.js", ["index.js"], []),
       "lazy.js": chunk("lazy.js", [], ["lazy.css"]),
+      "offline.js": chunk("offline.js", ["index.js", "drawing.js"], [], { modules: { "/web/src/offline/OfflineReading.tsx": {} } }),
+      "drawing.js": chunk("drawing.js", [], []),
     };
-    expect(shellFiles(bundle as never)).toEqual({ entry: "/index.js", files: ["/index.css", "/index.js", "/react.js"] });
+    expect(shellFiles(bundle as never)).toEqual({ entry: "/index.js", files: ["/drawing.js", "/index.css", "/index.js", "/offline.js", "/react.js"] });
   });
 });
 

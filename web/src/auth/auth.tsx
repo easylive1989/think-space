@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError } from "../api/client";
 import { change } from "../shell/transition";
+import { forgetShelf, serverSaid } from "../offline/shelf";
 import { forgetKept } from "../ui/kept";
 import { hideSplash } from "../ui/splash";
 
@@ -43,6 +44,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     api.me().then((m) => {
+      // (before the page opens anything: what is read from now on is kept)
+      serverSaid(m.owner);
       setOwner(m.owner);
       setTrial(!!m.trial); setDataOld(!!m.dataOld);
     }).catch((err) => { setOwner(false); setOffline(err instanceof ApiError && err.code === "network"); }).finally(() => setLoading(false));
@@ -60,15 +63,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     dataOld,
     async login(password) {
       await api.login(password);
+      serverSaid(true);
       setOwner(true);
     },
     async logout() {
-      await forgetAiKeys();
+      await Promise.all([forgetAiKeys(), forgetShelf()]);
       await api.logout();
       change("area", () => setOwner(false));
     },
     async logoutAll() {
-      await forgetAiKeys();
+      await Promise.all([forgetAiKeys(), forgetShelf()]);
       await api.logoutAll();
       change("area", () => setOwner(false));
     },

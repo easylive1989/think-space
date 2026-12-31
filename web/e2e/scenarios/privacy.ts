@@ -427,6 +427,20 @@ export async function run(h: Harness) {
     equal(await page.getByLabel(/API key/).count(), 0, `${device}: a visitor's 設定 has no key field`);
     equal(await page.evaluate("indexedDB.databases().then((all) => all.some((d) => d.name === 'think-ai-keys'))"), false,
       `${device}: a visitor's browser has no key vault`);
+    // nor are articles kept on it to be read offline, also where the owner once turned that on
+    equal(await page.evaluate("indexedDB.databases().then((all) => all.some((d) => d.name === 'think-offline'))"), false,
+      `${device}: a visitor's browser keeps no article`);
+    await page.evaluate(() => localStorage.setItem("think.offline", "on"));
+    for (const path of [`/read/${folderId}`, "/inbox", "/settings/reading"]) await page.goto(`${h.baseUrl}${path}`);
+    await visible(page.getByText("這裡的內容只有擁有者看得到"));
+    equal(await page.evaluate(`(async () => {
+      if (!(await indexedDB.databases()).some((d) => d.name === "think-offline")) return 0;
+      const db = await new Promise((ok) => { const r = indexedDB.open("think-offline"); r.onsuccess = () => ok(r.result); });
+      const n = await new Promise((ok) => { const r = db.transaction("articles").objectStore("articles").count(); r.onsuccess = () => ok(r.result); });
+      db.close();
+      return n;
+    })()`), 0, `${device}: none with it turned on either`);
+    await page.evaluate(() => localStorage.removeItem("think.offline"));
     equal(keyTraffic, [], `${device}: a visitor's browser asks for nothing of the AI keys`);
     equal(asked, [], `${device}: requests for an embed's link`);
     if (leaks.length) throw new Error(`${device}: the owner's content reached a visitor:\n${leaks.map((r) => `${r.status} ${r.url}`).join("\n")}`);

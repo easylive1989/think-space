@@ -32,6 +32,10 @@ describe("what each page downloads", () => {
     })).toEqual([]);
   });
 
+  it("the articles kept on the device are read without any editor: every device with the site keeps this code", () => {
+    expect(reached("offline/OfflineReading.tsx", { packages: [...HEAVY, "@tiptap/core", "@tiptap/react", "marked"], dirs: [...EDITORS, "ask"], files: ["cards/markdown.ts"] })).toEqual([]);
+  });
+
   it("問 AI is its own page: no whiteboard editor until a source is opened, and nothing else brings it", () => {
     expect(reached("ask/AskPage.tsx", { packages: HEAVY, dirs: EDITORS, files: ["pages/CanvasPage.tsx"] })).toEqual([]);
     for (const entry of ["pages/CanvasPage.tsx", "reader/ReaderPage.tsx", "books/BooksPage.tsx", "pages/SpaceRoute.tsx"]) {
@@ -69,6 +73,8 @@ describe("what each page downloads", () => {
 describe("the lazy modules", () => {
   // each is loaded with import() where it is needed; a static import anywhere would put it in that page's chunk
   const LAZY_ONLY = [
+    // the articles kept on this device: only once the server cannot be reached
+    "offline/OfflineReading.tsx",
     "ask/AskPage.tsx",
     "settings/ai-key-vault.ts",
     "pages/CanvasPage.tsx",

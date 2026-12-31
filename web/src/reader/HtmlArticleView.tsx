@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ArticleRecord } from "@think/shared";
+import { useKeepOffline } from "../offline/use-keep-offline";
 import { sendLinksOutOfHomeScreenApp } from "../ui/home-screen-links";
 
 /**
@@ -21,10 +22,17 @@ export const HTML_ARTICLE_SANDBOX = "allow-same-origin allow-popups allow-popups
  * itself alone (the site's styles do not reach it, nor its the site's), as tall as the page so the reading area
  * scrolls it. Only read: no highlights, no editing.
  */
-export function HtmlArticleView({ article }: { article: ArticleRecord }) {
+export function HtmlArticleView({ article, keepAs }: { article: ArticleRecord; /** as ArticleView's */ keepAs?: "docs" | "inbox" }) {
+  useKeepOffline(keepAs, article, article.body, NONE);
+  return <HtmlPage title={article.title} body={article.body} />;
+}
+const NONE: never[] = [];
+
+/** the page itself, in its frame */
+export function HtmlPage({ title, body }: { title: string; body: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(0);
-  const doc = useMemo(() => htmlArticleDocument(article.body), [article.body]);
+  const doc = useMemo(() => htmlArticleDocument(body), [body]);
 
   useEffect(() => {
     const el = frame.current;
@@ -66,7 +74,7 @@ export function HtmlArticleView({ article }: { article: ArticleRecord }) {
 
   return (
     <div className="article-html">
-      <iframe ref={frame} title={article.title} srcDoc={doc} sandbox={HTML_ARTICLE_SANDBOX} referrerPolicy="no-referrer"
+      <iframe ref={frame} title={title} srcDoc={doc} sandbox={HTML_ARTICLE_SANDBOX} referrerPolicy="no-referrer"
         style={height ? { height } : undefined} />
     </div>
   );

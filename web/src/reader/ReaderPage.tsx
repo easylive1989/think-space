@@ -29,6 +29,7 @@ import { readArticleSize } from "./article-look";
 import { rememberSideFolded, sideFolded } from "./side-fold";
 import { ArticleSummary } from "./ArticleBrief";
 import { ArticleView, type ArticleControl } from "./ArticleView";
+import { KeptInstead } from "../offline/KeptInstead";
 import { HtmlArticleView } from "./HtmlArticleView";
 import type { UploadOutcome } from "./upload-files";
 import { PdfArticleView } from "./PdfArticleView";
@@ -812,7 +813,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
             {articleId && load.state === "missing" && (load.trash
               ? <TrashedNotice id={articleId} notice={load.trash} onRestored={() => { reloadTree(); loadArticle(); }} />
               : <p className="muted">{t("reader.articleMissing")}</p>)}
-            {articleId && load.state === "error" && <p className="error">{t("reader.loadFailed")}</p>}
+            {articleId && load.state === "error" && <KeptInstead key={articleId} id={articleId} onBack={() => loadArticle()}><p className="error">{t("reader.loadFailed")}</p></KeptInstead>}
             {article && historyOpen && !editing && !fixed && !__TRIAL__ ? (
               <LoadErrorBoundary><Suspense fallback={<Loading />}>
                 <ArticleHistory article={article} hasDraft={!!draft}
@@ -871,12 +872,12 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
                       onRest={(decision: Decision) => decide(decideRest(reviewOf(review.before, review.after).places, decisions, decision))}
                       onLater={() => setReviewing(false)} />
                   </Suspense></LoadErrorBoundary>
-                ) : html ? <><ArticleSummary article={article} /><HtmlArticleView key={article.id} article={article} /></> : pdf ? (
+                ) : html ? <><ArticleSummary article={article} /><HtmlArticleView key={article.id} article={article} keepAs="docs" /></> : pdf ? (
                   <PdfArticleView key={article.id} article={article} highlights={highlights} at={at} control={articleControl} onShown={atShown}
                     lead={<ArticleSummary article={article} />} mentionedBy={rel && rel !== "error" ? rel.mentionedBy.length : undefined}
                     onShowBacklinks={showBacklinks} onQuoted={() => setSavedAt(Date.now())} onOutline={setPdfOutline} toPanel={panel} />
                 ) : (
-                  <ArticleView key={article.id} article={article} lead={<ArticleSummary article={article} />} mentionedBy={rel && rel !== "error" ? rel.mentionedBy.length : undefined}
+                  <ArticleView key={article.id} article={article} keepAs="docs" lead={<ArticleSummary article={article} />} mentionedBy={rel && rel !== "error" ? rel.mentionedBy.length : undefined}
                     highlights={highlights} at={at} control={articleControl} onShown={atShown} onLost={setLost}
                     onMention={(id) => openMention(id, openSummary)} onShowBacklinks={showBacklinks}
                     onQuoted={() => setSavedAt(Date.now())} toPanel={panel} />

@@ -60,6 +60,7 @@ describe("the TSX follows the UI rules", () => {
     const SANITIZED: Record<string, string> = {
       "web/src/ask/AskPage.tsx": "renderMarkdown (cards/markdown.ts, DOMPurify)",
       "web/src/reader/ArticleView.tsx": "renderMarkdown (cards/markdown.ts, DOMPurify)",
+      "web/src/offline/OfflineArticle.tsx": "what ArticleView drew (renderMarkdown, DOMPurify), as this device kept it (offline/use-keep-offline.ts)",
       "web/src/cards/CardView.tsx": "renderSticky / renderQuoteCard (cards/markdown.ts: the text escaped, mentions and colors built)",
       "web/src/cards/CardsPage.tsx": "renderSticky / renderQuoteCard (cards/markdown.ts: the text escaped, mentions and colors built)",
       "web/src/reader/MathPop.tsx": "mathInnerHtml (cards/math-node.ts: the source escaped, Temml's MathML through DOMPurify in cards/math-render.ts)",
