@@ -11,7 +11,10 @@ const ON = true;
 
 const source = (name: string) => readFileSync(fileURLToPath(new URL(`./sw/${name}`, import.meta.url)), "utf8");
 
-/** the files the page needs before anything is asked for lazily: the entry, what it imports, and their styles */
+/** what the page loads lazily and needs with no network: the articles kept on the device (docs/adr/0141-offline-articles.md) */
+const OFFLINE = /[\\/]src[\\/]offline[\\/]OfflineReading\.tsx$/;
+
+/** the files the page needs before anything is asked for lazily (the entry, what it imports, and their styles), and OFFLINE's */
 export function shellFiles(bundle: Rollup.OutputBundle): { entry: string; files: string[] } {
   const entry = Object.values(bundle).find((f): f is Rollup.OutputChunk => f.type === "chunk" && f.isEntry && !!f.facadeModuleId?.endsWith("index.html"));
   if (!entry) throw new Error("no entry of index.html in the build");
@@ -25,6 +28,9 @@ export function shellFiles(bundle: Rollup.OutputBundle): { entry: string; files:
     file.imports.forEach(add);
   };
   add(entry.fileName);
+  const offline = Object.values(bundle).find((f): f is Rollup.OutputChunk => f.type === "chunk" && Object.keys(f.modules).some((m) => OFFLINE.test(m)));
+  if (!offline) throw new Error("no offline reading in the build");
+  add(offline.fileName);
   return { entry: `/${entry.fileName}`, files: [...files].map((f) => `/${f}`).sort() };
 }
 

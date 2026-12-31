@@ -1,3 +1,4 @@
+import { articleRead, dropArticle, forgetShelf, stillInDocs } from "../offline/shelf";
 import { forgetKept } from "../ui/kept";
 import type {
   ArticleListItem, ArticleRecord, EbookProgress, EbookRecord, EbookSummary, EbookUploadResult,
@@ -53,6 +54,12 @@ export class ApiError extends Error {
   }
 }
 
+/** the server said no. No session (it ran out, or another device signed every device out): nothing read before is shown again, nor stays on this device */
+function refused(status: number, code: string, body: unknown): ApiError {
+  if (status === 401) { forgetKept(); void forgetShelf(); }
+  return new ApiError(status, code, body);
+}
+
 async function request<T>(method: string, path: string, body?: unknown, opts: { keepalive?: boolean; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<T> {
   let res: Response;
   try {
@@ -69,11 +76,17 @@ async function request<T>(method: string, path: string, body?: unknown, opts: { 
   }
   const text = await res.text();
   const data = text ? JSON.parse(text) : undefined;
-  // no session (it ran out, or another device signed every device out): nothing read before is shown again
-  if (res.status === 401) forgetKept();
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? `http_${res.status}`, data ?? null);
+  if (!res.ok) throw refused(res.status, data?.error ?? `http_${res.status}`, data ?? null);
   return data as T;
 }
+
+const read = heard((article: ArticleRecord) => articleRead(article.id));
+/** the article is gone, not only moved between the inbox and 文件: nor is it kept on this device (offline/shelf.ts) */
+const offDevice = (id: string) => (err: unknown): never => {
+  const moved = err instanceof ApiError && (err.body as { inbox?: boolean; inDocs?: boolean } | null);
+  if (err instanceof ApiError && err.status === 404 && !(moved && (moved.inbox || moved.inDocs))) void dropArticle(id);
+  throw err;
+};
 
 /**
  * The vault's helpers, loaded only when they are needed. A tab opened before a deploy asks for the chunk by its old
@@ -140,7 +153,7 @@ function uploadPdf(input: PdfUpload, onProgress?: (sent: number) => void): Promi
       let data: unknown = null;
       try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch { /* not JSON: a proxy's page */ }
       if (xhr.status >= 200 && xhr.status < 300) resolve(data as PdfUploadResult);
-      else reject(new ApiError(xhr.status, (data as { error?: string } | null)?.error ?? `http_${xhr.status}`, data));
+      else reject(refused(xhr.status, (data as { error?: string } | null)?.error ?? `http_${xhr.status}`, data));
     };
     xhr.send(form);
   });
@@ -159,7 +172,7 @@ async function putImage<T>(path: string, image: Blob): Promise<T> {
     throw new ApiError(0, "network", null);
   }
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? `http_${res.status}`, data);
+  if (!res.ok) throw refused(res.status, data?.error ?? `http_${res.status}`, data);
   return data;
 }
 
@@ -180,7 +193,7 @@ function uploadEbook(input: EbookUpload, onProgress?: (sent: number) => void): P
       let data: unknown = null;
       try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch { /* not JSON: a proxy's page */ }
       if (xhr.status >= 200 && xhr.status < 300) resolve(data as EbookUploadResult);
-      else reject(new ApiError(xhr.status, (data as { error?: string } | null)?.error ?? `http_${xhr.status}`, data));
+      else reject(refused(xhr.status, (data as { error?: string } | null)?.error ?? `http_${xhr.status}`, data));
     };
     xhr.send(form);
   });
@@ -271,7 +284,7 @@ export const api = {
       throw new ApiError(0, "network", null);
     }
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new ApiError(res.status, data?.error ?? `http_${res.status}`, data);
+    if (!res.ok) throw refused(res.status, data?.error ?? `http_${res.status}`, data);
     return data;
   },
   /** an article's video, kept as it is (MP4, QuickTime or WebM, at most 100 MB) */
@@ -286,7 +299,7 @@ export const api = {
       throw new ApiError(0, "network", null);
     }
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new ApiError(res.status, data?.error ?? `http_${res.status}`, data);
+    if (!res.ok) throw refused(res.status, data?.error ?? `http_${res.status}`, data);
     return data;
   },
   listFolders: () => request<FolderRecord[]>("GET", "/api/folders"),
@@ -297,8 +310,11 @@ export const api = {
   deleteFolder: (id: string, withContents = false) => request<void>("DELETE", withContents ? `${folderPath(id)}?withContents=1` : folderPath(id)),
   /** the top folders' order, first to last: exactly the top folders now (409 folder_order_changed otherwise) */
   orderFolders: (ids: string[]) => request<void>("PUT", "/api/folders/order", { ids }),
-  listArticles: () => request<ArticleListItem[]>("GET", "/api/articles"),
-  getArticle: (id: string) => request<ArticleRecord>("GET", articlePath(id)),
+  listArticles: () => {
+    const askedAt = Date.now();
+    return request<ArticleListItem[]>("GET", "/api/articles").then(heard((all) => void stillInDocs(all.map((a) => a.id), askedAt)));
+  },
+  getArticle: (id: string) => request<ArticleRecord>("GET", articlePath(id)).then(read, offDevice(id)),
   createArticle: (input: { title?: string; body?: string; folderId?: string; format?: "html" }) => request<ArticleRecord>("POST", "/api/articles", input),
   /** an edit names its base version (409 conflict otherwise); folderId alone moves it, null to 未分類 */
   updateArticle: (id: string, patch: { base?: number; title?: string; body?: string; folderId?: string | null; sourceUrl?: string | null; publishedOn?: string | null; summary?: string | null }, opts: { keepalive?: boolean } = {}) =>
@@ -313,7 +329,7 @@ export const api = {
   saveReviewSettings: (settings: ReviewSettings) => request<ReviewSettings>("PUT", "/api/settings/review", settings),
   recordPlayed: (id: string, seconds: number, opts: { keepalive?: boolean } = {}) =>
     request<void>("PUT", `${articlePath(id)}/played`, { seconds }, opts),
-  deleteArticle: (id: string) => request<void>("DELETE", articlePath(id)),
+  deleteArticle: (id: string) => request<void>("DELETE", articlePath(id)).then(heard(() => void dropArticle(id))),
   uploadPdf,
   /** where a PDF article was left; keepalive for the last one, sent as the page goes away */
   recordPdfPlace: (id: string, place: PdfPlace, opts: { keepalive?: boolean } = {}) =>
@@ -489,10 +505,10 @@ export const api = {
   keepInboxItem: (id: string, folderId: string | null) =>
     request<{ article: ArticleRecord; existing: boolean }>("POST", `/api/inbox/${encodeURIComponent(id)}/keep`, { folderId }),
   /** an article in the inbox as it is read there; 404 with `inDocs` once it is kept in 文件 */
-  inboxArticle: (id: string) => request<ArticleRecord>("GET", `/api/inbox/${encodeURIComponent(id)}`),
+  inboxArticle: (id: string) => request<ArticleRecord>("GET", `/api/inbox/${encodeURIComponent(id)}`).then(read, offDevice(id)),
   /** every entry the subscription has waiting (not those read) */
   skipFeed: (id: string) => request<{ skipped: number }>("POST", `/api/feeds/${encodeURIComponent(id)}/skip-all`),
-  skipInboxItem: (id: string) => request<void>("POST", `/api/inbox/${encodeURIComponent(id)}/skip`),
+  skipInboxItem: (id: string) => request<void>("POST", `/api/inbox/${encodeURIComponent(id)}/skip`).then(heard(() => void dropArticle(id))),
   /** a skip undone (復原) */
   unskipInboxItem: (id: string) => request<void>("POST", `/api/inbox/${encodeURIComponent(id)}/unskip`),
   /** entries already skipped or kept, the latest first; feedId: one subscription's */

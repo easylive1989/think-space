@@ -2,7 +2,7 @@
 
 - 日期：2026-12-31
 - 來由：Paul 要手機沒有網路時，從主畫面打開 Think Space 仍讀得到事先留在裝置上的文章
-- 決定：[ADR 0140](../../adr/0140-offline-shell.md)（Task 1）
+- 決定：[ADR 0140](../../adr/0140-offline-shell.md)（Task 1）、[ADR 0141](../../adr/0141-offline-articles.md)（Task 2）、[ADR 0142](../../adr/0142-offline-pictures.md)（Task 3）、[ADR 0143](../../adr/0143-keep-on-this-device.md)（Task 4）
 
 ## 範圍
 
@@ -14,7 +14,7 @@
 
 1. **網站的程式**：Service Worker 留下這一版需要的檔案，連不到伺服器時才用。
 2. **文章**：頁面存進 IndexedDB，連不到伺服器時才讀。Service Worker 不碰文章的 API，登入檢查與 401 不變。
-3. **圖片**：只留離線文章用到的站內圖片，由 Service Worker 在連不到時提供。外部圖片不留，離線時是灰框。
+3. **圖片**：只留離線文章用到的站內圖片，和文章一起放在 IndexedDB（原本打算由 Service Worker 提供，改的原因見 [ADR 0142](../../adr/0142-offline-pictures.md)）。外部圖片不留，離線時是灰框。
 4. **離線時只能讀**：編輯、畫線停用並說明；文章上寫是什麼時候存下來的。
 
 ## 隱私（Task 2 起，裝置上才有擁有者的內容）
@@ -31,7 +31,7 @@
 3. **圖片**：上限 200 MB，滿了先刪最久沒讀的。
 4. **「留在這台裝置」**：手動留的不會被自動清掉，清單上和最近讀過的分開。
 
-## e2e（開發者確認過的案例，情境 `offline-reading`）
+## e2e（開發者確認過的案例，情境 `offline-reading`、`offline-articles`、`offline-pictures`、`offline-hold`）
 
 - Task 1：開過一次後斷線，重新打開看到離線畫面；部署新版後拿到新版、不混到舊檔案；換回自我取消的 `/sw.js` 後 Service Worker 消失、網站照常；試用版不受影響（情境 `trial`）。
 - Task 2：斷線後讀得到文字與畫線；沒打開設定時裝置上沒有文章；離線不能編輯與畫線，恢復後看到別台改過的；登出、401、關掉設定後都清掉；30 天沒連線清掉；第 51 篇換掉最久沒讀的。

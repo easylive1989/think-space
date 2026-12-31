@@ -36,6 +36,7 @@ export function PrivacyPage() {
         <li>{t("privacy.inboxBefore")}<strong>{t("privacy.inboxStrong")}</strong>{t("privacy.inboxAfter")}</li>
         <li>{t("privacy.reviewChat")}</li>
         <li>{t("privacy.localPrefs")}</li>
+        <li>{t("privacy.offline")}</li>
         <li>{t("privacy.keysBefore")}<strong>{t("privacy.keysStrong")}</strong>{t("privacy.keysAfter")}</li>
         <li>{t("privacy.keysSent")}</li>
         <li>{t("privacy.keysOld")}</li>

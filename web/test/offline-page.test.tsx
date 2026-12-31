@@ -7,7 +7,8 @@ vi.mock("../src/ui/splash", () => ({ hideSplash: () => {} }));
 
 import { ApiError } from "../src/api/client";
 import { AuthProvider, useAuth } from "../src/auth/auth";
-import { LOOK_MS, OfflinePage } from "../src/pages/OfflinePage";
+import { LOOK_MS } from "../src/offline/use-server-back";
+import { OfflinePage } from "../src/pages/OfflinePage";
 
 const unreachable = () => Promise.reject(new ApiError(0, "network", null));
 beforeEach(() => { vi.useFakeTimers(); server.me.mockReset().mockImplementation(unreachable); });

@@ -1,26 +1,16 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { aiModelName, briefBlocks, type ArticleRecord, type BriefFailure, type BriefProgress, type BriefSections } from "@think/shared";
+import { aiModelName, type ArticleRecord, type BriefFailure, type BriefProgress, type BriefSections } from "@think/shared";
 import { reloadPage, SITE_UPDATED } from "../api/site-updated";
 import { SparkleIcon } from "../ai/SparkleIcon";
 import { formatTime } from "../i18n/format";
 import { t } from "../i18n";
+import { BriefText } from "./BriefText";
 import { briefFailureText } from "./failure-text";
 import type { BriefStartResult } from "./use-brief";
 import { showGists, useGistsShown } from "./gist-toggle";
 
 const whenOf = (at: number) => formatTime(at, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-
-/** a brief's text: its lines, and its "- " lines as a list (plain text: nothing else is read) */
-function BriefText({ text }: { text: string }) {
-  return (
-    <div className="brief-text">
-      {briefBlocks(text).map((b, i) => b.kind === "list"
-        ? <ul key={i}>{b.items.map((item, j) => <li key={j}>{item}</li>)}</ul>
-        : <p key={i}>{b.text}</p>)}
-    </div>
-  );
-}
 
 /** goes to the part a gist is of, where the article has it */
 function goToGist(i: number) {

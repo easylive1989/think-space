@@ -12,6 +12,7 @@ import { SpeechSettings } from "./SpeechSettings";
 import { Loading } from "../ui/Loading";
 import { AccountSection, ConnectionsSection } from "./AccountSection";
 import { BackupSection } from "./BackupSection";
+import { OfflineSettings } from "./OfflineSettings";
 import { TrashSection } from "./TrashSection";
 import { ReviewSettingsSection } from "./ReviewSettings";
 import { describeSyncLight } from "../shell/sync-light";
@@ -182,6 +183,8 @@ function ReadingSection() {
           </select>
         </div>
       </section>
+
+      {!__TRIAL__ && <OfflineSettings />}
 
       <section className="settings-section">
         <h2>{t("pages.shortcutsHead")}</h2>

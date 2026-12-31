@@ -29,6 +29,8 @@ import { readArticleSize } from "./article-look";
 import { rememberSideFolded, sideFolded } from "./side-fold";
 import { ArticleSummary } from "./ArticleBrief";
 import { ArticleView, type ArticleControl } from "./ArticleView";
+import { dropArticle, holdArticle, isHeld, offlineOn } from "../offline/shelf";
+import { KeptInstead } from "../offline/KeptInstead";
 import { HtmlArticleView } from "./HtmlArticleView";
 import type { UploadOutcome } from "./upload-files";
 import { PdfArticleView } from "./PdfArticleView";
@@ -79,7 +81,7 @@ function saveExpanded(ids: Set<string>) {
   try { localStorage.setItem(EXPANDED_KEY, JSON.stringify([...ids])); } catch { /* forgotten */ }
 }
 
-type Load = { state: "loading" } | { state: "missing"; trash?: TrashedNoticeInfo } | { state: "error" } | { state: "ready"; article: ArticleRecord };
+type Load = { state: "loading" } | { state: "missing"; trash?: TrashedNoticeInfo } | { state: "error"; offline: boolean } | { state: "ready"; article: ArticleRecord };
 
 /**
  * The reading area: the folder tree on the left, the article in the middle (read, or edited), its links and outline
@@ -225,7 +227,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
           navigate(`/inbox/read/${encodeURIComponent(wanted)}`, { replace: true });
           return;
         }
-        show(err instanceof ApiError && err.status === 404 ? { state: "missing", trash: trashNoticeOf(err) } : { state: "error" });
+        show(err instanceof ApiError && err.status === 404 ? { state: "missing", trash: trashNoticeOf(err) } : { state: "error", offline: err instanceof ApiError && err.code === "network" });
       },
     );
   }, [wanted]);
@@ -449,6 +451,27 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
         reloadTree();
       } catch (err) { fail(err, t("reader.move")); }
     },
+  };
+
+  // 留在這台裝置 (docs/adr/0143-keep-on-this-device.md)
+  const [heldHere, setHeldHere] = useState(false);
+  const openHere = article?.id;
+  useEffect(() => {
+    setHeldHere(false);
+    if (!openHere || !offlineOn()) return;
+    let live = true;
+    void isHeld(openHere).then((on) => { if (live) setHeldHere(on); });
+    return () => { live = false; };
+  }, [openHere]);
+  const keepOnDevice = async (id: string) => {
+    const was = heldHere;
+    // (read again when it did not go: another page may have cleared what is kept since this one was opened)
+    const went = was ? await dropArticle(id)
+      : (await holdArticle(id)) || (await api.getArticle(id).then(() => holdArticle(id), () => false));
+    if (openId.current !== id) return;
+    if (went) setHeldHere(!was);
+    if (went) setDone({ text: was ? t("offline.letGoNow") : t("offline.heldNow"), at: Date.now() });
+    else setNotice(was ? t("offline.letGoFailed") : t("offline.holdFailed"));
   };
 
   const openSummary = (s: ElementSummary | undefined) => {
@@ -723,6 +746,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
       {...(fixed ? { onRename: () => setRenaming({ problem: null, busy: false }) } : {})}
       {...(!fixed ? { onHistory: __TRIAL__ ? () => showSiteOnly("history") : () => navigate(`${articleHref(article.id)}?history`) } : {})}
       onMove={() => setMoving(true)} onSource={() => setSourcing({ problem: null, busy: false })} onPublication={() => setPublishing({ busy: false })} onCopyLink={() => void copyLink(article.id)} onDelete={() => void actions.deleteArticle(article)}
+      {...(!pdf && !done && offlineOn() ? { onDevice: { held: heldHere, run: () => void keepOnDevice(article.id) } } : {})}
       {...(panel.available ? { onSpacePanel: panel.toggle, spacePanelOpen: panel.open } : {})}
       {...(canTranscribe ? { onTranscribe: () => void transcribe() } : {})}
       />
@@ -812,7 +836,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
             {articleId && load.state === "missing" && (load.trash
               ? <TrashedNotice id={articleId} notice={load.trash} onRestored={() => { reloadTree(); loadArticle(); }} />
               : <p className="muted">{t("reader.articleMissing")}</p>)}
-            {articleId && load.state === "error" && <p className="error">{t("reader.loadFailed")}</p>}
+            {articleId && load.state === "error" && <KeptInstead key={articleId} id={articleId} offline={load.offline} onBack={() => loadArticle()}><p className="error">{t("reader.loadFailed")}</p></KeptInstead>}
             {article && historyOpen && !editing && !fixed && !__TRIAL__ ? (
               <LoadErrorBoundary><Suspense fallback={<Loading />}>
                 <ArticleHistory article={article} hasDraft={!!draft}
@@ -871,12 +895,12 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
                       onRest={(decision: Decision) => decide(decideRest(reviewOf(review.before, review.after).places, decisions, decision))}
                       onLater={() => setReviewing(false)} />
                   </Suspense></LoadErrorBoundary>
-                ) : html ? <><ArticleSummary article={article} /><HtmlArticleView key={article.id} article={article} /></> : pdf ? (
+                ) : html ? <><ArticleSummary article={article} /><HtmlArticleView key={article.id} article={article} keepAs="docs" /></> : pdf ? (
                   <PdfArticleView key={article.id} article={article} highlights={highlights} at={at} control={articleControl} onShown={atShown}
                     lead={<ArticleSummary article={article} />} mentionedBy={rel && rel !== "error" ? rel.mentionedBy.length : undefined}
                     onShowBacklinks={showBacklinks} onQuoted={() => setSavedAt(Date.now())} onOutline={setPdfOutline} toPanel={panel} />
                 ) : (
-                  <ArticleView key={article.id} article={article} lead={<ArticleSummary article={article} />} mentionedBy={rel && rel !== "error" ? rel.mentionedBy.length : undefined}
+                  <ArticleView key={article.id} article={article} keepAs="docs" lead={<ArticleSummary article={article} />} mentionedBy={rel && rel !== "error" ? rel.mentionedBy.length : undefined}
                     highlights={highlights} at={at} control={articleControl} onShown={atShown} onLost={setLost}
                     onMention={(id) => openMention(id, openSummary)} onShowBacklinks={showBacklinks}
                     onQuoted={() => setSavedAt(Date.now())} toPanel={panel} />

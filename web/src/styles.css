@@ -397,6 +397,21 @@ a:hover { color: var(--accent-hover); }
 .visitor-landing p { margin: 0; }
 .visitor-landing .visitor-privacy { margin-top: 12px; font-size: var(--text-sm); }
 .visitor-landing button { margin-top: 20px; }
+/* the site with no network, on a device that keeps articles (offline/OfflineReading.tsx) */
+.offline-list > .notice, .offline-article > .notice { margin-bottom: 20px; }
+.offline-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.offline-head h1 { margin: 0; font-size: var(--text-2xl); line-height: 1.3; }
+.offline-list section { margin-top: 24px; }
+.offline-list h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: var(--text-lg); color: var(--fg); }
+.offline-list .count { font-size: var(--text-sm); font-weight: 400; color: var(--muted); }
+.offline-list ul { list-style: none; margin: 0; padding: 0; }
+.offline-list li + li { border-top: 1px solid var(--line); }
+.offline-list li a { display: flex; flex-direction: column; gap: 4px; padding: 12px 8px; border-radius: var(--radius-md); color: var(--fg); text-decoration: none; }
+.offline-list li a:hover { background: var(--bg-hover); }
+.offline-list li b { font-size: var(--text-base); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.offline-list li small { font-size: var(--text-sm); color: var(--muted); }
+.offline-article .article-body img { cursor: auto; }
+.offline-article .media-gone { min-height: 72px; padding: 0 12px; }
 .visitor-login { margin-top: 20px; font-size: var(--text-sm); color: var(--muted); }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .stack label { display: flex; flex-direction: column; gap: 6px; }
