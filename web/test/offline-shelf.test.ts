@@ -209,6 +209,35 @@ describe("the articles kept on this device", () => {
     vi.unstubAllGlobals();
   });
 
+  it("held before a clearing are not held again after it", async () => {
+    const page = await ownersPage();
+    await page.keepArticle(read("a"));
+    expect(await page.holdArticle("a")).toBe(true);
+    await page.turnOffline(true);
+    await page.keepArticle(read("a"));
+    expect(await page.isHeld("a")).toBe(false);
+  });
+
+  it("go on being kept by a page whose own session ended, once signed in again elsewhere", async () => {
+    const page = await ownersPage();
+    await page.forgetShelf();
+    await page.keepArticle(read("a"));
+    const other = await openPage();
+    other.serverSaid(true);
+    await other.keepArticle(read("b"));
+    page.articleRead("a");
+    await page.keepArticle(read("a"));
+    expect((await ids(page)).sort()).toEqual(["a", "b"]);
+  });
+
+  it("keep the highlights they had while those are not known", async () => {
+    const page = await ownersPage();
+    const highlights = [{ id: "h", quote: "x", color: "yellow" as const, locator: { kind: "article" as const, start: 0, prefix: "", suffix: "" } }];
+    await page.keepArticle(read("a", { highlights }));
+    await page.keepArticle(read("a", { highlights: undefined, version: 2 }));
+    expect((await page.keptArticle("a"))?.highlights).toEqual(highlights);
+  });
+
   describe("their pictures", () => {
     const image = (id: string) => `<img src="/api/files/${id}/display">`;
     const served = vi.fn();
@@ -248,6 +277,24 @@ describe("the articles kept on this device", () => {
       await page.keepArticle(read("d", { html: image("p-d") }));
       expect([await has(page, "a"), await has(page, "b"), await has(page, "d")]).toEqual([[], ["p-b"], ["p-d"]]);
       expect((await page.keptArticle("a"))?.title).toBe("標題 a");
+    });
+
+    it("make room for words when the device has none left, the oldest first", async () => {
+      const page = await ownersPage();
+      await page.keepArticle(read("a", { html: image("p-a") }));
+      vi.setSystemTime(START + 1);
+      await page.keepArticle(read("b", { html: image("p-b") }));
+      const put = IDBObjectStore.prototype.put;
+      let full = 1;
+      const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args: [unknown, IDBValidKey?]) {
+        if (this.name === "texts" && full-- > 0) throw new DOMException("full", "QuotaExceededError");
+        return put.apply(this, args);
+      });
+      vi.setSystemTime(START + 2);
+      await page.keepArticle(read("c"));
+      spy.mockRestore();
+      expect(await ids(page)).toEqual(["c", "b", "a"]);
+      expect([await has(page, "a"), await has(page, "b")]).toEqual([[], ["p-b"]]);
     });
 
     it("are not kept once signed out meanwhile", async () => {

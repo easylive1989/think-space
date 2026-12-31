@@ -464,10 +464,14 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
     return () => { live = false; };
   }, [openHere]);
   const keepOnDevice = async (id: string) => {
-    const on = heldHere ? (await dropArticle(id), false) : await holdArticle(id);
-    if (openId.current === id) setHeldHere(on);
-    if (heldHere || on) setDone({ text: on ? t("offline.heldNow") : t("offline.letGoNow"), at: Date.now() });
-    else setNotice(t("offline.holdFailed"));
+    const was = heldHere;
+    // (read again when it did not go: another page may have cleared what is kept since this one was opened)
+    const went = was ? await dropArticle(id)
+      : (await holdArticle(id)) || (await api.getArticle(id).then(() => holdArticle(id), () => false));
+    if (openId.current !== id) return;
+    if (went) setHeldHere(!was);
+    if (went) setDone({ text: was ? t("offline.letGoNow") : t("offline.heldNow"), at: Date.now() });
+    else setNotice(was ? t("offline.letGoFailed") : t("offline.holdFailed"));
   };
 
   const openSummary = (s: ElementSummary | undefined) => {
@@ -742,7 +746,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
       {...(fixed ? { onRename: () => setRenaming({ problem: null, busy: false }) } : {})}
       {...(!fixed ? { onHistory: __TRIAL__ ? () => showSiteOnly("history") : () => navigate(`${articleHref(article.id)}?history`) } : {})}
       onMove={() => setMoving(true)} onSource={() => setSourcing({ problem: null, busy: false })} onPublication={() => setPublishing({ busy: false })} onCopyLink={() => void copyLink(article.id)} onDelete={() => void actions.deleteArticle(article)}
-      {...(!pdf && offlineOn() ? { onDevice: { held: heldHere, run: () => void keepOnDevice(article.id) } } : {})}
+      {...(!pdf && !done && offlineOn() ? { onDevice: { held: heldHere, run: () => void keepOnDevice(article.id) } } : {})}
       {...(panel.available ? { onSpacePanel: panel.toggle, spacePanelOpen: panel.open } : {})}
       {...(canTranscribe ? { onTranscribe: () => void transcribe() } : {})}
       />

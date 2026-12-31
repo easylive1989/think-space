@@ -59,7 +59,10 @@ interface KeptWords {
   highlights: DrawnHighlight[];
   summary?: string;
 }
-export type ArticleToKeep = Pick<KeptArticle, "id" | "place" | "title" | "version" | "savedAt" | "sourceUrl" | "until"> & KeptWords;
+export type ArticleToKeep = Pick<KeptArticle, "id" | "place" | "title" | "version" | "savedAt" | "sourceUrl" | "until"> & Omit<KeptWords, "highlights"> & {
+  /** absent: not known (now): those kept before stay */
+  highlights?: DrawnHighlight[];
+};
 export type KeptWhole = KeptArticle & KeptWords & {
   /** its pictures that are here, by id */
   pictures: ReadonlyMap<string, Blob>;
@@ -158,10 +161,13 @@ const join = () => within("readwrite", async (s) => {
 /** another page began a new round (cleared, or signed in again): this one goes on in it. None: signed out */
 const rejoin = () => within("readonly", (s) => asPromise<string | undefined>(s.meta.get("round")));
 let outOfRound = false;
+/** being put here with 留在這台裝置 */
+const holding = new Set<string>();
 
 /** forgets everything kept here, whatever happens to the request that says so to the server */
 export async function forgetShelf(): Promise<void> {
   round = Promise.resolve(undefined);
+  holding.clear();
   if (!offlineOn()) return;
   try { await clear(); } catch { /* a device that keeps nothing; else done the next time (mustClear) */ }
 }
@@ -176,6 +182,7 @@ export function serverSaid(owner: boolean): void {
 /** turns it on or off on this device; off, nothing stays. Throws (and stays as it was) when it cannot be done */
 export async function turnOffline(on: boolean): Promise<void> {
   round = Promise.resolve(undefined);
+  holding.clear();
   await clear();
   const storage = deviceStorage();
   if (!on) { storage?.removeItem(KEY); return; }
@@ -250,29 +257,46 @@ async function makeRoom(s: Stores, all: readonly KeptArticle[], owner: KeptArtic
   return total <= IMAGES_MAX;
 }
 
-/** keeps an article just read (again: as it is now) */
-export async function keepArticle({ html, format, highlights, summary, ...about }: ArticleToKeep): Promise<void> {
+/** makes room on a device that has none left: the pictures of the article read longest ago go; false when there are none to let go */
+const freeSome = () => within("readwrite", async (s) => {
+  const all = (await list(s)).sort((a, b) => a.readAt - b.readAt);
+  const here = new Set((await images(s)).map((i) => i.id));
+  for (const a of all) {
+    const others = new Set(all.filter((o) => o !== a).flatMap((o) => o.images ?? []));
+    const its = a.held ? [] : (a.images ?? []).filter((id) => here.has(id) && !others.has(id));
+    for (const id of its) dropImage(s, id);
+    if (its.length) return true;
+  }
+  return false;
+}).catch(() => false);
+
+/** keeps an article just read (again: as it is now); done once its words are here, its pictures too unless `picturesLater` */
+export async function keepArticle({ html, format, highlights, summary, ...about }: ArticleToKeep, picturesLater = false): Promise<void> {
   if (!offlineOn()) return;
   const mine = await round;
+  if (!mine) outOfRound = true;
   if (!mine || gone.has(about.id)) return;
   const now = Date.now();
-  const words: KeptWords = { html, highlights, ...(format && { format }), ...(summary && { summary }) };
-  const bytes = new Blob([JSON.stringify(words)]).size;
   const wanted = siteImages(html);
-  try {
-    await within("readwrite", async (s) => {
-      if (await asPromise(s.meta.get("round")) !== mine) { outOfRound = true; return; }
-      // (a page open since before it was changed elsewhere has an older one)
-      const had = await asPromise<KeptArticle | undefined>(s.articles.get(about.id));
-      if (had && had.version > about.version) return;
-      s.meta.put(now, "reached");
-      s.articles.put({ ...about, readAt: now, bytes, images: wanted, ...((had?.held || holding.has(about.id)) && { held: true as const }) } satisfies KeptArticle);
-      s.texts.put(words, about.id);
-      const left = await trim(s, await list(s));
-      if (had?.images?.some((id) => !wanted.includes(id))) await sweepImages(s, left);
-    });
-    await keepImages(about.id, wanted, mine);
-  } catch { /* no room, or a device that keeps nothing: the article is read all the same */ }
+  const put = () => within("readwrite", async (s) => {
+    if (await asPromise(s.meta.get("round")) !== mine) { outOfRound = true; return; }
+    // (a page open since before it was changed elsewhere has an older one)
+    const had = await asPromise<KeptArticle | undefined>(s.articles.get(about.id));
+    if (had && had.version > about.version) return;
+    const drawnOver = highlights ?? (await asPromise<KeptWords | undefined>(s.texts.get(about.id)))?.highlights ?? [];
+    const words: KeptWords = { html, highlights: drawnOver, ...(format && { format }), ...(summary && { summary }) };
+    const bytes = new Blob([JSON.stringify(words)]).size;
+    s.meta.put(now, "reached");
+    s.articles.put({ ...about, readAt: now, bytes, images: wanted, ...((had?.held || holding.has(about.id)) && { held: true as const }) } satisfies KeptArticle);
+    s.texts.put(words, about.id);
+    const left = await trim(s, await list(s));
+    if (had?.images?.some((id) => !wanted.includes(id))) await sweepImages(s, left);
+  });
+  for (let tries = 0; ; tries++) {
+    try { await put(); break; } catch { if (tries === KEPT_MAX || !(await freeSome())) return; /* the article is read all the same */ }
+  }
+  const pictures = keepImages(about.id, wanted, mine).catch(() => {});
+  if (!picturesLater) await pictures;
 }
 
 /** the articles kept, the last read first */
@@ -323,10 +347,11 @@ export function articleRead(id: string): void {
   round = rejoin().catch(() => undefined);
 }
 /** the article is gone (deleted, skipped), or taken off this device by the owner: opened again, it is one of those read last */
-export async function dropArticle(id: string): Promise<void> {
+export async function dropArticle(id: string): Promise<boolean> {
   gone.add(id);
   holding.delete(id);
-  if (offlineOn()) await within("readwrite", async (s) => { drop(s, id); await sweepImages(s, await list(s)); }).catch(() => {});
+  if (!offlineOn()) return true;
+  return within("readwrite", async (s) => { drop(s, id); await sweepImages(s, await list(s)); return true; }).catch(() => false);
 }
 /** 文件 as the server listed it, asked at `askedAt`: those deleted elsewhere go */
 export async function stillInDocs(ids: readonly string[], askedAt: number): Promise<void> {
@@ -341,8 +366,6 @@ export async function stillInDocs(ids: readonly string[], askedAt: number): Prom
   }).catch(() => {});
 }
 
-/** asked for with 留在這台裝置, by this page */
-const holding = new Set<string>();
 /** the articles drawn on this page, each putting itself here again when asked (use-keep-offline.ts) */
 const drawn = new Set<(id: string) => Promise<void>>();
 export function onHold(keep: (id: string) => Promise<void>): () => void {
@@ -350,7 +373,7 @@ export function onHold(keep: (id: string) => Promise<void>): () => void {
   return () => { drawn.delete(keep); };
 }
 export const isHeld = async (id: string): Promise<boolean> => (await keptArticles()).some((a) => a.id === id && a.held);
-/** 留在這台裝置: whether it is here now */
+/** 留在這台裝置: whether it is here now (its pictures may still be on their way) */
 export async function holdArticle(id: string): Promise<boolean> {
   holding.add(id);
   gone.delete(id);
@@ -360,7 +383,7 @@ export async function holdArticle(id: string): Promise<boolean> {
     const about = await asPromise<KeptArticle | undefined>(s.articles.get(id));
     if (about && !about.held) s.articles.put({ ...about, held: true });
   }).catch(() => {});
-  const held = await isHeld(id);
-  if (!held) holding.delete(id);
-  return held;
+  // (from now on what is kept says so itself)
+  holding.delete(id);
+  return isHeld(id);
 }

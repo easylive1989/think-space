@@ -24,17 +24,20 @@ export function useKeepOffline(as: "docs" | "inbox" | undefined, article: Articl
   const { id, version, title, sourceUrl, summary, inboxSince } = article;
   const own = article.format === "html";
   useEffect(() => {
-    if (!as || !items || !offlineOn()) return;
-    waiting.current = last.current = {
-      id, place: as, title, html, version, savedAt: had.current.at, highlights: drawnHighlights(items, id),
+    if (!as || !offlineOn()) return;
+    const now: ArticleToKeep = {
+      id, place: as, title, html, version, savedAt: had.current.at, ...(items && { highlights: drawnHighlights(items, id) }),
       ...(own && { format: "html" as const }), ...(sourceUrl && { sourceUrl }), ...(summary && { summary }),
       ...(as === "inbox" && inboxSince !== undefined && { until: inboxSince + INBOX_DAYS * 86_400_000 }),
     };
+    last.current = now;
+    if (!items) return;
+    waiting.current = now;
     const timer = setTimeout(keep, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [as, id, version, title, sourceUrl, summary, inboxSince, own, html, items]);
   // 留在這台裝置: put there now, also when it was taken off or cleared since it was opened
-  useEffect(() => onHold(async (asked) => { if (last.current?.id === asked) await keepArticle(last.current); }), []);
+  useEffect(() => onHold(async (asked) => { if (last.current?.id === asked) await keepArticle(last.current, true); }), []);
   // left before that: kept as it goes
   useEffect(() => keep, []);
 }
