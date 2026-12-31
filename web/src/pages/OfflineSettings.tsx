@@ -24,7 +24,7 @@ function useOpensOffline(): boolean {
 export function OfflineSettings() {
   const [on, setOn] = useState(offlineOn);
   const [busy, setBusy] = useState(false);
-  const [use, setUse] = useState<{ count: number; bytes: number } | null>(null);
+  const [use, setUse] = useState<{ count: number; held: number; bytes: number } | null>(null);
   const [failed, setFailed] = useState(false);
   const [cleared, setCleared] = useState(false);
   const opens = useOpensOffline();
@@ -52,7 +52,7 @@ export function OfflineSettings() {
       <label className="settings-row">
         <div>
           <div className="settings-label">{t("offline.settingLabel")}</div>
-          <div className="settings-note muted">{t("offline.settingNote", { max: KEPT_MAX, days: KEEP_DAYS, mb: IMAGES_MAX / (1024 * 1024) })}</div>
+          <div className="settings-note muted">{t("offline.settingNote", { max: KEPT_MAX, days: KEEP_DAYS })}</div>
         </div>
         <input type="checkbox" checked={on} disabled={busy || (!opens && !on)} onChange={(e) => void turn(e.target.checked)} />
       </label>
@@ -60,10 +60,11 @@ export function OfflineSettings() {
       {failed && <p className="error" role="alert">{t("offline.settingFailed")}</p>}
       {on && use && (
         <div className="settings-row">
-          <div className="settings-note muted" role="status">{cleared && use.count === 0 ? t("offline.cleared") : t("offline.used", { n: use.count, size: sizeText(use.bytes) })}</div>
+          <div className="settings-note muted" role="status">{cleared && use.count === 0 ? t("offline.cleared") : t("offline.used", { n: use.count, held: use.held, size: sizeText(use.bytes) })}</div>
           <button type="button" className="sm" disabled={busy || use.count === 0} onClick={() => void turn(true)}>{t("offline.clear")}</button>
         </div>
       )}
+      {on && <p className="settings-note muted">{t("offline.holdNote", { mb: IMAGES_MAX / (1024 * 1024) })}</p>}
     </section>
   );
 }

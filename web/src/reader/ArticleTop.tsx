@@ -26,7 +26,7 @@ function measureTop(bar: HTMLDivElement | null) {
  * 被提到、畫線與大綱 and 白板 (AI 生成 and 被提到 take turns: one opened closes the other). Each column's toggle is on its side of the bar, as the column is on its side of the article.
  * While the article is read the bar stays at the top of the page as it scrolls (styles.css, 2026-12-02, Paul's ask).
  */
-export function ArticleTop({ done, onHistory, path, title, readOnly = false, onEdit, onRename, onMove, onSource, onPublication, onCopyLink, onDelete, onTree, treeOpen, onSide, sideOpen, onTranscribe, onSpacePanel, spacePanelOpen }: {
+export function ArticleTop({ done, onHistory, path, title, readOnly = false, onEdit, onRename, onMove, onSource, onPublication, onCopyLink, onDelete, onDevice, onTree, treeOpen, onSide, sideOpen, onTranscribe, onSpacePanel, spacePanelOpen }: {
   /** the names of its folder and the folder's ancestors, from the top; empty for 未分類, null while not known */
   path: string[] | null;
   /**
@@ -50,6 +50,8 @@ export function ArticleTop({ done, onHistory, path, title, readOnly = false, onE
   /** its date and summary on the blog */
   onPublication?(): void;
   onCopyLink(): void;
+  /** 留在這台裝置, or taking it off (only where 離線閱讀 is on) */
+  onDevice?: { held: boolean; run(): void };
   /** asks before deleting */
   onDelete(): void;
   /** shows the tree (or opens its drawer); absent while the tree is beside the article, where it hides itself */
@@ -82,6 +84,7 @@ export function ArticleTop({ done, onHistory, path, title, readOnly = false, onE
     ...(onPublication && !readOnly && !__TRIAL__ ? [{ label: t("reader.publication"), run: onPublication }] : []),
     // the trial's links open nowhere else: shown as the site's (2026-12-19)
     __TRIAL__ ? { label: t("reader.copyLink"), run: () => showSiteOnly("copyLink"), badge: t("siteOnly.badge") } : { label: t("reader.copyLink"), run: onCopyLink },
+    ...(onDevice ? [{ label: onDevice.held ? t("offline.letGo") : t("offline.hold"), run: onDevice.run }] : []),
     { label: t("ui.delete"), danger: true, run: onDelete },
   ];
   return (

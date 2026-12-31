@@ -68,20 +68,30 @@ export default function OfflineReading({ trying, onTry, latest, onReading }: {
       {all.length === 0
         ? <div className="empty-state"><p>{t("offline.none")}</p><p>{t("offline.noneHint")}</p></div>
         : (
-          <section aria-labelledby="offline-kept">
-            <h2 id="offline-kept">{t("offline.recent")}<span className="count">{t("offline.count", { n: all.length })}</span></h2>
-            <ul>
-              {all.map((a) => (
-                <li key={a.id}>
-                  <Link href={hrefOf(a)}>
-                    <b>{a.title}</b>
-                    <small>{[a.sourceUrl && siteOf(a.sourceUrl), t("offline.savedAt", { time: savedTime(a.savedAt) })].filter(Boolean).join(" · ")}</small>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <>
+            <Articles name="held" title={t("offline.held")} articles={all.filter((a) => a.held)} />
+            <Articles name="recent" title={t("offline.recent")} articles={all.filter((a) => !a.held)} />
+          </>
         )}
     </main>
+  );
+}
+
+function Articles({ name, title, articles }: { name: string; title: string; articles: readonly KeptArticle[] }) {
+  if (articles.length === 0) return null;
+  return (
+    <section aria-labelledby={`offline-${name}`}>
+      <h2 id={`offline-${name}`}>{title}<span className="count">{t("offline.count", { n: articles.length })}</span></h2>
+      <ul>
+        {articles.map((a) => (
+          <li key={a.id}>
+            <Link href={hrefOf(a)}>
+              <b>{a.title}</b>
+              <small>{[a.sourceUrl && siteOf(a.sourceUrl), t("offline.savedAt", { time: savedTime(a.savedAt) })].filter(Boolean).join(" · ")}</small>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

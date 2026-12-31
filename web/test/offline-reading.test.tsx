@@ -44,6 +44,14 @@ describe("the site with no network, on a device that keeps articles", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("lists those the owner put here apart from those read last", async () => {
+    await shelf.holdArticle("b");
+    render(<OfflinePage reload={() => {}} />);
+    const held = await screen.findByRole("region", { name: /留在這台裝置的文章/ });
+    expect([...held.querySelectorAll("b")].map((b) => b.textContent)).toEqual(["收件匣的"]);
+    expect([...screen.getByRole("region", { name: /最近讀過的文章/ }).querySelectorAll("b")].map((b) => b.textContent)).toEqual(["讀過的"]);
+  });
+
   it("goes from one to another it mentions, and back to the list says what is not here", async () => {
     goTo("/read/a");
     render(<OfflinePage reload={() => {}} />);

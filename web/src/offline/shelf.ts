@@ -45,6 +45,8 @@ export interface KeptArticle {
   /** an article of the inbox: when it leaves the inbox, and this device */
   until?: number;
   bytes: number;
+  /** 留在這台裝置: put here by the owner, and never let go for others */
+  held?: true;
   /** the site's pictures in it (absent: kept before pictures were) */
   images?: string[];
 }
@@ -188,7 +190,9 @@ export async function turnOffline(on: boolean): Promise<void> {
 /** what is over the limits goes: out of the inbox by now, or read longest ago */
 async function trim(s: Stores, all: KeptArticle[]): Promise<KeptArticle[]> {
   const now = Date.now();
-  const stays = all.filter((a) => a.until === undefined || a.until > now).sort((a, b) => b.readAt - a.readAt).slice(0, KEPT_MAX);
+  const inTime = all.filter((a) => a.held || a.until === undefined || a.until > now).sort((a, b) => b.readAt - a.readAt);
+  const recent = new Set(inTime.filter((a) => !a.held).slice(0, KEPT_MAX));
+  const stays = inTime.filter((a) => a.held || recent.has(a));
   const ids = new Set(stays.map((a) => a.id));
   for (const a of all) if (!ids.has(a.id)) drop(s, a.id);
   if (stays.length < all.length) await sweepImages(s, stays);
@@ -232,10 +236,10 @@ async function keepImages(article: string, wanted: readonly string[], mine: stri
 async function makeRoom(s: Stores, all: readonly KeptArticle[], owner: KeptArticle, bytes: number): Promise<boolean> {
   const here = new Map((await sweepImages(s, all)).map((i) => [i.id, i.bytes]));
   let total = bytes + [...here.values()].reduce((n, b) => n + b, 0);
-  const newestFirst = all.filter((a) => a.id !== owner.id).sort((a, b) => b.readAt - a.readAt);
+  const newestFirst = all.filter((a) => a.id !== owner.id && !a.held).sort((a, b) => b.readAt - a.readAt);
   while (total > IMAGES_MAX && newestFirst.length) {
     const oldest = newestFirst.pop()!;
-    const stillUsed = new Set([owner, ...newestFirst].flatMap((a) => a.images ?? []));
+    const stillUsed = new Set([owner, ...newestFirst, ...all.filter((a) => a.held)].flatMap((a) => a.images ?? []));
     for (const id of oldest.images ?? []) {
       if (stillUsed.has(id) || !here.has(id)) continue;
       dropImage(s, id);
@@ -262,7 +266,7 @@ export async function keepArticle({ html, format, highlights, summary, ...about 
       const had = await asPromise<KeptArticle | undefined>(s.articles.get(about.id));
       if (had && had.version > about.version) return;
       s.meta.put(now, "reached");
-      s.articles.put({ ...about, readAt: now, bytes, images: wanted } satisfies KeptArticle);
+      s.articles.put({ ...about, readAt: now, bytes, images: wanted, ...((had?.held || holding.has(about.id)) && { held: true as const }) } satisfies KeptArticle);
       s.texts.put(words, about.id);
       const left = await trim(s, await list(s));
       if (had?.images?.some((id) => !wanted.includes(id))) await sweepImages(s, left);
@@ -296,10 +300,10 @@ export async function keptArticle(id: string): Promise<KeptWhole | undefined> {
     return { ...about, ...words, pictures };
   }).catch(() => undefined);
 }
-export async function shelfUse(): Promise<{ count: number; bytes: number }> {
+export async function shelfUse(): Promise<{ count: number; held: number; bytes: number }> {
   const all = await keptArticles();
   const pictures = all.length ? await within("readonly", images).catch(() => []) : [];
-  return { count: all.length, bytes: [...all, ...pictures].reduce((n, a) => n + a.bytes, 0) };
+  return { count: all.length, held: all.filter((a) => a.held).length, bytes: [...all, ...pictures].reduce((n, a) => n + a.bytes, 0) };
 }
 
 /** one kept here is read, with no network */
@@ -309,7 +313,7 @@ export async function readOffline(id: string): Promise<void> {
     if (about) s.articles.put({ ...about, readAt: Date.now() });
   }).catch(() => {});
 }
-/** deleted or skipped here, and not read from the server since: a page still showing one does not put it back */
+/** deleted, skipped or taken off here, and not read from the server since: a page still showing one does not put it back */
 const gone = new Set<string>();
 /** the server gave the owner this article */
 export function articleRead(id: string): void {
@@ -318,9 +322,10 @@ export function articleRead(id: string): void {
   outOfRound = false;
   round = rejoin().catch(() => undefined);
 }
-/** the article is gone (deleted, skipped) */
+/** the article is gone (deleted, skipped), or taken off this device by the owner: opened again, it is one of those read last */
 export async function dropArticle(id: string): Promise<void> {
   gone.add(id);
+  holding.delete(id);
   if (offlineOn()) await within("readwrite", async (s) => { drop(s, id); await sweepImages(s, await list(s)); }).catch(() => {});
 }
 /** 文件 as the server listed it, asked at `askedAt`: those deleted elsewhere go */
@@ -334,4 +339,28 @@ export async function stillInDocs(ids: readonly string[], askedAt: number): Prom
     for (const a of all) if (!left.includes(a)) drop(s, a.id);
     await sweepImages(s, left);
   }).catch(() => {});
+}
+
+/** asked for with 留在這台裝置, by this page */
+const holding = new Set<string>();
+/** the articles drawn on this page, each putting itself here again when asked (use-keep-offline.ts) */
+const drawn = new Set<(id: string) => Promise<void>>();
+export function onHold(keep: (id: string) => Promise<void>): () => void {
+  drawn.add(keep);
+  return () => { drawn.delete(keep); };
+}
+export const isHeld = async (id: string): Promise<boolean> => (await keptArticles()).some((a) => a.id === id && a.held);
+/** 留在這台裝置: whether it is here now */
+export async function holdArticle(id: string): Promise<boolean> {
+  holding.add(id);
+  gone.delete(id);
+  await Promise.all([...drawn].map((keep) => keep(id)));
+  // (one being edited is not drawn: as it was kept last)
+  await within("readwrite", async (s) => {
+    const about = await asPromise<KeptArticle | undefined>(s.articles.get(id));
+    if (about && !about.held) s.articles.put({ ...about, held: true });
+  }).catch(() => {});
+  const held = await isHeld(id);
+  if (!held) holding.delete(id);
+  return held;
 }

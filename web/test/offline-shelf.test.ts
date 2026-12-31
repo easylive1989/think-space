@@ -181,6 +181,34 @@ describe("the articles kept on this device", () => {
     vi.unstubAllGlobals();
   });
 
+  it("put here by the owner stay whatever is read later, with their pictures, until taken off or signed out", async () => {
+    vi.stubGlobal("fetch", async () => new Response(new Uint8Array(1000), { headers: { "content-type": "image/webp" } }));
+    const page = await ownersPage();
+    const mine = read("mine", { html: '<img src="/api/files/p/display">' });
+    // (drawn on the page, not here yet: the page puts it here again)
+    const stop = page.onHold(async (id) => { if (id === "mine") await page.keepArticle(mine); });
+    expect(await page.holdArticle("nothing")).toBe(false);
+    expect(await page.holdArticle("mine")).toBe(true);
+    for (let i = 0; i < 51; i++) { vi.setSystemTime(START + 1 + i); await page.keepArticle(read(`a${i}`)); }
+    expect(await ids(page)).toHaveLength(51);
+    expect(await page.isHeld("mine")).toBe(true);
+    expect((await page.keptArticle("mine"))!.pictures.size).toBe(1);
+    expect(await page.shelfUse()).toMatchObject({ count: 51, held: 1 });
+    // read again as it is now: still the owner's to take off
+    await page.keepArticle({ ...mine, version: 2 });
+    expect(await page.isHeld("mine")).toBe(true);
+    await page.dropArticle("mine");
+    await page.keepArticle({ ...mine, version: 2 });
+    expect(await ids(page)).not.toContain("mine");
+    // and put here again, then signed out
+    expect(await page.holdArticle("mine")).toBe(true);
+    await page.forgetShelf();
+    expect(await ids(page)).toEqual([]);
+    expect(await page.holdArticle("mine")).toBe(false);
+    stop();
+    vi.unstubAllGlobals();
+  });
+
   describe("their pictures", () => {
     const image = (id: string) => `<img src="/api/files/${id}/display">`;
     const served = vi.fn();
@@ -226,7 +254,7 @@ describe("the articles kept on this device", () => {
       const page = await ownersPage();
       served.mockImplementation(async () => { await page.forgetShelf(); return new Response(new Uint8Array(9), { headers: { "content-type": "image/webp" } }); });
       await page.keepArticle(read("a", { html: image("p1") }));
-      expect(await page.shelfUse()).toEqual({ count: 0, bytes: 0 });
+      expect(await page.shelfUse()).toEqual({ count: 0, held: 0, bytes: 0 });
     });
   });
 });

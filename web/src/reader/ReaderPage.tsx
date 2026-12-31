@@ -29,6 +29,7 @@ import { readArticleSize } from "./article-look";
 import { rememberSideFolded, sideFolded } from "./side-fold";
 import { ArticleSummary } from "./ArticleBrief";
 import { ArticleView, type ArticleControl } from "./ArticleView";
+import { dropArticle, holdArticle, isHeld, offlineOn } from "../offline/shelf";
 import { KeptInstead } from "../offline/KeptInstead";
 import { HtmlArticleView } from "./HtmlArticleView";
 import type { UploadOutcome } from "./upload-files";
@@ -452,6 +453,23 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
     },
   };
 
+  // 留在這台裝置 (docs/adr/0143-keep-on-this-device.md)
+  const [heldHere, setHeldHere] = useState(false);
+  const openHere = article?.id;
+  useEffect(() => {
+    setHeldHere(false);
+    if (!openHere || !offlineOn()) return;
+    let live = true;
+    void isHeld(openHere).then((on) => { if (live) setHeldHere(on); });
+    return () => { live = false; };
+  }, [openHere]);
+  const keepOnDevice = async (id: string) => {
+    const on = heldHere ? (await dropArticle(id), false) : await holdArticle(id);
+    if (openId.current === id) setHeldHere(on);
+    if (heldHere || on) setDone({ text: on ? t("offline.heldNow") : t("offline.letGoNow"), at: Date.now() });
+    else setNotice(t("offline.holdFailed"));
+  };
+
   const openSummary = (s: ElementSummary | undefined) => {
     if (s?.status === "ok") followTarget(summaryTarget(s), navigate);
   };
@@ -724,6 +742,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
       {...(fixed ? { onRename: () => setRenaming({ problem: null, busy: false }) } : {})}
       {...(!fixed ? { onHistory: __TRIAL__ ? () => showSiteOnly("history") : () => navigate(`${articleHref(article.id)}?history`) } : {})}
       onMove={() => setMoving(true)} onSource={() => setSourcing({ problem: null, busy: false })} onPublication={() => setPublishing({ busy: false })} onCopyLink={() => void copyLink(article.id)} onDelete={() => void actions.deleteArticle(article)}
+      {...(!pdf && offlineOn() ? { onDevice: { held: heldHere, run: () => void keepOnDevice(article.id) } } : {})}
       {...(panel.available ? { onSpacePanel: panel.toggle, spacePanelOpen: panel.open } : {})}
       {...(canTranscribe ? { onTranscribe: () => void transcribe() } : {})}
       />
