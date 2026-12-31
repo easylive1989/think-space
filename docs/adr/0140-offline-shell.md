@@ -1,0 +1,21 @@
+# 0140. 離線打得開網站：只留程式的 Service Worker
+
+- 狀態：採用
+- 日期：2026-12-31
+- 相關：[設計文件](../superpowers/specs/2026-12-31-offline-reading-design.md)（Task 1）、[0031](0031-pwa.md)（加到主畫面）、[0044](0044-trial.md)（試用版的 Service Worker）、[0056](0056-private-only.md)（隱私）
+
+## 背景
+
+從 iPhone 主畫面打開 Think Space，沒有網路時只看到瀏覽器的錯誤頁。Paul 要離線也讀得到文章，第一步是網站本身離線打得開。以前正式站沒有 Service Worker。
+
+## 決定與做法
+
+- **Service Worker 只留網站自己的程式**（`web/sw/site.js`）：首頁的 HTML 與它一開始就要的檔案（entry、靜態 import、CSS），約 60 個、壓縮後 230 KB。不碰 `/api/*`，所以裡面沒有擁有者的內容，誰登入照舊由伺服器決定。
+- **有網路時照舊**：換頁先問伺服器，連不到才用留下的那份；伺服器回錯誤（502 之類）照舊顯示。留下的 `/assets/` 檔案名稱帶內容的 hash，直接從裝置拿。用 navigation preload，打開網站不用等 Service Worker 啟動。
+- **一版整組換**：build 時 `web/vite-service-worker.ts` 把檔案清單寫進 `/sw.js`。安裝時確認 `/` 是同一版的，有一個檔案拿不到就整個不裝，留著原本的。裝好馬上接手、刪掉前一版。
+- **載入 3 秒後才註冊**（`web/src/shell/service-worker.ts`），不和正在打開的頁面搶網路。嵌在 iframe 裡的頁面不註冊。
+- **「連不到」和「沒登入」分開**：打開時 `/api/auth/me` 連不到，顯示「現在離線」（`web/src/pages/OfflinePage.tsx`），不是訪客頁。有沒有登入都是同一個畫面。網路回來、分頁回到前景、每 10 秒，或按「再試一次」時再問一次，問得到就在同一個網址重新載入。
+- **已經開著的頁面留著**：離線時載不到某一頁的程式，不再重新載入整個網站（`lazy-with-reload.ts`），只在那一頁說載入失敗。
+- **可以關掉**：`vite-service-worker.ts` 的 `ON` 改成 `false` 再部署，`/sw.js` 就換成 `web/sw/let-go.js`，瀏覽器會清掉留下的檔案、取消註冊、重新載入。回滾到這之前的版本也一樣，那時的 `/sw.js` 就是會自我取消的。步驟在 [deploy.md](../deploy.md#關掉-service-worker)。
+- 試用版不變：它的 build 沒有這個 plugin，`/sw.js` 照舊是它自己的。
+- 測試：`web/test/service-worker.test.ts`、`offline-page.test.tsx`；e2e：`npm run e2e -w web -- offline-reading`。iPhone 上的行為要實機看，開發環境只有 Chromium。

@@ -11,7 +11,7 @@ beforeAll(() => {
   const dir = mkdtempSync(join(tmpdir(), "think-web-"));
   mkdirSync(join(dir, "assets"));
   writeFileSync(join(dir, "index.html"), '<!doctype html><div id="root"></div>');
-  // the Service Worker that lets go of the trial's, should it ever be served here (web/public/sw.js)
+  // the site's Service Worker (web/sw/)
   writeFileSync(join(dir, "sw.js"), "self.registration.unregister();");
   writeFileSync(join(dir, "assets", "app-abc123.js"), "console.log(1)");
   writeFileSync(join(dir, "assets", "manifest-abc123.webmanifest"), '{"display":"standalone"}');
@@ -85,7 +85,7 @@ describe("web build", () => {
     }
   });
 
-  it("serves the Service Worker that lets go of the trial's, never kept stale", async () => {
+  it("serves the Service Worker, never kept stale", async () => {
     const res = await app.request("/sw.js");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/javascript/);

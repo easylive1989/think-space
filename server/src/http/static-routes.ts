@@ -20,10 +20,10 @@ export function staticRoutes(dir: string): Hono {
   // a missing asset is a stale tab asking for an older build: html here would be run as javascript
   routes.get("/assets/*", (c) => c.text("not found", 404));
 
-  // the site has no Service Worker: this one lets go of the trial's (try.thinkspace.page), should it ever be served here
+  // the site's Service Worker (web/sw/site.js), or the one that lets go of it (web/sw/let-go.js): always the newest
   const sw = join(dir, "sw.js");
-  const unregister = existsSync(sw) ? readFileSync(sw, "utf8") : undefined;
-  if (unregister !== undefined) routes.get("/sw.js", (c) => c.body(unregister, 200, {
+  const worker = existsSync(sw) ? readFileSync(sw, "utf8") : undefined;
+  if (worker !== undefined) routes.get("/sw.js", (c) => c.body(worker, 200, {
     "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff",
   }));
 

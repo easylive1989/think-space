@@ -23,6 +23,13 @@ describe("reloadOnChunkError", () => {
     expect(storage.getItem("think.reloadedForChunk")).toBe("1");
   });
 
+  it("does not reload with no network: the page that is here would be gone", async () => {
+    const reload = vi.fn(); const storage = new MemoryStorage();
+    await expect(reloadOnChunkError(gone, storage, reload, () => true)()).rejects.toThrow(/dynamically imported/);
+    expect(reload).not.toHaveBeenCalled();
+    expect(storage.getItem("think.reloadedForChunk")).toBeNull();
+  });
+
   it("gives up instead of reloading forever", async () => {
     const reload = vi.fn(); const storage = new MemoryStorage();
     storage.setItem("think.reloadedForChunk", "1");

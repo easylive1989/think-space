@@ -3,6 +3,7 @@ import { Redirect, Route, Router, Switch, useLocation } from "wouter";
 import { AuthProvider, useAuth } from "./auth/auth";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { OfflinePage } from "./pages/OfflinePage";
 import { SpacesPage } from "./pages/SpacesPage";
 import { SpaceRoute } from "./pages/SpaceRoute";
 import { VisitorLanding } from "./pages/VisitorLanding";
@@ -72,7 +73,7 @@ const AHEAD = [InboxPage, InboxArticle, ReaderPage, BooksPage, CardsPage, Settin
 
 /** the owner has the ribbon down the left of a wide screen, and the tab bar along the bottom of a phone (shellOf) */
 function Shell() {
-  const { owner, loading, trial, dataOld } = useAuth();
+  const { owner, loading, offline, trial, dataOld } = useAuth();
   const [path] = useLocation();
   // the owner's alone: a visitor's page asks the server for nothing, going back to an address of the owner's included
   useLayoutEffect(() => {
@@ -87,6 +88,8 @@ function Shell() {
   if (__TRIAL__ && dataOld) return <TrialDataOld />;
   // a board embedded in an article, in its frame: the board alone, read-only
   if (path.startsWith(EMBED_PREFIX)) return <div className="app embed-app"><EmbedBoard spaceId={decodeURIComponent(path.slice(EMBED_PREFIX.length))} /></div>;
+  // not the visitor's landing: the owner may well be signed in
+  if (offline) return <OfflinePage />;
   const { ribbon, tabs } = shellOf(owner, path);
   return (
     <div className={`app${ribbon ? " with-ribbon" : ""}${tabs ? " with-tabs" : ""}${onPaper(owner, path) ? " on-paper" : ""}`}>
@@ -179,7 +182,7 @@ function Pages() {
       </Route>
       <Route path="/search" component={SearchRoute} />
       <Route path="/settings/:part?">
-        {(params) => <Suspense fallback={loadingPage}><SettingsPage part={params.part} /></Suspense>}
+        {(params) => <LoadErrorBoundary><Suspense fallback={loadingPage}><SettingsPage part={params.part} /></Suspense></LoadErrorBoundary>}
       </Route>
       {/* 帳號 and 同步與備份 were pages of their own until 2026-11-18 */}
       <Route path="/account"><Redirect to={`/settings/account${typeof location === "undefined" ? "" : location.search}`} replace /></Route>

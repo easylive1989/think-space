@@ -396,6 +396,7 @@ a:hover { color: var(--accent-hover); }
 .visitor-landing h1 { margin: 4px 0 0; font-size: var(--text-xl); }
 .visitor-landing p { margin: 0; }
 .visitor-landing .visitor-privacy { margin-top: 12px; font-size: var(--text-sm); }
+.visitor-landing button { margin-top: 20px; }
 .visitor-login { margin-top: 20px; font-size: var(--text-sm); color: var(--muted); }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .stack label { display: flex; flex-direction: column; gap: 6px; }

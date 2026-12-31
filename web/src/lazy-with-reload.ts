@@ -21,12 +21,15 @@ export function reloadOnChunkError<T>(
   load: () => Promise<{ default: T }>,
   storage: Store = safeSessionStorage(),
   reload: () => void = () => window.location.reload(),
+  offline: () => boolean = () => navigator.onLine === false,
 ): () => Promise<{ default: T }> {
   return async () => {
     let mod: { default: T };
     try {
       mod = await load();
     } catch (err) {
+      // no deploy but no network: a reload would only take away the page that is here
+      if (offline()) throw err;
       // without a place to remember the reload (storage blocked), reloading could loop: show the error instead
       let reloadedBefore = true;
       try {

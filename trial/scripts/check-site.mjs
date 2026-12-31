@@ -1,5 +1,5 @@
 // Checks a built trial site (build-site.mjs) before it is deployed: within Cloudflare Pages' limits, its Service
-// Worker the trial's (not the site's one that lets go, web/public/sw.js) and small enough to start quickly.
+// Worker the trial's (not the site's own, web/sw/) and small enough to start quickly.
 //   node trial/scripts/check-site.mjs [<dir>]   (default trial/dist/site)
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
