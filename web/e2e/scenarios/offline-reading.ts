@@ -16,8 +16,10 @@ async function siteDoor(h: Harness) {
   const to = new URL(h.baseUrl);
   let now: Deploy = { change: (_path, body) => body };
   let server: Server;
+  const asked: string[] = [];
   const start = (port: number) => new Promise<number>((done) => {
     server = createServer((req, res) => {
+      asked.push(`${req.method} ${req.url}`);
       const path = req.url!.split("?")[0]!;
       const up = request({ host: to.hostname, port: to.port, path: now.from?.(path) ?? req.url, method: req.method, headers: { ...req.headers, "accept-encoding": "identity" } }, (from) => {
         const parts: Buffer[] = [];
@@ -37,6 +39,8 @@ async function siteDoor(h: Harness) {
   const port = await start(0);
   return {
     url: `http://localhost:${port}`,
+    /** every request that reached it */
+    asked,
     deploy(next: Deploy) { now = next; },
     shut: () => new Promise<void>((done) => { server.close(() => done()); server.closeAllConnections(); }),
     open: () => start(port),
@@ -77,9 +81,25 @@ export async function run(h: Harness) {
     equal(all.filter((f) => f.path !== "/" && !f.path.startsWith("/assets/")).map((f) => f.path), [], "only the page and its files are kept");
     equal(all.some((f) => f.body.includes("機密")), false, "nothing of the owner's is kept");
 
+    // the server's own addresses are asked for once, as without a worker: a one-time code of signing in with Google
+    // asked for twice is used up before the browser gets its answer
+    const signIn = await page.context().newPage();
+    await signIn.goto(`${door.url}/login`);
+    equal(await signIn.evaluate(() => !!navigator.serviceWorker.controller), true, "the worker sees this page's requests");
+    await signIn.goto(`${door.url}/api/auth/handoff?code=made-up`);
+    equal(door.asked.filter((a) => a.includes("/api/auth/handoff")), ["GET /api/auth/handoff?code=made-up"], "asked for once");
+    await signIn.close();
+
     // the page that is open stays, with what is on it
     await door.shut();
+    // (also when something of it is not here yet: 問 AI says so in a notice, over the article)
+    await page.getByRole("button", { name: "問 AI" }).click();
+    const notice = page.getByRole("alert").filter({ hasText: "載入失敗，請檢查網路後重新載入" });
+    await visible(notice);
     equal(await page.getByText("機密的內文").isVisible(), true, "the open page stays as it was");
+    await shot(page, "offline-notice");
+    await notice.getByRole("button", { name: "關閉" }).click();
+    await gone(notice);
     await page.reload();
     await visible(offline(page));
     equal(await page.locator("body").innerText().then((t) => t.includes("機密")), false, "nothing of the owner's on it");
@@ -133,7 +153,7 @@ export async function run(h: Harness) {
     await visitor.goto(`${door.url}/`);
     // (the page is loaded again as the worker goes)
     await eventually(() => workers(visitor).catch(() => -1), 0, "no Service Worker");
-    equal(await kept(visitor), [], "nothing kept");
+    await eventually(() => kept(visitor).catch(() => ["the page is loading"]), [], "nothing kept");
     await visible(visitor.getByText("這裡的內容只有擁有者看得到"));
     await visitor.reload();
     await visible(visitor.getByText("這裡的內容只有擁有者看得到"));

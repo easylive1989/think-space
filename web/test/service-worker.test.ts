@@ -18,6 +18,7 @@ function worker(network: Record<string, string>, had: string[] = []) {
     return new Response(network[path]);
   };
   const open = async (name: string) => {
+    if (made.broken) throw new Error("storage");
     const kept = caches.get(name) ?? caches.set(name, new Map()).get(name)!;
     return {
       put: async (path: string, res: Response) => { kept.set(path, res); },
@@ -32,19 +33,20 @@ function worker(network: Record<string, string>, had: string[] = []) {
   const source = readFileSync(join(import.meta.dirname, "../sw/site.js"), "utf8").replace("__SHELL__", JSON.stringify(SHELL));
   runInNewContext(source, { self, URL, fetch: fetched, caches: { open, keys: async () => [...caches.keys()], delete: async (name: string) => caches.delete(name) } });
   const wait = async (type: string) => { let work: Promise<unknown> = Promise.resolve(); on[type]!({ waitUntil: (w: Promise<unknown>) => { work = w; } }); await work; };
-  return {
-    caches, network, skipWaiting: self.skipWaiting,
+  const made = {
+    broken: false, caches, network, skipWaiting: self.skipWaiting,
     install: () => wait("install"), activate: () => wait("activate"),
     /** what it answers, or "left" when it leaves the request to the browser */
     async ask(path: string, request: { mode?: string; destination?: string; method?: string } = {}): Promise<string> {
       let answer: Promise<Response> | undefined;
       on.fetch!({
         request: { url: new URL(path, "https://site.example").href, method: "GET", mode: "navigate", destination: "document", ...request },
-        preloadResponse: Promise.resolve(undefined), respondWith: (a: Promise<Response>) => { answer = a; },
+        respondWith: (a: Promise<Response>) => { answer = a; },
       });
       return answer ? (await answer).text() : "left";
     },
   };
+  return made;
 }
 const site = () => ({ "/": PAGE, "/assets/index-2.js": "js", "/assets/index-2.css": "css" });
 
@@ -66,6 +68,13 @@ describe("the site's Service Worker", () => {
     expect(await w.ask("/embed/x", { destination: "iframe" })).toBe("left");
     expect(await w.ask("/login", { method: "POST" })).toBe("left");
     expect(await w.ask("/assets/other-1.js", { mode: "cors", destination: "script" })).toBe("left");
+  });
+
+  it("asks the server when what is kept cannot be read", async () => {
+    const w = worker(site());
+    await w.install();
+    w.broken = true;
+    expect(await w.ask("/assets/index-2.js", { mode: "cors", destination: "script" })).toBe("js");
   });
 
   it("takes a build whole or not at all", async () => {

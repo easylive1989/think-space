@@ -96,7 +96,7 @@ e2e 測試在 GitHub Actions 也跑（`.github/workflows/e2e.yml`），但只回
 
 ## 關掉 Service Worker
 
-網站的 Service Worker（[ADR 0140](adr/0140-offline-shell.md)）出問題時：把 `web/vite-service-worker.ts` 的 `ON` 改成 `false`，合併、部署。之後 `/sw.js` 是 `web/sw/let-go.js`，瀏覽器下次打開網站時會換成它：清掉留下的檔案、取消註冊、重新載入。回滾到 2026-12-31 以前的版本也有同樣的效果。
+網站的 Service Worker（[ADR 0140](adr/0140-offline-shell.md)）出問題時：把 `web/vite-service-worker.ts` 的 `ON` 改成 `false`，合併、部署。之後 `/sw.js` 是 `web/sw/let-go.js`，瀏覽器下次打開網站時會換成它：清掉留下的檔案、取消註冊、重新載入。回滾到 2026-12-31 以前的版本也會取消註冊，只是留下的程式檔不會清掉（裡面沒有使用者的內容）。
 
 ## 改了 `.env` 之後重啟
 

@@ -46,6 +46,7 @@ import { deviceStorage } from "../ui/device-storage";
 import { useArticleTranscription, type TranscribeStartResult } from "./use-transcription";
 import { TranscriptionBar } from "./TranscriptionBar";
 import { Loading } from "../ui/Loading";
+import { LoadErrorBoundary } from "../LoadErrorBoundary";
 import { keptOf, useKept } from "../ui/kept";
 import { useMedia } from "../ui/use-media";
 import { SideDivider } from "../shell/SideDivider";
@@ -813,7 +814,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
               : <p className="muted">{t("reader.articleMissing")}</p>)}
             {articleId && load.state === "error" && <p className="error">{t("reader.loadFailed")}</p>}
             {article && historyOpen && !editing && !fixed && !__TRIAL__ ? (
-              <Suspense fallback={<Loading />}>
+              <LoadErrorBoundary><Suspense fallback={<Loading />}>
                 <ArticleHistory article={article} hasDraft={!!draft}
                   onClose={() => navigate(articleHref(article.id))}
                   onRestored={(saved, label) => {
@@ -821,7 +822,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
                     navigate(articleHref(article.id), { replace: true });
                     setNotice(t("history.restored", { time: label }));
                   }} />
-              </Suspense>
+              </Suspense></LoadErrorBoundary>
             ) : article && (editing && !fixed ? (
               <ArticleEditor key={article.id} article={article} onSaved={onSaved} onDone={leaveEditing} top={articleTop}
                 locked={agent.running || agent.applying} replaced={replaced} control={editorControl}
@@ -861,7 +862,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
                     onTranscribe={() => void transcribe()} onCancel={() => void transcription.cancel()} onDismiss={() => setTranscribeProblem(null)} />
                 )}
                 {review ? (
-                  <Suspense fallback={<Loading />}>
+                  <LoadErrorBoundary><Suspense fallback={<Loading />}>
                     <ProposalReview proposal={review} decisions={decisions} who={agent.waiting?.source} busy={settling || agent.applying || agent.running} stale={!settling && !agent.applying && review.base !== article.version}
                       onDecide={(key, decision) => {
                         const { [key]: _was, ...rest } = decisions;
@@ -869,7 +870,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
                       }}
                       onRest={(decision: Decision) => decide(decideRest(reviewOf(review.before, review.after).places, decisions, decision))}
                       onLater={() => setReviewing(false)} />
-                  </Suspense>
+                  </Suspense></LoadErrorBoundary>
                 ) : html ? <><ArticleSummary article={article} /><HtmlArticleView key={article.id} article={article} /></> : pdf ? (
                   <PdfArticleView key={article.id} article={article} highlights={highlights} at={at} control={articleControl} onShown={atShown}
                     lead={<ArticleSummary article={article} />} mentionedBy={rel && rel !== "error" ? rel.mentionedBy.length : undefined}
