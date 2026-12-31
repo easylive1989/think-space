@@ -17,18 +17,21 @@ export function useKeepOffline(as: "docs" | "inbox" | undefined, article: Articl
     waiting.current = null;
     if (now) void keepArticle(now);
   };
-  const { id, title, sourceUrl, summary, inboxSince } = article;
+  // when this page first had it as it is: what is kept says so, also when only its highlights change later
+  const had = useRef({ version: 0, at: 0 });
+  if (had.current.version !== article.version) had.current = { version: article.version, at: Date.now() };
+  const { id, version, title, sourceUrl, summary, inboxSince } = article;
   const own = article.format === "html";
   useEffect(() => {
     if (!as || !items || !offlineOn()) return;
     waiting.current = {
-      id, place: as, title, html, highlights: drawnHighlights(items, id),
+      id, place: as, title, html, version, savedAt: had.current.at, highlights: drawnHighlights(items, id),
       ...(own && { format: "html" as const }), ...(sourceUrl && { sourceUrl }), ...(summary && { summary }),
       ...(as === "inbox" && inboxSince !== undefined && { until: inboxSince + INBOX_DAYS * 86_400_000 }),
     };
     const timer = setTimeout(keep, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [as, id, title, sourceUrl, summary, inboxSince, own, html, items]);
+  }, [as, id, version, title, sourceUrl, summary, inboxSince, own, html, items]);
   // left before that: kept as it goes
   useEffect(() => keep, []);
 }

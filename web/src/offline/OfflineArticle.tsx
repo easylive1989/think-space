@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useLocation } from "wouter";
 import { drawHighlights } from "../highlights/draw";
 import { createPainter } from "../highlights/paint";
@@ -10,13 +10,17 @@ import type { KeptWhole } from "./shelf";
 
 export const savedTime = (at: number) => formatTime(at, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
+/** in an HTML article's frame, where the site's styles do not reach */
+const FRAMED = "display:flex;align-items:center;justify-content:center;min-height:72px;margin:8px 0;padding:0 12px;border:1px dashed currentColor;opacity:.6;font:13px sans-serif";
+
 /** what the article shows from a server (its pictures, videos, boards) as gray boxes that say so */
-export function withoutTheServers(html: string): string {
+export function withoutTheServers(html: string, framed = false): string {
   const page = document.createElement("template");
   page.innerHTML = html;
   for (const el of page.content.querySelectorAll("img, video, iframe, .board-embed")) {
     const box = document.createElement("span");
     box.className = "media-gone";
+    if (framed) box.setAttribute("style", FRAMED);
     box.setAttribute("role", "img");
     const name = el.tagName === "IMG" ? t("offline.picture") : el.tagName === "VIDEO" ? t("offline.video") : el.tagName === "IFRAME" ? t("offline.page") : t("offline.board");
     box.textContent = name;
@@ -34,7 +38,7 @@ export function OfflineArticle({ article, onLatest }: {
 }) {
   const [, navigate] = useLocation();
   const body = useRef<HTMLDivElement>(null);
-  const html = useMemo(() => (article.format === "html" ? "" : withoutTheServers(article.html)), [article]);
+  const html = useMemo(() => withoutTheServers(article.html, article.format === "html"), [article]);
   const painter = useMemo(() => createPainter(), []);
   useEffect(() => () => painter.clear(), [painter]);
   useLayoutEffect(() => {
@@ -42,10 +46,18 @@ export function OfflineArticle({ article, onLatest }: {
     if (body.current) drawHighlights(body.current, article.highlights, painter);
   }, [article, html, painter]);
 
+  const [saying, setSaying] = useState(false);
+  useEffect(() => {
+    if (!saying) return;
+    const timer = setTimeout(() => setSaying(false), 4000);
+    return () => clearTimeout(timer);
+  }, [saying]);
+
   const onClick = (e: MouseEvent) => {
     const link = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[href], a.mention");
     const href = link?.getAttribute("href") ?? "";
-    // what it mentions is another article, or what only the server has: the page asked for says which
+    // (a board, a card or a book it mentions has no page without the server)
+    if (link?.dataset.mention && !link.classList.contains("mention-article")) { e.preventDefault(); setSaying(true); return; }
     const to = link?.dataset.mention ? `/read/${encodeURIComponent(link.dataset.mention)}` : /^\/(?!\/)/.test(href) ? href : "";
     if (!to || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
@@ -65,8 +77,9 @@ export function OfflineArticle({ article, onLatest }: {
         </section>
       )}
       {article.format === "html"
-        ? <HtmlPage title={article.title} body={article.html} />
+        ? <HtmlPage title={article.title} body={html} />
         : <div ref={body} className="article-body" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />}
+      {saying && <div className="toast" role="status">{t("offline.notKept")}</div>}
     </article>
   );
 }

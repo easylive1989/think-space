@@ -23,8 +23,8 @@ beforeEach(async () => {
   indexedDB = new IDBFactory();
   server.me.mockReset().mockRejectedValue(new ApiError(0, "network", null));
   await shelf.turnOffline(true);
-  await shelf.keepArticle({ id: "a", place: "docs", title: "讀過的", html: "<p>內文 <a class=\"mention\" data-mention=\"b\">另一篇</a></p>", highlights: [], sourceUrl: "https://www.example.com/x", summary: "大意在此" });
-  await shelf.keepArticle({ id: "b", place: "inbox", title: "收件匣的", html: "<p>信</p>", highlights: [] });
+  await shelf.keepArticle({ id: "a", place: "docs", version: 1, savedAt: Date.now(), title: "讀過的", html: "<p>內文 <a class=\"mention mention-article\" data-mention=\"b\">另一篇</a><a class=\"mention mention-space\" data-mention=\"s\">白板</a></p>", highlights: [], sourceUrl: "https://www.example.com/x", summary: "大意在此" });
+  await shelf.keepArticle({ id: "b", place: "inbox", version: 1, savedAt: Date.now(), title: "收件匣的", html: "<p>信</p>", highlights: [] });
 });
 afterEach(async () => { cleanup(); goTo("/"); await shelf.turnOffline(false); });
 
@@ -47,6 +47,9 @@ describe("the site with no network, on a device that keeps articles", () => {
   it("goes from one to another it mentions, and back to the list says what is not here", async () => {
     goTo("/read/a");
     render(<OfflinePage reload={() => {}} />);
+    fireEvent.click(await screen.findByText("白板"));
+    expect(screen.getByText("這個要連上網路才打得開。")).toBeTruthy();
+    expect(location.pathname).toBe("/read/a");
     fireEvent.click(await screen.findByText("另一篇"));
     expect(await screen.findByText("信")).toBeTruthy();
     act(() => { window.history.pushState(null, "", "/read/not-kept"); });
@@ -66,20 +69,33 @@ describe("the site with no network, on a device that keeps articles", () => {
     render(<OfflinePage reload={reload} />);
     await screen.findByText("大意在此");
     await comesBack(false);
-    expect(reload).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+    expect(await shelf.keptArticles()).toEqual([]);
   });
 });
 
 describe("an article the server could not be asked for", () => {
   it("is this device's copy, or what the page says", async () => {
     const onBack = vi.fn();
-    const { rerender } = render(<KeptInstead key="a" id="a" onBack={onBack}>載入失敗</KeptInstead>);
+    const { rerender } = render(<KeptInstead key="a" id="a" offline onBack={onBack}>載入失敗</KeptInstead>);
     expect(await screen.findByText("大意在此")).toBeTruthy();
     await comesBack();
     fireEvent.click(screen.getByRole("button", { name: "換成最新的內容" }));
     expect(onBack).toHaveBeenCalledTimes(1);
-    rerender(<KeptInstead key="c" id="c" onBack={onBack}>載入失敗</KeptInstead>);
+    rerender(<KeptInstead key="c" id="c" offline onBack={onBack}>載入失敗</KeptInstead>);
     expect(await screen.findByText("載入失敗")).toBeTruthy();
+  });
+
+  it("is not that copy when the server answered that something is wrong, and is gone once it says it is nobody", async () => {
+    const onBack = vi.fn();
+    const { rerender } = render(<KeptInstead key="1" id="a" offline={false} onBack={onBack}>載入失敗</KeptInstead>);
+    expect(screen.getByText("載入失敗")).toBeTruthy();
+    rerender(<KeptInstead key="2" id="a" offline onBack={onBack}>載入失敗</KeptInstead>);
+    await screen.findByText("大意在此");
+    await comesBack(false);
+    expect(await screen.findByText("載入失敗")).toBeTruthy();
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(await shelf.keptArticles()).toEqual([]);
   });
 
   it("has a gray box for what only a server has", () => {
@@ -102,7 +118,7 @@ describe("設定 › 離線閱讀", () => {
     await waitFor(() => expect(box().disabled).toBe(false));
     fireEvent.click(box());
     await waitFor(() => expect(box().checked).toBe(false));
-    expect(shelf.offlineOn()).toBe(false);
+    await waitFor(() => expect(shelf.offlineOn()).toBe(false));
     delete (navigator as { serviceWorker?: unknown }).serviceWorker;
   });
 

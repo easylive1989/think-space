@@ -10,6 +10,8 @@ import { deviceStorage } from "../ui/device-storage";
  * Part of every page's first download, so that clearing it never waits for (nor fails with) another file.
  */
 const KEY = "think.offline";
+/** it is to be cleared, and has not been yet: nothing in it is shown or added to until it is */
+const CLEAR = "think.offline.clear";
 const DB_NAME = "think-offline";
 /** about each article: what the list shows */
 const LIST = "articles";
@@ -30,7 +32,8 @@ export interface KeptArticle {
   place: "docs" | "inbox";
   title: string;
   sourceUrl?: string;
-  /** when it was put here, as the server had it then */
+  version: number;
+  /** when the server had it so */
   savedAt: number;
   readAt: number;
   /** an article of the inbox: when it leaves the inbox, and this device */
@@ -45,7 +48,7 @@ interface KeptWords {
   highlights: DrawnHighlight[];
   summary?: string;
 }
-export type ArticleToKeep = Pick<KeptArticle, "id" | "place" | "title" | "sourceUrl" | "until"> & KeptWords;
+export type ArticleToKeep = Pick<KeptArticle, "id" | "place" | "title" | "version" | "savedAt" | "sourceUrl" | "until"> & KeptWords;
 export type KeptWhole = KeptArticle & KeptWords;
 
 /** the owner turned 離線閱讀 on, on this device; never in the trial, which has a Service Worker of its own */
@@ -89,7 +92,13 @@ function open(): Promise<IDBDatabase> {
 type Stores = Record<typeof LIST | typeof TEXTS | typeof META, IDBObjectStore>;
 /** one transaction over all of it: what is checked in it holds for what is written */
 async function within<T>(mode: IDBTransactionMode, work: (s: Stores) => Promise<T>): Promise<T> {
-  const tx = (await open()).transaction([LIST, TEXTS, META], mode);
+  if (mustClear()) await clear();
+  return transaction(mode, work);
+}
+async function transaction<T>(mode: IDBTransactionMode, work: (s: Stores) => Promise<T>): Promise<T> {
+  const begin = async () => (await open()).transaction([LIST, TEXTS, META], mode);
+  // a connection the browser dropped (an app put away on a phone) says so only when it is used: a new one, once
+  const tx = await begin().catch(() => { opened = null; return begin(); });
   const finished = done(tx);
   finished.catch(() => {});
   const result = await work({ [LIST]: tx.objectStore(LIST), [TEXTS]: tx.objectStore(TEXTS), [META]: tx.objectStore(META) } as Stores);
@@ -99,6 +108,15 @@ async function within<T>(mode: IDBTransactionMode, work: (s: Stores) => Promise<
 const list = (s: Stores) => asPromise<KeptArticle[]>(s.articles.getAll());
 const drop = (s: Stores, id: string) => { s.articles.delete(id); s.texts.delete(id); };
 const empty = (s: Stores) => { s.articles.clear(); s.texts.clear(); s.meta.clear(); };
+
+const mustClear = () => { try { return deviceStorage()?.getItem(CLEAR) === "1"; } catch { return false; } };
+/** empties it, remembered until it is done: one that fails is done before anything else the next time */
+async function clear(): Promise<void> {
+  const storage = deviceStorage();
+  try { storage?.setItem(CLEAR, "1"); } catch { /* cleared all the same */ }
+  await transaction("readwrite", async (s) => empty(s));
+  storage?.removeItem(CLEAR);
+}
 
 /**
  * Which clearing this page writes after. A page still open from before another one signed out has an old one, and what
@@ -115,11 +133,15 @@ const join = () => within("readwrite", async (s) => {
   return made;
 });
 
+/** another page began a new round (cleared, or signed in again): this one goes on in it. None: signed out */
+const rejoin = () => within("readonly", (s) => asPromise<string | undefined>(s.meta.get("round")));
+let outOfRound = false;
+
 /** forgets everything kept here, whatever happens to the request that says so to the server */
 export async function forgetShelf(): Promise<void> {
   round = Promise.resolve(undefined);
   if (!offlineOn()) return;
-  try { await within("readwrite", async (s) => empty(s)); } catch { /* a device that keeps nothing */ }
+  try { await clear(); } catch { /* a device that keeps nothing; else done the next time (mustClear) */ }
 }
 
 /** the server answered who is looking: the owner, whose articles are kept from now on, or nobody, and nothing stays */
@@ -132,7 +154,7 @@ export function serverSaid(owner: boolean): void {
 /** turns it on or off on this device; off, nothing stays. Throws (and stays as it was) when it cannot be done */
 export async function turnOffline(on: boolean): Promise<void> {
   round = Promise.resolve(undefined);
-  await within("readwrite", async (s) => empty(s));
+  await clear();
   const storage = deviceStorage();
   if (!on) { storage?.removeItem(KEY); return; }
   if (!storage) throw new Error("no storage here");
@@ -156,15 +178,18 @@ function trim(s: Stores, all: KeptArticle[]): KeptArticle[] {
 export async function keepArticle({ html, format, highlights, summary, ...about }: ArticleToKeep): Promise<void> {
   if (!offlineOn()) return;
   const mine = await round;
-  if (!mine) return;
+  if (!mine || gone.has(about.id)) return;
   const now = Date.now();
   const words: KeptWords = { html, highlights, ...(format && { format }), ...(summary && { summary }) };
   const bytes = new Blob([JSON.stringify(words)]).size;
   try {
     await within("readwrite", async (s) => {
-      if (await asPromise(s.meta.get("round")) !== mine) return;
+      if (await asPromise(s.meta.get("round")) !== mine) { outOfRound = true; return; }
+      // (a page open since before it was changed elsewhere has an older one)
+      const had = await asPromise<KeptArticle | undefined>(s.articles.get(about.id));
+      if (had && had.version > about.version) return;
       s.meta.put(now, "reached");
-      s.articles.put({ ...about, savedAt: now, readAt: now, bytes } satisfies KeptArticle);
+      s.articles.put({ ...about, readAt: now, bytes } satisfies KeptArticle);
       s.texts.put(words, about.id);
       trim(s, await list(s));
     });
@@ -200,8 +225,18 @@ export async function readOffline(id: string): Promise<void> {
     if (about) s.articles.put({ ...about, readAt: Date.now() });
   }).catch(() => {});
 }
+/** deleted or skipped here, and not read from the server since: a page still showing one does not put it back */
+const gone = new Set<string>();
+/** the server gave the owner this article */
+export function articleRead(id: string): void {
+  gone.delete(id);
+  if (!outOfRound || !offlineOn()) return;
+  outOfRound = false;
+  round = rejoin().catch(() => undefined);
+}
 /** the article is gone (deleted, skipped) */
 export async function dropArticle(id: string): Promise<void> {
+  gone.add(id);
   if (offlineOn()) await within("readwrite", async (s) => drop(s, id)).catch(() => {});
 }
 /** 文件 as the server listed it, asked at `askedAt`: those deleted elsewhere go */

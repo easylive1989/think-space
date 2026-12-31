@@ -80,7 +80,7 @@ function saveExpanded(ids: Set<string>) {
   try { localStorage.setItem(EXPANDED_KEY, JSON.stringify([...ids])); } catch { /* forgotten */ }
 }
 
-type Load = { state: "loading" } | { state: "missing"; trash?: TrashedNoticeInfo } | { state: "error" } | { state: "ready"; article: ArticleRecord };
+type Load = { state: "loading" } | { state: "missing"; trash?: TrashedNoticeInfo } | { state: "error"; offline: boolean } | { state: "ready"; article: ArticleRecord };
 
 /**
  * The reading area: the folder tree on the left, the article in the middle (read, or edited), its links and outline
@@ -226,7 +226,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
           navigate(`/inbox/read/${encodeURIComponent(wanted)}`, { replace: true });
           return;
         }
-        show(err instanceof ApiError && err.status === 404 ? { state: "missing", trash: trashNoticeOf(err) } : { state: "error" });
+        show(err instanceof ApiError && err.status === 404 ? { state: "missing", trash: trashNoticeOf(err) } : { state: "error", offline: err instanceof ApiError && err.code === "network" });
       },
     );
   }, [wanted]);
@@ -813,7 +813,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
             {articleId && load.state === "missing" && (load.trash
               ? <TrashedNotice id={articleId} notice={load.trash} onRestored={() => { reloadTree(); loadArticle(); }} />
               : <p className="muted">{t("reader.articleMissing")}</p>)}
-            {articleId && load.state === "error" && <KeptInstead key={articleId} id={articleId} onBack={() => loadArticle()}><p className="error">{t("reader.loadFailed")}</p></KeptInstead>}
+            {articleId && load.state === "error" && <KeptInstead key={articleId} id={articleId} offline={load.offline} onBack={() => loadArticle()}><p className="error">{t("reader.loadFailed")}</p></KeptInstead>}
             {article && historyOpen && !editing && !fixed && !__TRIAL__ ? (
               <LoadErrorBoundary><Suspense fallback={<Loading />}>
                 <ArticleHistory article={article} hasDraft={!!draft}

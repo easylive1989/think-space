@@ -1466,6 +1466,7 @@ export const en: Messages = {
   "offline.listTitle": "Offline reading · Think Space",
   "offline.toList": "‹ Offline articles",
   "offline.notHere": "This page isn't kept on this device, and opens once you're back online. These articles are kept here:",
+  "offline.notKept": "This opens once you're back online.",
   "offline.none": "No articles are kept on this device yet",
   "offline.noneHint": "Articles you open while online are kept here.",
   "offline.recent": "Recently read",

@@ -11,13 +11,14 @@ async function openPage() {
   return import("../src/offline/shelf");
 }
 type Page = Awaited<ReturnType<typeof openPage>>;
-const read = (id: string, more: object = {}) => ({ id, place: "docs" as const, title: `標題 ${id}`, html: `<p>${id} 的內文</p>`, highlights: [], ...more });
+const read = (id: string, more: object = {}) => ({ id, place: "docs" as const, title: `標題 ${id}`, version: 1, savedAt: Date.now(), html: `<p>${id} 的內文</p>`, highlights: [], ...more });
 const ids = async (page: Page) => (await page.keptArticles()).map((a) => a.id);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: START });
   indexedDB = new IDBFactory();
   localStorage.removeItem("think.offline");
+  localStorage.removeItem("think.offline.clear");
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -116,6 +117,54 @@ describe("the articles kept on this device", () => {
     expect((await ids(page)).sort()).toEqual(["b", "made-since", "mail"]);
     vi.setSystemTime(START + DAY + 1);
     expect((await ids(page)).sort()).toEqual(["b", "made-since"]);
+  });
+
+  it("are the newest version: a page open since before does not put its own back; nor one skipped meanwhile", async () => {
+    const page = await ownersPage();
+    await page.keepArticle(read("a", { version: 2, html: "新的" }));
+    await page.keepArticle(read("a", { version: 1, html: "舊的" }));
+    expect((await page.keptArticle("a"))?.html).toBe("新的");
+    await page.dropArticle("a");
+    await page.keepArticle(read("a", { version: 2 }));
+    expect(await ids(page)).toEqual([]);
+    page.articleRead("a");
+    await page.keepArticle(read("a", { version: 2 }));
+    expect(await ids(page)).toEqual(["a"]);
+  });
+
+  it("go on being kept by a page still open after another cleared them, but not after another signed out", async () => {
+    const page = await ownersPage();
+    const other = await openPage();
+    await other.turnOffline(true);
+    await page.keepArticle(read("a"));
+    expect(await ids(page)).toEqual([]);
+    page.articleRead("b");
+    await page.keepArticle(read("b"));
+    expect(await ids(page)).toEqual(["b"]);
+    await other.forgetShelf();
+    await page.keepArticle(read("a"));
+    page.articleRead("a");
+    await page.keepArticle(read("a"));
+    expect(await ids(page)).toEqual([]);
+  });
+
+  it("a clearing that failed is done before anything is shown the next time", async () => {
+    const page = await ownersPage();
+    await page.keepArticle(read("a"));
+    const broken = vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementation(() => { throw new Error("closed"); });
+    await page.forgetShelf();
+    broken.mockRestore();
+    const next = await openPage();
+    expect(await next.keptArticle("a")).toBeUndefined();
+    expect(await ids(next)).toEqual([]);
+    expect(localStorage.getItem("think.offline.clear")).toBeNull();
+  });
+
+  it("are read over a new connection when the browser dropped the one it had", async () => {
+    const page = await ownersPage();
+    await page.keepArticle(read("a"));
+    vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementationOnce(() => { throw new Error("closed"); });
+    expect(await ids(page)).toEqual(["a"]);
   });
 
   it("does without a device that keeps nothing", async () => {

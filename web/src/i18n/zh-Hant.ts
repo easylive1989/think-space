@@ -1479,6 +1479,7 @@ export const zhHant = {
   "offline.listTitle": "離線閱讀 · Think Space",
   "offline.toList": "‹ 離線文章",
   "offline.notHere": "這一頁沒有留在這台裝置，連上網路後才打得開。下面是留在這台裝置的文章。",
+  "offline.notKept": "這個要連上網路才打得開。",
   "offline.none": "這台裝置還沒有留下文章",
   "offline.noneHint": "連上網路時打開過的文章會留在這裡。",
   "offline.recent": "最近讀過的文章",

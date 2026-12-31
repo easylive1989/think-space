@@ -48,7 +48,7 @@ function measureTop(bar: HTMLDivElement | null) {
   return () => { watch.disconnect(); page.style.removeProperty("--inbox-top-h"); };
 }
 
-type Load = { state: "loading" } | { state: "missing" } | { state: "error" } | { state: "ready"; article: ArticleRecord };
+type Load = { state: "loading" } | { state: "missing" } | { state: "error"; offline: boolean } | { state: "ready"; article: ArticleRecord };
 
 const DAY_MS = 86_400_000;
 /** whole days until it leaves the inbox, unless it is kept in 文件 */
@@ -98,7 +98,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
           navigate(`/read/${encodeURIComponent(articleId)}`, { replace: true });
           return;
         }
-        if (!quietly) setLoad(err instanceof ApiError && err.status === 404 ? { state: "missing" } : { state: "error" });
+        if (!quietly) setLoad(err instanceof ApiError && err.status === 404 ? { state: "missing" } : { state: "error", offline: err instanceof ApiError && err.code === "network" });
       },
     );
   }, [articleId]);
@@ -201,7 +201,7 @@ function HeldArticle({ articleId }: { articleId: string }) {
   }
   if (load.state === "error" || !article) {
     return (
-      <KeptInstead id={articleId} onBack={() => fetchArticle(false)} page={(kept) => (
+      <KeptInstead id={articleId} offline={load.state === "error" && load.offline} onBack={() => fetchArticle(false)} page={(kept) => (
         <InboxPaper textSize={textSize}>
           <div className="inbox-article-top"><Link href={back} state={BACK} className="inbox-article-back" aria-label={t("reader.backToInbox")}>{t("reader.inboxBack")}</Link></div>
           {kept}
