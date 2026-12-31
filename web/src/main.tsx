@@ -9,6 +9,7 @@ import { sendLinksOutOfHomeScreenApp } from "./ui/home-screen-links";
 import { browserPage, browserWorker, takeOver } from "./trial/take-over";
 import { TrialUnsupported } from "./trial/TrialPages";
 import { followHistory } from "./shell/site-location";
+import { keepShell } from "./shell/service-worker";
 import { htmlLang } from "./i18n/locale";
 
 // the page's language (index.html says zh-Hant until here)
@@ -40,4 +41,5 @@ if (__TRIAL__) {
 } else {
   // no StrictMode: double mounting disturbs Excalidraw and the performance measurements (P1)
   root.render(<App />);
+  keepShell();
 }

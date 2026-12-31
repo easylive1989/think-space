@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useLocation } from "wouter";
+import { LoadErrorBoundary } from "../LoadErrorBoundary";
 import { lazyWithReload } from "../lazy-with-reload";
 import { AskMascot } from "../ai/AskMascot";
 import { t } from "../i18n";
@@ -76,9 +77,11 @@ export function AskLauncher() {
       <ReviewInvite className={`${placeOf(path)}${awayClass}`} style={shift} hidden={launch.open || launch.answered} />
       {launch.answered && <span className={`ask-fab-note${placeOf(path)}${awayClass}`} style={shift} role="status">{t("ask.answered")}</span>}
       {loaded && (
-        <Suspense fallback={null}>
-          <AskPage open={launch.open} want={launch.want} quote={launch.quote} here={hereOf(path)} onClose={closeAsk} onAnswered={askAnswered} />
-        </Suspense>
+        <LoadErrorBoundary onClose={() => { closeAsk(); setLoaded(false); }}>
+          <Suspense fallback={null}>
+            <AskPage open={launch.open} want={launch.want} quote={launch.quote} here={hereOf(path)} onClose={closeAsk} onAnswered={askAnswered} />
+          </Suspense>
+        </LoadErrorBoundary>
       )}
     </>
   );

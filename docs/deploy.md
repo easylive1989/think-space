@@ -94,6 +94,10 @@ e2e 測試在 GitHub Actions 也跑（`.github/workflows/e2e.yml`），但只回
 
 換回上一次成功的部署之前跑的那一版（記在 VPS 的 `.previous-tag`）。
 
+## 關掉 Service Worker
+
+網站的 Service Worker（[ADR 0140](adr/0140-offline-shell.md)）出問題時：把 `web/vite-service-worker.ts` 的 `ON` 改成 `false`，合併、部署。之後 `/sw.js` 是 `web/sw/let-go.js`，瀏覽器下次打開網站時會換成它：清掉留下的檔案、取消註冊、重新載入。回滾到 2026-12-31 以前的版本也會取消註冊，只是留下的程式檔不會清掉（裡面沒有使用者的內容）。
+
 ## 改了 `.env` 之後重啟
 
 ```bash
@@ -238,11 +242,11 @@ DNS 與 cloudflared 已經是 `*.thinkspace.page` 的萬用字元，不用動。
 
 直接刪掉 Pages 專案，訪客瀏覽器裡已經裝好的 Service Worker 還會繼續攔 `/api/*` 一陣子。所以：
 
-1. 讓試用版的網站只剩一支自我取消註冊的 `sw.js`：把 `web/public/sw.js`（正式站的那支）複製成一個空資料夾裡唯一的檔案，`npx wrangler pages deploy <資料夾> --project-name think-space-trial --branch main`。瀏覽器下次檢查更新時換成它、取消註冊、重新載入。之後不要再跑 `npm run deploy -w trial`。
+1. 讓試用版的網站只剩一支自我取消註冊的 `sw.js`：把 `web/sw/let-go.js` 複製成一個空資料夾裡唯一的檔案，檔名改成 `sw.js`，`npx wrangler pages deploy <資料夾> --project-name think-space-trial --branch main`。瀏覽器下次檢查更新時換成它、取消註冊、重新載入。之後不要再跑 `npm run deploy -w trial`。
 2. 放一段時間（至少一週）。
 3. 刪 Pages 專案與自訂網域（`try` 的 CNAME 一起刪，`try.thinkspace.page` 會回到 VPS 的萬用字元，那裡是和不存在一樣的 404）、把 landing page 的「先試試看」拿掉。
 
-正式站自己的 `/sw.js` 也是同一支（`web/public/sw.js`，`static-routes.ts` 送）：萬一試用版被部署到正式站的主機上，使用者的瀏覽器會自己恢復。
+正式站的 `/sw.js` 是它自己的 Service Worker（[ADR 0140](adr/0140-offline-shell.md)）：萬一試用版被部署到正式站的主機上，之後部署回來就會換成正式站的。
 
 ## 備份到 R2
 

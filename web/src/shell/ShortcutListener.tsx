@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { deviceStorage } from "../ui/device-storage";
+import { LoadErrorBoundary } from "../LoadErrorBoundary";
 import { lazyWithReload } from "../lazy-with-reload";
 import { mayLeave } from "./leave-guard";
 import { openSearch } from "./search-event";
@@ -77,7 +78,11 @@ export function Shortcuts() {
           ))}
         </div>
       )}
-      {helpOpen && <Suspense fallback={null}><ShortcutHelp onClose={() => setHelpOpen(false)} /></Suspense>}
+      {helpOpen && (
+        <LoadErrorBoundary onClose={() => setHelpOpen(false)}>
+          <Suspense fallback={null}><ShortcutHelp onClose={() => setHelpOpen(false)} /></Suspense>
+        </LoadErrorBoundary>
+      )}
     </>
   );
 }

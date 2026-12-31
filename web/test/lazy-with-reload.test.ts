@@ -10,23 +10,31 @@ class MemoryStorage {
   removeItem(k: string) { this.items.delete(k); }
 }
 const gone = () => Promise.reject(new TypeError("Failed to fetch dynamically imported module"));
+const there = async () => true;
 const settles = (p: Promise<unknown>) =>
   Promise.race([p.then(() => true, () => true), new Promise((r) => setTimeout(() => r(false), 20))]);
 
 describe("reloadOnChunkError", () => {
   it("reloads once when a chunk from an older deploy is gone", async () => {
     const reload = vi.fn(); const storage = new MemoryStorage();
-    const loading = reloadOnChunkError(gone, storage, reload)();
+    const loading = reloadOnChunkError(gone, storage, reload, there)();
     // the page is about to reload: keep showing the loading state instead of an error
     expect(await settles(loading)).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(storage.getItem("think.reloadedForChunk")).toBe("1");
   });
 
+  it("does not reload with no network: the page that is here would be gone", async () => {
+    const reload = vi.fn(); const storage = new MemoryStorage();
+    await expect(reloadOnChunkError(gone, storage, reload, async () => false)()).rejects.toThrow(/dynamically imported/);
+    expect(reload).not.toHaveBeenCalled();
+    expect(storage.getItem("think.reloadedForChunk")).toBeNull();
+  });
+
   it("gives up instead of reloading forever", async () => {
     const reload = vi.fn(); const storage = new MemoryStorage();
     storage.setItem("think.reloadedForChunk", "1");
-    await expect(reloadOnChunkError(gone, storage, reload)()).rejects.toThrow(/dynamically imported/);
+    await expect(reloadOnChunkError(gone, storage, reload, there)()).rejects.toThrow(/dynamically imported/);
     expect(reload).not.toHaveBeenCalled();
   });
 
@@ -41,7 +49,7 @@ describe("reloadOnChunkError", () => {
   it("hands the error on instead of reloading blindly when sessionStorage is unavailable", async () => {
     const reload = vi.fn();
     const broken = { getItem() { throw new Error("SecurityError"); }, setItem() { throw new Error("SecurityError"); }, removeItem() { throw new Error("SecurityError"); } };
-    await expect(reloadOnChunkError(gone, broken, reload)()).rejects.toThrow(/dynamically imported/);
+    await expect(reloadOnChunkError(gone, broken, reload, there)()).rejects.toThrow(/dynamically imported/);
     expect(reload).not.toHaveBeenCalled();
   });
 

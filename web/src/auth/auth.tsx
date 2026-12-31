@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import { change } from "../shell/transition";
 import { forgetKept } from "../ui/kept";
 import { hideSplash } from "../ui/splash";
@@ -7,6 +7,8 @@ import { hideSplash } from "../ui/splash";
 interface Auth {
   owner: boolean;
   loading: boolean;
+  /** the server could not be reached as the page opened, so who is looking is not known (pages/OfflinePage.tsx) */
+  offline: boolean;
   /** the trial's Service Worker answered (it says trial: true); always false off the trial */
   trial: boolean;
   /** the trial's data cannot be brought up to date: only 清空重來 is left */
@@ -35,6 +37,7 @@ const AuthContext = createContext<Auth | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [owner, setOwner] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
   const [trial, setTrial] = useState(false);
   const [dataOld, setDataOld] = useState(false);
 
@@ -42,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api.me().then((m) => {
       setOwner(m.owner);
       setTrial(!!m.trial); setDataOld(!!m.dataOld);
-    }).catch(() => setOwner(false)).finally(() => setLoading(false));
+    }).catch((err) => { setOwner(false); setOffline(err instanceof ApiError && err.code === "network"); }).finally(() => setLoading(false));
   }, []);
   // signed out (here, or seen as nobody): the lists kept in memory go once the pages that drew them have
   useEffect(() => { if (!owner) forgetKept(); }, [owner]);
@@ -52,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: Auth = {
     owner,
     loading,
+    offline,
     trial,
     dataOld,
     async login(password) {

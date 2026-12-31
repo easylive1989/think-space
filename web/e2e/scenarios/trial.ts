@@ -719,22 +719,20 @@ export async function run(h: Harness) {
     const credits = await open(e, s, "/licenses");
     for (const name of ["@sqlite.org/sqlite-wasm", "hono", "zod", "opencc-js"]) await visible(credits.getByText(name, { exact: true }).first());
 
-        // 14. the production site: no Service Worker, none of the trial's code or files; its /sw.js is one that lets go
+        // 14. the production site: none of the trial's code or files; its /sw.js is its own
     const prod = await profile();
     const prodPaths: string[] = [];
     prod.on("request", (r) => prodPaths.push(new URL(r.url()).pathname));
     const main = await prod.newPage();
     await main.goto(`${h.baseUrl}/`);
     await main.waitForFunction(() => !document.getElementById("splash"));
-    const workers = () => main.evaluate(() => navigator.serviceWorker.getRegistrations().then((r) => r.length));
-    equal(await workers(), 0, "no Service Worker on the production site");
-    equal(prodPaths.filter((p) => p === "/sw.js" || p.endsWith(".wasm") || p === "/trial-feeds.json"), [], "the trial's files");
+    equal(prodPaths.filter((p) => p.endsWith(".wasm") || p === "/trial-feeds.json"), [], "the trial's files");
     const built = readdirSync(join(WEB, "dist/assets")).filter((f) => f.endsWith(".js"))
       .filter((f) => /api\/trial\/reset|think\.trial\.reloaded|site-only/.test(readFileSync(join(WEB, "dist/assets", f), "utf8")));
     equal(built, [], "the trial's code in the production build");
-    // the trial's worker, served here by mistake, is replaced by this one, which lets go
-    await main.evaluate(() => navigator.serviceWorker.register("/sw.js").then(() => undefined));
-    await eventually(workers, 0, "the mistaken worker let go");
+    // (the trial's worker, served here by mistake, is replaced by the site's own, which answers no API)
+    equal((await (await fetch(`${h.baseUrl}/sw.js`)).text()).includes("/api/trial/build"), false, "the site's /sw.js is not the trial's");
+    equal(readFileSync(join(site, "index.html"), "utf8").includes("think-service-worker"), false, "the trial does not ask for the site's worker");
 
     // 1 (again). nothing in all of it reached a server's API but the other site's own fetch (no Service Worker sees a
     // request another site's page makes, and Pages has no API to answer it)

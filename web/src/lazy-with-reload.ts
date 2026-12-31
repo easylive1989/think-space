@@ -13,6 +13,9 @@ function safeSessionStorage(): Store {
   }
 }
 
+/** whether the server answers at all (the browser's own onLine also says yes on a network that leads nowhere) */
+const siteReachable = () => fetch("/api/auth/me", { cache: "no-store" }).then(() => true, () => false);
+
 /**
  * A tab opened before a deploy asks for chunks the new build no longer has. Reload once to pick up
  * the new build (and keep showing the loading state meanwhile); a second failure is a real error.
@@ -21,12 +24,15 @@ export function reloadOnChunkError<T>(
   load: () => Promise<{ default: T }>,
   storage: Store = safeSessionStorage(),
   reload: () => void = () => window.location.reload(),
+  reachable: () => Promise<boolean> = siteReachable,
 ): () => Promise<{ default: T }> {
   return async () => {
     let mod: { default: T };
     try {
       mod = await load();
     } catch (err) {
+      // no deploy but no network: a reload would only take away the page that is here
+      if (!(await reachable())) throw err;
       // without a place to remember the reload (storage blocked), reloading could loop: show the error instead
       let reloadedBefore = true;
       try {

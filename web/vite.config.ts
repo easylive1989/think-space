@@ -5,6 +5,7 @@ import { CONTENT_SECURITY_POLICY, REFERRER_POLICY } from "../shared/src/csp";
 import { pdfjsAssets } from "./vite-pdfjs-assets";
 import { webManifest } from "./vite-web-manifest";
 import { licenses } from "./vite-licenses";
+import { serviceWorker } from "./vite-service-worker";
 import { siteVersion } from "./vite-version";
 import { TRIAL_WORKER_PACKAGES } from "../trial/src/worker-packages";
 
@@ -13,9 +14,10 @@ const apiTarget = process.env.API_TARGET ?? "http://localhost:8787";
 const proxy = Object.fromEntries(["/api", "/mcp", "/.well-known"].map((path) => [path, { target: apiTarget, changeOrigin: false }]));
 
 export default defineConfig(({ mode }) => ({
-  // the trial (vite build --mode trial, from trial/scripts/build-site.mjs) is not an app to add to the home screen; its
+  // the trial (vite build --mode trial, from trial/scripts/build-site.mjs) is not an app to add to the home screen and has a
+  // Service Worker of its own; its
   // licenses page credits what its Service Worker brings too
-  plugins: mode === "trial" ? [react(), pdfjsAssets(), licenses(TRIAL_WORKER_PACKAGES)] : [react(), pdfjsAssets(), webManifest(), licenses()],
+  plugins: mode === "trial" ? [react(), pdfjsAssets(), licenses(TRIAL_WORKER_PACKAGES)] : [react(), pdfjsAssets(), webManifest(), serviceWorker(), licenses()],
   // a literal in every module, so what only the trial has (or only the site has) is dropped from the other build
   define: { __TRIAL__: JSON.stringify(mode === "trial"), __VERSION__: JSON.stringify(siteVersion()) },
   server: { proxy },

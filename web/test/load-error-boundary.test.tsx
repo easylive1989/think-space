@@ -18,6 +18,15 @@ describe("LoadErrorBoundary", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("says it in a notice that closes, for what opens over a page", () => {
+    const close = vi.fn();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<LoadErrorBoundary onClose={close}><Broken /></LoadErrorBoundary>);
+    expect(screen.getByRole("alert").textContent).toContain("載入失敗，請檢查網路後重新載入");
+    fireEvent.click(screen.getByRole("button", { name: "關閉" }));
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it("renders its children when nothing fails", () => {
     render(<LoadErrorBoundary><p>畫布</p></LoadErrorBoundary>);
     expect(screen.getByText("畫布")).toBeTruthy();
