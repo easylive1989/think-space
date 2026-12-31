@@ -31,10 +31,10 @@ function worker(network: Record<string, string>, had: string[] = []) {
     addEventListener: (type: string, listener: (event: any) => void) => { on[type] = listener; },
   };
   const source = readFileSync(join(import.meta.dirname, "../sw/site.js"), "utf8").replace("__SHELL__", JSON.stringify(SHELL));
-  runInNewContext(source, { self, URL, fetch: fetched, caches: { open, keys: async () => [...caches.keys()], delete: async (name: string) => caches.delete(name) } });
-  const wait = async (type: string) => { let work: Promise<unknown> = Promise.resolve(); on[type]!({ waitUntil: (w: Promise<unknown>) => { work = w; } }); await work; };
+  runInNewContext(source, { self, URL, URLPattern: class { constructor(public pattern: object) {} }, fetch: fetched, caches: { open, keys: async () => [...caches.keys()], delete: async (name: string) => caches.delete(name) } });
+  const wait = async (type: string) => { let work: Promise<unknown> = Promise.resolve(); on[type]!({ ...(made.routes && { addRoutes: async (rules: object[]) => { made.routes!.push(...rules); } }), waitUntil: (w: Promise<unknown>) => { work = w; } }); await work; };
   const made = {
-    broken: false, caches, network, skipWaiting: self.skipWaiting,
+    broken: false, routes: [] as object[] | null, caches, network, skipWaiting: self.skipWaiting,
     install: () => wait("install"), activate: () => wait("activate"),
     /** what it answers, or "left" when it leaves the request to the browser */
     async ask(path: string, request: { mode?: string; destination?: string; method?: string } = {}): Promise<string> {
@@ -68,6 +68,16 @@ describe("the site's Service Worker", () => {
     expect(await w.ask("/embed/x", { destination: "iframe" })).toBe("left");
     expect(await w.ask("/login", { method: "POST" })).toBe("left");
     expect(await w.ask("/assets/other-1.js", { mode: "cors", destination: "script" })).toBe("left");
+  });
+
+  it("has the browser keep the API from it, and is not installed where the browser cannot", async () => {
+    const w = worker(site());
+    await w.install();
+    expect(w.routes).toEqual([{ condition: { urlPattern: { pattern: { pathname: "/api/*" } } }, source: "network" }]);
+    const old = worker(site());
+    old.routes = null;
+    await expect(old.install()).rejects.toThrow(/no static routes/);
+    expect([...old.caches.keys()]).toEqual([]);
   });
 
   it("asks the server when what is kept cannot be read", async () => {

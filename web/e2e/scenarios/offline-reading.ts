@@ -90,6 +90,22 @@ export async function run(h: Harness) {
     equal(door.asked.filter((a) => a.includes("/api/auth/handoff")), ["GET /api/auth/handoff?code=made-up"], "asked for once");
     await signIn.close();
 
+    // what a page saves as it goes away gets there with the worker at work too, just started or not
+    const leaving = await page.context().newPage();
+    const cdp = await page.context().newCDPSession(leaving);
+    await cdp.send("ServiceWorker.enable");
+    for (let i = 0; i < 6; i++) {
+      await leaving.goto(`${door.url}/read/${id}`);
+      equal(await leaving.evaluate(() => !!navigator.serviceWorker.controller), true, "the worker has this page");
+      await leaving.evaluate((n) => window.addEventListener("pagehide", () => {
+        void fetch(`/api/articles/leaving-${n}`, { method: "PATCH", keepalive: true, headers: { "content-type": "application/json" }, body: "{}" });
+      }), i);
+      if (i % 2) await cdp.send("ServiceWorker.stopAllWorkers");
+      await leaving.reload();
+    }
+    await eventually(async () => door.asked.filter((a) => a.startsWith("PATCH /api/articles/leaving-")).length, 6, "every save on the way out");
+    await leaving.close();
+
     // the page that is open stays, with what is on it
     await door.shut();
     // (also when something of it is not here yet: 問 AI says so in a notice, over the article)

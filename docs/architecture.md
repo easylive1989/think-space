@@ -62,7 +62,7 @@
 ## 網頁的安全
 
 - 網站 CSP（`shared/src/csp.ts`）：`script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'`。不要加 inline script 或 `eval`。
-- Service Worker（`web/sw/site.js`，[ADR 0140](adr/0140-offline-shell.md)）只留網站自己的程式，不碰 `/api/*`；一般的請求照舊到伺服器。
+- Service Worker（`web/sw/site.js`，[ADR 0140](adr/0140-offline-shell.md)）只留網站自己的程式，`/api/*` 用靜態路由直接到伺服器，不要改成只在 fetch 事件裡不處理：離開頁面時的存檔會不見。
 - 使用者給的 HTML（HTML 文章、書籤、剪輯）一律在伺服器用白名單重建清過；互動頁在沒有 `allow-same-origin` 的 sandbox 與自己的 CSP 裡；文章的 markdown 經 DOMPurify。
 - 登入：session 是無狀態的 HMAC token（`auth/session.ts`，https 上是 `__Host-` cookie），「登出所有裝置」bump `session.epoch`；`/api/*` 的非 GET 請求帶別的 `Origin` 一律 403 `bad_origin`（`http/same-origin.ts`）；改登入方式、API token、匯出只收 session cookie（`requireSession`）。
 

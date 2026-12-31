@@ -8,6 +8,12 @@ const FILES = new Set(SHELL.files);
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
+    // The API never comes through here, by a rule the browser keeps itself. Leaving it alone in the fetch listener is
+    // not enough: what a page saves as it goes away (keepalive) is then lost, since the page is gone before the worker
+    // has said so. A browser without such rules (Safari before 27, Chrome before 123) gets no worker: it does not open
+    // offline, and loses nothing.
+    if (!event.addRoutes) throw new Error("no static routes in this browser");
+    await event.addRoutes([{ condition: { urlPattern: new URLPattern({ pathname: "/api/*" }) }, source: "network" }]);
     // all of one build or nothing: a deploy in between leaves the page and its files of two builds, and the browser
     // tries again at a later visit, with the worker it had until then
     const page = await fetch("/", { cache: "no-store" });
