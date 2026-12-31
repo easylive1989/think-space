@@ -52,6 +52,7 @@ export async function run(h: Harness) {
     await settled(page);
     await page.goto(`${door.url}/settings/reading`);
     await visible(page.getByText(/留了 51 篇（1 篇是你留的）/));
+    await page.getByText(/圖片最多 200 MB/).scrollIntoViewIfNeeded();
     await shot(page, "offline-hold-settings");
     await door.shut();
     await page.goto(`${door.url}/`);
