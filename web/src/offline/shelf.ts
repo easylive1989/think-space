@@ -17,11 +17,17 @@ const DB_NAME = "think-offline";
 const LIST = "articles";
 /** each article's words, read only to read it */
 const TEXTS = "texts";
+/** the site's pictures in them, each once: how big, and (apart, read only to draw it) the picture */
+const IMAGES = "images";
+const IMAGE_DATA = "imageData";
+const ALL = [LIST, TEXTS, IMAGES, IMAGE_DATA, "meta"] as const;
 /** `round`: which clearing it is after; `reached`: when the server last answered the owner */
 const META = "meta";
 
 /** how many of the articles read last are kept */
 export const KEPT_MAX = 50;
+/** how much their pictures may take; past it, those of the article read longest ago go first */
+export const IMAGES_MAX = 200 * 1024 * 1024;
 /** as long as a session lasts (server: SESSION_TTL) */
 export const KEEP_DAYS = 30;
 const KEEP_MS = KEEP_DAYS * 86_400_000;
@@ -39,7 +45,10 @@ export interface KeptArticle {
   /** an article of the inbox: when it leaves the inbox, and this device */
   until?: number;
   bytes: number;
+  /** the site's pictures in it (absent: kept before pictures were) */
+  images?: string[];
 }
+interface KeptImage { id: string; bytes: number }
 /** what of it is kept to be read: the page as it was drawn (cards/markdown.ts cleaned it) */
 interface KeptWords {
   html: string;
@@ -49,7 +58,10 @@ interface KeptWords {
   summary?: string;
 }
 export type ArticleToKeep = Pick<KeptArticle, "id" | "place" | "title" | "version" | "savedAt" | "sourceUrl" | "until"> & KeptWords;
-export type KeptWhole = KeptArticle & KeptWords;
+export type KeptWhole = KeptArticle & KeptWords & {
+  /** its pictures that are here, by id */
+  pictures: ReadonlyMap<string, Blob>;
+};
 
 /** the owner turned 離線閱讀 on, on this device; never in the trial, which has a Service Worker of its own */
 export const offlineOn = (): boolean => {
@@ -72,11 +84,10 @@ function open(): Promise<IDBDatabase> {
   opened ??= new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === "undefined") return reject(new Error("no IndexedDB here"));
     let request: IDBOpenDBRequest;
-    try { request = indexedDB.open(DB_NAME, 1); } catch (err) { return reject(err); }
+    try { request = indexedDB.open(DB_NAME, 2); } catch (err) { return reject(err); }
     request.onupgradeneeded = () => {
-      request.result.createObjectStore(LIST, { keyPath: "id" });
-      request.result.createObjectStore(TEXTS);
-      request.result.createObjectStore(META);
+      const there = request.result.objectStoreNames;
+      for (const name of ALL) if (!there.contains(name)) request.result.createObjectStore(name, name === LIST || name === IMAGES ? { keyPath: "id" } : undefined);
     };
     request.onsuccess = () => {
       request.result.onversionchange = () => { request.result.close(); opened = null; };
@@ -89,25 +100,34 @@ function open(): Promise<IDBDatabase> {
   opened.catch(() => { opened = null; });
   return opened;
 }
-type Stores = Record<typeof LIST | typeof TEXTS | typeof META, IDBObjectStore>;
+type Stores = Record<(typeof ALL)[number], IDBObjectStore>;
 /** one transaction over all of it: what is checked in it holds for what is written */
 async function within<T>(mode: IDBTransactionMode, work: (s: Stores) => Promise<T>): Promise<T> {
   if (mustClear()) await clear();
   return transaction(mode, work);
 }
 async function transaction<T>(mode: IDBTransactionMode, work: (s: Stores) => Promise<T>): Promise<T> {
-  const begin = async () => (await open()).transaction([LIST, TEXTS, META], mode);
+  const begin = async () => (await open()).transaction([...ALL], mode);
   // a connection the browser dropped (an app put away on a phone) says so only when it is used: a new one, once
   const tx = await begin().catch(() => { opened = null; return begin(); });
   const finished = done(tx);
   finished.catch(() => {});
-  const result = await work({ [LIST]: tx.objectStore(LIST), [TEXTS]: tx.objectStore(TEXTS), [META]: tx.objectStore(META) } as Stores);
+  const result = await work(Object.fromEntries(ALL.map((name) => [name, tx.objectStore(name)])) as Stores);
   await finished;
   return result;
 }
 const list = (s: Stores) => asPromise<KeptArticle[]>(s.articles.getAll());
 const drop = (s: Stores, id: string) => { s.articles.delete(id); s.texts.delete(id); };
-const empty = (s: Stores) => { s.articles.clear(); s.texts.clear(); s.meta.clear(); };
+const empty = (s: Stores) => { for (const name of ALL) s[name].clear(); };
+const images = (s: Stores) => asPromise<KeptImage[]>(s.images.getAll());
+const dropImage = (s: Stores, id: string) => { s.images.delete(id); s.imageData.delete(id); };
+/** the pictures no article here has any more go */
+async function sweepImages(s: Stores, articles: readonly KeptArticle[]): Promise<KeptImage[]> {
+  const used = new Set(articles.flatMap((a) => a.images ?? []));
+  const all = await images(s);
+  for (const i of all) if (!used.has(i.id)) dropImage(s, i.id);
+  return all.filter((i) => used.has(i.id));
+}
 
 const mustClear = () => { try { return deviceStorage()?.getItem(CLEAR) === "1"; } catch { return false; } };
 /** empties it, remembered until it is done: one that fails is done before anything else the next time */
@@ -166,12 +186,64 @@ export async function turnOffline(on: boolean): Promise<void> {
 }
 
 /** what is over the limits goes: out of the inbox by now, or read longest ago */
-function trim(s: Stores, all: KeptArticle[]): KeptArticle[] {
+async function trim(s: Stores, all: KeptArticle[]): Promise<KeptArticle[]> {
   const now = Date.now();
   const stays = all.filter((a) => a.until === undefined || a.until > now).sort((a, b) => b.readAt - a.readAt).slice(0, KEPT_MAX);
   const ids = new Set(stays.map((a) => a.id));
   for (const a of all) if (!ids.has(a.id)) drop(s, a.id);
+  if (stays.length < all.length) await sweepImages(s, stays);
   return stays;
+}
+
+/** the address of one of the site's own pictures (server: file-routes.ts) */
+export const SITE_IMAGE = /\/api\/files\/([A-Za-z0-9_-]{1,64})\/display/g;
+const siteImages = (html: string) => [...new Set([...html.matchAll(SITE_IMAGE)].map((m) => m[1]!))];
+
+/**
+ * Keeps an article's pictures, one after another (the browser mostly has them, having drawn them). One there is no
+ * room for, with only pictures of articles read since beside it, is left out.
+ */
+async function keepImages(article: string, wanted: readonly string[], mine: string): Promise<void> {
+  if (!wanted.length) return;
+  const here = new Set((await within("readonly", images)).map((i) => i.id));
+  for (const id of wanted) {
+    if (here.has(id)) continue;
+    let data: ArrayBuffer, type: string;
+    try {
+      const res = await fetch(`/api/files/${id}/display`, { credentials: "same-origin" });
+      type = res.headers.get("content-type") ?? "";
+      if (!res.ok || !type.startsWith("image/")) continue;
+      data = await res.arrayBuffer();
+    } catch { return; /* the network went: the next time it is read */ }
+    const bytes = data.byteLength;
+    const goesOn = await within("readwrite", async (s) => {
+      const all = await list(s);
+      const owner = all.find((a) => a.id === article);
+      if (await asPromise(s.meta.get("round")) !== mine || !owner?.images?.includes(id)) return false;
+      if (!(await makeRoom(s, all, owner, bytes))) return true;
+      s.images.put({ id, bytes } satisfies KeptImage);
+      s.imageData.put({ type, data }, id);
+      return true;
+    });
+    if (!goesOn) return;
+  }
+}
+/** lets pictures go until `bytes` more fit, those of the articles read longest ago first; false when they do not */
+async function makeRoom(s: Stores, all: readonly KeptArticle[], owner: KeptArticle, bytes: number): Promise<boolean> {
+  const here = new Map((await sweepImages(s, all)).map((i) => [i.id, i.bytes]));
+  let total = bytes + [...here.values()].reduce((n, b) => n + b, 0);
+  const newestFirst = all.filter((a) => a.id !== owner.id).sort((a, b) => b.readAt - a.readAt);
+  while (total > IMAGES_MAX && newestFirst.length) {
+    const oldest = newestFirst.pop()!;
+    const stillUsed = new Set([owner, ...newestFirst].flatMap((a) => a.images ?? []));
+    for (const id of oldest.images ?? []) {
+      if (stillUsed.has(id) || !here.has(id)) continue;
+      dropImage(s, id);
+      total -= here.get(id)!;
+      here.delete(id);
+    }
+  }
+  return total <= IMAGES_MAX;
 }
 
 /** keeps an article just read (again: as it is now) */
@@ -182,6 +254,7 @@ export async function keepArticle({ html, format, highlights, summary, ...about 
   const now = Date.now();
   const words: KeptWords = { html, highlights, ...(format && { format }), ...(summary && { summary }) };
   const bytes = new Blob([JSON.stringify(words)]).size;
+  const wanted = siteImages(html);
   try {
     await within("readwrite", async (s) => {
       if (await asPromise(s.meta.get("round")) !== mine) { outOfRound = true; return; }
@@ -189,10 +262,12 @@ export async function keepArticle({ html, format, highlights, summary, ...about 
       const had = await asPromise<KeptArticle | undefined>(s.articles.get(about.id));
       if (had && had.version > about.version) return;
       s.meta.put(now, "reached");
-      s.articles.put({ ...about, readAt: now, bytes } satisfies KeptArticle);
+      s.articles.put({ ...about, readAt: now, bytes, images: wanted } satisfies KeptArticle);
       s.texts.put(words, about.id);
-      trim(s, await list(s));
+      const left = await trim(s, await list(s));
+      if (had?.images?.some((id) => !wanted.includes(id))) await sweepImages(s, left);
     });
+    await keepImages(about.id, wanted, mine);
   } catch { /* no room, or a device that keeps nothing: the article is read all the same */ }
 }
 
@@ -210,12 +285,21 @@ export async function keptArticles(): Promise<KeptArticle[]> {
 export async function keptArticle(id: string): Promise<KeptWhole | undefined> {
   const about = (await keptArticles()).find((a) => a.id === id);
   if (!about) return undefined;
-  const words = await within("readonly", (s) => asPromise<KeptWords | undefined>(s.texts.get(id))).catch(() => undefined);
-  return words && { ...about, ...words };
+  return within("readonly", async (s) => {
+    const words = await asPromise<KeptWords | undefined>(s.texts.get(id));
+    if (!words) return undefined;
+    const pictures = new Map<string, Blob>();
+    for (const image of about.images ?? []) {
+      const kept = await asPromise<{ type: string; data: ArrayBuffer } | undefined>(s.imageData.get(image));
+      if (kept) pictures.set(image, new Blob([kept.data], { type: kept.type }));
+    }
+    return { ...about, ...words, pictures };
+  }).catch(() => undefined);
 }
 export async function shelfUse(): Promise<{ count: number; bytes: number }> {
   const all = await keptArticles();
-  return { count: all.length, bytes: all.reduce((n, a) => n + a.bytes, 0) };
+  const pictures = all.length ? await within("readonly", images).catch(() => []) : [];
+  return { count: all.length, bytes: [...all, ...pictures].reduce((n, a) => n + a.bytes, 0) };
 }
 
 /** one kept here is read, with no network */
@@ -237,13 +321,17 @@ export function articleRead(id: string): void {
 /** the article is gone (deleted, skipped) */
 export async function dropArticle(id: string): Promise<void> {
   gone.add(id);
-  if (offlineOn()) await within("readwrite", async (s) => drop(s, id)).catch(() => {});
+  if (offlineOn()) await within("readwrite", async (s) => { drop(s, id); await sweepImages(s, await list(s)); }).catch(() => {});
 }
 /** 文件 as the server listed it, asked at `askedAt`: those deleted elsewhere go */
 export async function stillInDocs(ids: readonly string[], askedAt: number): Promise<void> {
   if (!offlineOn()) return;
   const there = new Set(ids);
   await within("readwrite", async (s) => {
-    for (const a of await list(s)) if (a.place === "docs" && a.savedAt < askedAt && !there.has(a.id)) drop(s, a.id);
+    const all = await list(s);
+    const left = all.filter((a) => a.place !== "docs" || a.savedAt >= askedAt || there.has(a.id));
+    if (left.length === all.length) return;
+    for (const a of all) if (!left.includes(a)) drop(s, a.id);
+    await sweepImages(s, left);
   }).catch(() => {});
 }

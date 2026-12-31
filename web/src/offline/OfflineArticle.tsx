@@ -6,18 +6,19 @@ import { formatTime } from "../i18n/format";
 import { t } from "../i18n";
 import { BriefText } from "../reader/BriefText";
 import { HtmlPage } from "../reader/HtmlArticleView";
-import type { KeptWhole } from "./shelf";
+import { SITE_IMAGE, type KeptWhole } from "./shelf";
 
 export const savedTime = (at: number) => formatTime(at, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** in an HTML article's frame, where the site's styles do not reach */
 const FRAMED = "display:flex;align-items:center;justify-content:center;min-height:72px;margin:8px 0;padding:0 12px;border:1px dashed currentColor;opacity:.6;font:13px sans-serif";
 
-/** what the article shows from a server (its pictures, videos, boards) as gray boxes that say so */
+/** what the article shows from a server (videos, boards, pictures not on this device) as gray boxes that say so */
 export function withoutTheServers(html: string, framed = false): string {
   const page = document.createElement("template");
   page.innerHTML = html;
   for (const el of page.content.querySelectorAll("img, video, iframe, .board-embed")) {
+    if (/^(blob|data):/.test(el.getAttribute("src") ?? "")) continue;
     const box = document.createElement("span");
     box.className = "media-gone";
     if (framed) box.setAttribute("style", FRAMED);
@@ -38,7 +39,14 @@ export function OfflineArticle({ article, onLatest }: {
 }) {
   const [, navigate] = useLocation();
   const body = useRef<HTMLDivElement>(null);
-  const html = useMemo(() => withoutTheServers(article.html, article.format === "html"), [article]);
+  // this device's copies of its pictures, for as long as it is shown
+  const [html, setHtml] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const urls = new Map([...article.pictures].map(([id, picture]) => [id, URL.createObjectURL(picture)]));
+    const own = article.html.replace(SITE_IMAGE, (address, id: string) => urls.get(id) ?? address);
+    setHtml(withoutTheServers(own, article.format === "html"));
+    return () => { for (const url of urls.values()) URL.revokeObjectURL(url); };
+  }, [article]);
   const painter = useMemo(() => createPainter(), []);
   useEffect(() => () => painter.clear(), [painter]);
   useLayoutEffect(() => {
@@ -76,7 +84,7 @@ export function OfflineArticle({ article, onLatest }: {
           <BriefText text={article.summary} />
         </section>
       )}
-      {article.format === "html"
+      {html === null ? null : article.format === "html"
         ? <HtmlPage title={article.title} body={html} />
         : <div ref={body} className="article-body" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />}
       {saying && <div className="toast" role="status">{t("offline.notKept")}</div>}

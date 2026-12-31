@@ -410,6 +410,7 @@ a:hover { color: var(--accent-hover); }
 .offline-list li a:hover { background: var(--bg-hover); }
 .offline-list li b { font-size: var(--text-base); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .offline-list li small { font-size: var(--text-sm); color: var(--muted); }
+.offline-article .article-body img { cursor: auto; }
 .offline-article .media-gone { min-height: 72px; padding: 0 12px; }
 .visitor-login { margin-top: 20px; font-size: var(--text-sm); color: var(--muted); }
 .stack { display: flex; flex-direction: column; gap: 12px; }

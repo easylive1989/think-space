@@ -180,7 +180,7 @@ describe("待辦", () => {
     mocks.changeTodo.mockResolvedValueOnce(todo("b", "乙", { state: "done", version: 2, endedAt: 5 }));
     fireEvent.click(button);
     const undo = within(await screen.findByRole("status")).getByRole("button", { name: "復原" });
-    expect(card("甲").contains(document.activeElement)).toBe(true);
+    await waitFor(() => expect(card("甲").contains(document.activeElement)).toBe(true));
     undo.focus();
     mocks.changeTodo.mockResolvedValueOnce(todo("b", "乙", { version: 3 }));
     fireEvent.click(undo);

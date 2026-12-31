@@ -180,4 +180,53 @@ describe("the articles kept on this device", () => {
     expect(page.offlineOn()).toBe(false);
     vi.unstubAllGlobals();
   });
+
+  describe("their pictures", () => {
+    const image = (id: string) => `<img src="/api/files/${id}/display">`;
+    const served = vi.fn();
+    beforeEach(() => {
+      served.mockReset().mockImplementation(async (url: string) => new Response(new Uint8Array(1000), { headers: { "content-type": url.includes("not-a-picture") ? "text/html" : "image/webp" } }));
+      vi.stubGlobal("fetch", served);
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+    const has = async (page: Page, id: string) => [...(await page.keptArticle(id))!.pictures.keys()].sort();
+    /** makes a picture there count as this big */
+    const swell = async (id: string, bytes: number) => {
+      const db = await new Promise<IDBDatabase>((ok) => { const r = indexedDB.open("think-offline"); r.onsuccess = () => ok(r.result); });
+      await new Promise((ok) => { const tx = db.transaction("images", "readwrite"); tx.objectStore("images").put({ id, bytes }); tx.oncomplete = ok; });
+      db.close();
+    };
+
+    it("are the site's own, each asked for once, and go with the last article that has them", async () => {
+      const page = await ownersPage();
+      await page.keepArticle(read("a", { html: `${image("p1")}${image("p2")}${image("p1")}${image("not-a-picture")}<img src="https://x.example/a.png">` }));
+      await page.keepArticle(read("b", { html: image("p2") }));
+      expect(served.mock.calls.map(([url]) => url)).toEqual(["/api/files/p1/display", "/api/files/p2/display", "/api/files/not-a-picture/display"]);
+      expect(await has(page, "a")).toEqual(["p1", "p2"]);
+      expect((await page.shelfUse()).bytes).toBeGreaterThan(2000);
+      await page.dropArticle("a");
+      expect(await has(page, "b")).toEqual(["p2"]);
+      await page.keepArticle(read("b", { html: "<p>沒有圖了</p>", version: 2 }));
+      expect((await page.shelfUse()).bytes).toBeLessThan(1000);
+    });
+
+    it("past the limit, go from the article read longest ago first; its words stay", async () => {
+      const page = await ownersPage();
+      for (const [i, id] of ["a", "b"].entries()) { vi.setSystemTime(START + i); await page.keepArticle(read(id, { html: image(`p-${id}`) })); await swell(`p-${id}`, 100 * 1024 * 1024 - 500); }
+      vi.setSystemTime(START + 10);
+      await page.keepArticle(read("c", { html: image("p-c") }));
+      expect([await has(page, "a"), await has(page, "b"), await has(page, "c")]).toEqual([["p-a"], ["p-b"], ["p-c"]]);
+      vi.setSystemTime(START + 11);
+      await page.keepArticle(read("d", { html: image("p-d") }));
+      expect([await has(page, "a"), await has(page, "b"), await has(page, "d")]).toEqual([[], ["p-b"], ["p-d"]]);
+      expect((await page.keptArticle("a"))?.title).toBe("標題 a");
+    });
+
+    it("are not kept once signed out meanwhile", async () => {
+      const page = await ownersPage();
+      served.mockImplementation(async () => { await page.forgetShelf(); return new Response(new Uint8Array(9), { headers: { "content-type": "image/webp" } }); });
+      await page.keepArticle(read("a", { html: image("p1") }));
+      expect(await page.shelfUse()).toEqual({ count: 0, bytes: 0 });
+    });
+  });
 });

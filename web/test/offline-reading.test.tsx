@@ -98,6 +98,19 @@ describe("an article the server could not be asked for", () => {
     expect(await shelf.keptArticles()).toEqual([]);
   });
 
+  it("has the pictures this device kept, by addresses that go with the page", async () => {
+    const made = vi.fn(() => "blob:kept"), gone = vi.fn();
+    Object.assign(URL, { createObjectURL: made, revokeObjectURL: gone });
+    vi.stubGlobal("fetch", async () => new Response(new Uint8Array(9), { headers: { "content-type": "image/webp" } }));
+    await shelf.keepArticle({ id: "p", place: "docs", version: 1, savedAt: Date.now(), title: "有圖", html: '<p><img src="/api/files/pic/display" alt=""><img src="https://x.example/a.png"></p>', highlights: [] });
+    vi.unstubAllGlobals();
+    const { container } = render(<KeptInstead id="p" offline onBack={() => {}}>載入失敗</KeptInstead>);
+    await waitFor(() => expect([...container.querySelectorAll("img")].map((i) => i.getAttribute("src"))).toEqual(["blob:kept"]));
+    expect(container.querySelectorAll(".media-gone")).toHaveLength(1);
+    cleanup();
+    expect(gone).toHaveBeenCalledWith("blob:kept");
+  });
+
   it("has a gray box for what only a server has", () => {
     const html = withoutTheServers('<p>字<img src="https://x.example/a.png"></p><video src="/api/videos/v"></video><iframe src="/api/pages/p"></iframe><div class="board-embed" data-board-embed="s"></div>');
     expect(html).not.toMatch(/src=|data-board-embed/);

@@ -1,28 +1,10 @@
 import type { Page } from "playwright-core";
 import { equal, eventually, gone, visible } from "../assert";
 import type { Harness } from "../harness";
-import { offline, settled, shot, siteDoor } from "../site-door";
+import { box, nothing, offline, onDevice, settled, shot, siteDoor, titles, turnOn } from "../site-door";
 
 const DAY = 86_400_000;
 
-/** everything on the device this feature keeps, as someone looking through the browser would find it; null: no database at all */
-const onDevice = (page: Page) => page.evaluate(async () => {
-  if (!(await indexedDB.databases()).some((d) => d.name === "think-offline")) return null;
-  const db = await new Promise<IDBDatabase>((done, fail) => { const r = indexedDB.open("think-offline"); r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
-  const out: Record<string, unknown[]> = {};
-  for (const name of db.objectStoreNames) out[name] = await new Promise((done) => { const r = db.transaction(name).objectStore(name).getAll(); r.onsuccess = () => done(r.result); });
-  db.close();
-  return out as { articles: { id: string; title: string; readAt: number }[]; texts: unknown[]; meta: unknown[] };
-});
-const titles = async (page: Page) => (await onDevice(page))?.articles.map((a) => a.title).sort() ?? null;
-const nothing = async (page: Page) => { const d = await onDevice(page); return !d || Object.values(d).every((all) => all.length === 0); };
-
-const box = (page: Page) => page.getByRole("checkbox", { name: /沒有網路時也能讀/ });
-async function turnOn(page: Page, url: string) {
-  await page.goto(`${url}/settings/reading`);
-  await box(page).check();
-  await visible(page.getByText("這台裝置留了 0 篇"));
-}
 /** the words drawn as highlights on the page */
 const drawn = (page: Page) => page.evaluate(() => [...(CSS.highlights.get("think-hl-yellow") ?? [])].map((r) => r.toString()));
 

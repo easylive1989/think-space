@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
-import { KEEP_DAYS, KEPT_MAX, offlineOn, shelfUse, turnOffline } from "../offline/shelf";
+import { IMAGES_MAX, KEEP_DAYS, KEPT_MAX, offlineOn, shelfUse, turnOffline } from "../offline/shelf";
 import { sizeText } from "./backup-usage";
 
 /** how long a first visit's worker may take to be ready before this says the browser has none */
@@ -52,7 +52,7 @@ export function OfflineSettings() {
       <label className="settings-row">
         <div>
           <div className="settings-label">{t("offline.settingLabel")}</div>
-          <div className="settings-note muted">{t("offline.settingNote", { max: KEPT_MAX, days: KEEP_DAYS })}</div>
+          <div className="settings-note muted">{t("offline.settingNote", { max: KEPT_MAX, days: KEEP_DAYS, mb: IMAGES_MAX / (1024 * 1024) })}</div>
         </div>
         <input type="checkbox" checked={on} disabled={busy || (!opens && !on)} onChange={(e) => void turn(e.target.checked)} />
       </label>
