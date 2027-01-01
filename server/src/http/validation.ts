@@ -206,6 +206,7 @@ const elementInput = z.object({
 
 const coordinate = z.number().finite().min(-1e7).max(1e7);
 export const placeCardBody = z.object({ from: elementId, center: z.object({ x: coordinate, y: coordinate }).optional() });
+export const placeArticleBody = z.object({ articleId: elementId });
 export const placeHighlightBody = z.object({ highlightId: elementId, center: z.object({ x: coordinate, y: coordinate }).optional() });
 
 export const saveBatchBody = z

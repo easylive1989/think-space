@@ -1,4 +1,4 @@
-import { buildCardCopy, DraftError, SpaceDraft, type CardPlacement, type SaveBatch, type SaveResult } from "@think/shared";
+import { articleCardOf, buildCardCopy, DraftError, placeArticleCard, SpaceDraft, type CardPlacement, type SaveBatch, type SaveResult } from "@think/shared";
 import { planArticleCards } from "../domain/article-card";
 import { planBoardCards } from "../domain/board-card";
 import { planPageCards } from "../domain/page-card";
@@ -57,6 +57,12 @@ export interface CanvasService {
    */
   place(spaceId: string, fromId: string, center?: { x: number; y: number }): PlacedCard;
   /**
+   * owner only (插入白板, an article's ⋯): a new 文章卡 of an article of 文件, to the right of what the space holds.
+   * Throws DomainError "space_not_found", "wrong_board_kind", "article_not_found" or "already_in_space" (one card of it
+   * is there).
+   */
+  placeArticle(spaceId: string, articleId: string): { elementId: string; revision: number };
+  /**
    * owner only: makes this space's copy of a shared card its own again; nothing else about it changes. Throws
    * DomainError "card_not_found" when the element is not live in this space.
    */
@@ -87,6 +93,8 @@ export function createCanvasService(deps: {
   now: () => number;
   /** a new shared card's id */
   newId: () => string;
+  /** a live article of 文件 */
+  isArticle: (id: string) => boolean;
   /** the live ones among these highlights, as their cards show them (domain/highlight-card) */
   quoteSources?: (highlightIds: readonly string[]) => ReadonlyMap<string, QuoteCardSource>;
 }): CanvasService {
@@ -226,6 +234,19 @@ export function createCanvasService(deps: {
         elements.addCopy(spaceId, copy, cardId, now);
         spaces.bumpRevision(spaceId);
         return { element: { ...copy, spaceId, version: 1, updatedAt: now, cardId }, revision: spaces.revision(spaceId)! };
+      });
+    },
+
+    placeArticle(spaceId, articleId) {
+      return uow.run(() => {
+        const space = spaces.get(spaceId);
+        if (!space) throw new DomainError("space_not_found");
+        if (space.kind) throw new DomainError("wrong_board_kind");
+        if (!deps.isArticle(articleId)) throw new DomainError("article_not_found");
+        const existing = elements.listInSpace(spaceId);
+        if (existing.some((e) => e.kind === "reading" && articleCardOf(e.data) === articleId)) throw new DomainError("already_in_space");
+        const card = placeArticleCard(articleId, { existing, after: elements.topIndex(spaceId) });
+        return { elementId: card.id, revision: saveIn(space, spaceId, { upserts: [card], deletes: [] }).revision };
       });
     },
 

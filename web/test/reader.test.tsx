@@ -318,7 +318,7 @@ describe("useArticleRelations", () => {
 
 describe("ArticleTop", () => {
   it("shows the folders it is in, and offers 編輯, with moving, the link and deleting under ⋯", () => {
-    const h = { onEdit: vi.fn(), onMove: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn() };
+    const h = { onEdit: vi.fn(), onMove: vi.fn(), onPlace: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn() };
     render(<ArticleTop path={["讀書筆記", "心理學"]} {...h} />);
     expect(screen.getByText("讀書筆記 › 心理學")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "編輯" }));
@@ -327,7 +327,7 @@ describe("ArticleTop", () => {
     expect(screen.queryByRole("button", { name: "刪除" })).toBeNull();
     const more = () => fireEvent.click(screen.getByRole("button", { name: "更多動作" }));
     more();
-    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["移到資料夾…", "來源網址…", "複製連結", "刪除"]);
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["移到資料夾…", "插入白板…", "來源網址…", "複製連結", "刪除"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "移到資料夾…" }));
     more();
     fireEvent.click(screen.getByRole("menuitem", { name: "來源網址…" }));
@@ -339,7 +339,7 @@ describe("ArticleTop", () => {
   });
 
   it("opens the tree and the side column (shown by the CSS where they are not beside the article), saying whether they are open", () => {
-    const h = { onEdit: vi.fn(), onMove: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn(), onTree: vi.fn(), onSide: vi.fn() };
+    const h = { onEdit: vi.fn(), onMove: vi.fn(), onPlace: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn(), onTree: vi.fn(), onSide: vi.fn() };
     render(<ArticleTop path={["讀書筆記"]} {...h} treeOpen={false} sideOpen />);
     const tree = screen.getByRole("button", { name: "目錄" });
     expect(tree.getAttribute("aria-expanded")).toBe("false");
@@ -352,23 +352,23 @@ describe("ArticleTop", () => {
 
   it("is one bar on a phone: 編輯 goes under ⋯, first", () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(max-width: 760px)" }));
-    const h = { onEdit: vi.fn(), onMove: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn() };
+    const h = { onEdit: vi.fn(), onMove: vi.fn(), onPlace: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn() };
     render(<ArticleTop path={[]} {...h} />);
     expect(screen.queryByRole("button", { name: "編輯" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "更多動作" }));
-    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["編輯", "移到資料夾…", "來源網址…", "複製連結", "刪除"]);
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["編輯", "移到資料夾…", "插入白板…", "來源網址…", "複製連結", "刪除"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "編輯" }));
     expect(h.onEdit).toHaveBeenCalledTimes(1);
   });
 
   it("has nothing about who can see it: everything is the owner's", () => {
-    const h = { onEdit: vi.fn(), onMove: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn() };
+    const h = { onEdit: vi.fn(), onMove: vi.fn(), onPlace: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn() };
     render(<ArticleTop path={[]} {...h} />);
     expect(screen.queryByRole("button", { name: /隱藏|公開/ })).toBeNull();
   });
 
   it("offers no 翻譯 at all: 文件 has no translation, only the inbox translates", () => {
-    const h = { onEdit: vi.fn(), onMove: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn() };
+    const h = { onEdit: vi.fn(), onMove: vi.fn(), onPlace: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn() };
     render(<ArticleTop path={[]} {...h} />);
     expect(screen.queryByRole("button", { name: "翻譯" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "更多動作" }));
@@ -376,25 +376,25 @@ describe("ArticleTop", () => {
   });
 
   it("says 未分類 for an article in no folder", () => {
-    render(<ArticleTop path={[]} onEdit={() => {}} onMove={() => {}} onSource={() => {}} onCopyLink={() => {}} onDelete={() => {}} />);
+    render(<ArticleTop path={[]} onEdit={() => {}} onMove={() => {}} onPlace={() => {}} onSource={() => {}} onCopyLink={() => {}} onDelete={() => {}} />);
     expect(screen.getByText("未分類")).toBeTruthy();
   });
 
   it("says nothing about where it is until the folders are known", () => {
-    render(<ArticleTop path={null} onEdit={() => {}} onMove={() => {}} onSource={() => {}} onCopyLink={() => {}} onDelete={() => {}} />);
+    render(<ArticleTop path={null} onEdit={() => {}} onMove={() => {}} onPlace={() => {}} onSource={() => {}} onCopyLink={() => {}} onDelete={() => {}} />);
     expect(document.querySelector(".article-path")!.textContent).toBe("");
   });
 
   it("works its ⋯ menu from the keyboard, handing focus back to the button", () => {
     const onCopyLink = vi.fn();
-    render(<ArticleTop path={[]} onEdit={() => {}} onMove={() => {}} onSource={() => {}} onCopyLink={onCopyLink} onDelete={() => {}} />);
+    render(<ArticleTop path={[]} onEdit={() => {}} onMove={() => {}} onPlace={() => {}} onSource={() => {}} onCopyLink={onCopyLink} onDelete={() => {}} />);
     const more = screen.getByRole("button", { name: "更多動作" });
     const focused = () => document.activeElement?.textContent;
     fireEvent.click(more);
     expect(screen.getByRole("menu", { name: "更多動作" })).toBeTruthy();
     expect(focused()).toBe("移到資料夾…");
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
-    expect(focused()).toBe("來源網址…");
+    expect(focused()).toBe("插入白板…");
     fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
     fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
     expect(focused()).toBe("刪除");

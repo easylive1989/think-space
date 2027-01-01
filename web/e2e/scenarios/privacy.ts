@@ -256,7 +256,7 @@ export async function run(h: Harness) {
     for (const path of reads) await refused("GET", path);
     for (const [method, path] of [
       ["POST", "/api/spaces"], ["PATCH", `/api/spaces/${H}`], ["DELETE", `/api/spaces/${H}`], ["PUT", `/api/spaces/${H}/elements`],
-      ["POST", `/api/spaces/${H}/cards`], ["POST", `/api/spaces/${H}/highlights`], ["POST", `/api/spaces/${H}/ai`],
+      ["POST", `/api/spaces/${H}/cards`], ["POST", `/api/spaces/${H}/highlights`], ["POST", `/api/spaces/${H}/articles`], ["POST", `/api/spaces/${MISSING}/articles`], ["POST", `/api/spaces/${H}/ai`],
       ["POST", `/api/articles/${noteId}/highlights`], ["POST", `/api/articles/${MISSING}/highlights`],
       ["POST", "/api/cards"], ["PATCH", `/api/cards/${sticky.id}`], ["DELETE", `/api/cards/${sticky.id}?base=1`],
       ["POST", "/api/articles"], ["PATCH", `/api/articles/${noteId}`], ["DELETE", `/api/articles/${noteId}`], ["PUT", `/api/articles/${noteId}/played`],

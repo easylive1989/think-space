@@ -237,6 +237,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
     loadArticle(true);
     setDrawer(null);
     setMoving(false);
+    setPlacing(false);
   }, [loadArticle]);
   useEffect(() => {
     setSideTab("backlinks");
@@ -797,7 +798,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
           {highlights.notice} <button type="button" className="link" onClick={highlights.dismiss}>{t("ui.close")}</button>
         </div>
       )}
-      {placing && article && <PlaceArticleDialog title={article.title} on={["職涯回顧"]} onClose={() => setPlacing(false)} />}
+      {placing && article && <PlaceArticleDialog articleId={article.id} title={article.title} onClose={() => setPlacing(false)} />}
       {moving && article && (
         <MoveDialog moving={{ type: "article", id: article.id }} title={article.title} folders={folders} folderId={article.folderId} onClose={() => setMoving(false)}
           onMove={(into) => { setMoving(false); void actions.move({ type: "article", id: article.id }, into); }} />

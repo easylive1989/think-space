@@ -43,6 +43,7 @@ export function ArticleTop({ done, onHistory, path, title, readOnly = false, onE
   onRename?(): void;
   onEdit(): void;
   onMove(): void;
+  /** 插入白板: puts it on a board, as a card */
   onPlace(): void;
   /** sets or clears where it came from */
   onSource(): void;
@@ -80,7 +81,7 @@ export function ArticleTop({ done, onHistory, path, title, readOnly = false, onE
     // the trial has no blog
     ...(onRename ? [{ label: t("reader.renameTitle"), run: onRename }] : []),
     { label: t("reader.moveTo"), run: onMove },
-    { label: "插入白板…", run: onPlace },
+    { label: t("reader.placeOnBoard"), run: onPlace },
     ...(readOnly ? [] : [{ label: t("reader.sourceUrl"), run: onSource }]),
     ...(onHistory && !readOnly && !done ? [{ label: t("history.open"), run: onHistory, ...(__TRIAL__ ? { badge: t("siteOnly.badge") } : {}) }] : []),
     ...(onPublication && !readOnly && !__TRIAL__ ? [{ label: t("reader.publication"), run: onPublication }] : []),
