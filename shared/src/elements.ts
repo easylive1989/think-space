@@ -237,6 +237,13 @@ export function buildHighlightCard(
   };
 }
 
+/** a new 文章卡 for a space, placed by the server: to the right of what the space holds, as a highlight's card is */
+export function placeArticleCard(articleId: string, o: { existing: { data: unknown }[]; after?: string | null }): ElementInput {
+  const at = rightOfEverything(o.existing, o.after);
+  const [index] = indicesAfter(at.last, 1);
+  return buildArticleCard({ articleId, x: at.x, y: at.y, index: index! });
+}
+
 export function buildFrame(o: { name: string; x: number; y: number; width: number; height: number; index: string }): ElementInput {
   const id = newElementId();
   return { id, kind: "frame", text: o.name, data: { ...elementBase(id, "frame", o), name: o.name } };

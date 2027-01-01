@@ -259,6 +259,9 @@ export const api = {
   /** shows a card of another space here too, as a copy kept in step with it; centred on `center` */
   placeCard: (spaceId: string, from: string, center?: { x: number; y: number }) =>
     request<{ element: ElementRecord; revision: number }>("POST", `${spacePath(spaceId)}/cards`, { from, ...(center ? { center } : {}) }),
+  /** 插入白板: the article as a card (文章卡) to the right of what the space holds; 409 already_in_space */
+  placeArticle: (spaceId: string, articleId: string) =>
+    request<{ elementId: string; revision: number }>("POST", `${spacePath(spaceId)}/articles`, { articleId }),
   /** makes this space's copy of a shared card its own again */
   unshareCard: (spaceId: string, elementId: string) =>
     request<{ ok: true }>("POST", `${spacePath(spaceId)}/elements/${encodeURIComponent(elementId)}/unshare`),

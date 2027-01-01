@@ -338,7 +338,7 @@ export function createServices(
     line: deps.transcriptionLine,
   });
   const canvas = createCanvasService({
-    uow, spaces, elements, now: deps.now, newId: deps.newId,
+    uow, spaces, elements, now: deps.now, newId: deps.newId, isArticle: (id) => articles.get(id) !== undefined,
     quoteSources: (ids) => new Map([...highlights.getMany(ids)].map(([id, h]) => [id, naming.source(h)])),
   });
   const feedService = createFeedService({

@@ -34,10 +34,10 @@ const doc = htmlArticleDocument("<p>x</p>", 800);
   });
 
   it("offers no 編輯, 來源網址 nor 發佈日期; moving, the link and deleting stay", () => {
-    const h = { onEdit: vi.fn(), onMove: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn(), onPublication: vi.fn() };
+    const h = { onEdit: vi.fn(), onMove: vi.fn(), onPlace: vi.fn(), onSource: vi.fn(), onCopyLink: vi.fn(), onDelete: vi.fn(), onPublication: vi.fn() };
     render(<ArticleTop path={["新聞"]} readOnly {...h} />);
     expect(screen.queryByRole("button", { name: "編輯" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "更多動作" }));
-    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["移到資料夾…", "複製連結", "刪除"]);
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["移到資料夾…", "插入白板…", "複製連結", "刪除"]);
   });
 });

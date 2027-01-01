@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { AppDeps, AppEnv } from "./app";
 import { requireOwner } from "./space-routes";
-import { asksToPropose, elementBodyLimit, parseBody, placeCardBody, PROPOSING_CLIENT, saveBatchBody, smallBodyLimit } from "./validation";
+import { asksToPropose, elementBodyLimit, parseBody, placeArticleBody, placeCardBody, PROPOSING_CLIENT, saveBatchBody, smallBodyLimit } from "./validation";
 import { DomainError } from "../domain/errors";
 
 export function elementRoutes({ services: { spaces, canvas, outside, trash }, relations, now }: AppDeps) {
@@ -54,6 +54,7 @@ export function elementRoutes({ services: { spaces, canvas, outside, trash }, re
   const cardError = (c: Context<AppEnv>, err: unknown) => {
     if (!(err instanceof DomainError)) throw err;
     if (err.code === "space_not_found") return c.json({ error: "not_found" }, 404);
+    if (err.code === "article_not_found") return c.json({ error: "article_not_found" }, 404);
     if (err.code === "card_not_found") return c.json({ error: "card_not_found" }, 404);
     if (err.code === "already_in_space") return c.json({ error: "already_in_space" }, 409);
     if (err.code === "wrong_board_kind") return c.json({ error: "wrong_board_kind" }, 409);
@@ -66,6 +67,17 @@ export function elementRoutes({ services: { spaces, canvas, outside, trash }, re
     if (!body) return c.json({ error: "invalid_body" }, 400);
     try {
       return c.json(canvas.place(c.req.param("id"), body.from, body.center));
+    } catch (err) {
+      return cardError(c, err);
+    }
+  });
+
+  // 插入白板: an article as a card here
+  routes.post("/:id/articles", requireOwner, smallBodyLimit, async (c) => {
+    const body = await parseBody(c, placeArticleBody);
+    if (!body) return c.json({ error: "invalid_body" }, 400);
+    try {
+      return c.json(canvas.placeArticle(c.req.param("id"), body.articleId));
     } catch (err) {
       return cardError(c, err);
     }

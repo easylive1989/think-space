@@ -126,7 +126,7 @@ async function scenario(h: Harness, origin: string, hits: string[]) {
   await owner.waitForTimeout(400);
   equal(await owner.getByRole("toolbar", { name: "畫線" }).count(), 0, "no highlight menu over its words");
   await owner.getByRole("button", { name: "更多動作" }).click();
-  equal(await owner.getByRole("menuitem").allInnerTexts(), ["改標題…", "移到資料夾…", "複製連結", "刪除"], "its ⋯");
+  equal(await owner.getByRole("menuitem").allInnerTexts(), ["改標題…", "移到資料夾…", "插入白板…", "複製連結", "刪除"], "its ⋯");
   await owner.getByRole("menuitem", { name: "移到資料夾…" }).click();
   const move = owner.getByRole("dialog", { name: "移到資料夾" });
   await move.getByRole("option", { name: "新聞", exact: true }).first().click();
@@ -162,7 +162,7 @@ async function scenario(h: Harness, origin: string, hits: string[]) {
   equal(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scrolling");
   // (a phone has 編輯 under ⋯: not there either)
   await phone.getByRole("button", { name: "更多動作" }).click();
-  equal(await phone.getByRole("menuitem").allInnerTexts(), ["改標題…", "移到資料夾…", "複製連結", "刪除"], "its ⋯ on a phone");
+  equal(await phone.getByRole("menuitem").allInnerTexts(), ["改標題…", "移到資料夾…", "插入白板…", "複製連結", "刪除"], "its ⋯ on a phone");
   if (SHOTS) await phone.screenshot({ path: `${SHOTS}/article-html-phone.png` });
   await phone.close();
 
