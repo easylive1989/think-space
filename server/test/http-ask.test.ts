@@ -176,6 +176,42 @@ describe("問 AI", () => {
     expect(results()[0]).toMatchObject({ book: { id: book.id }, parts: [expect.objectContaining({ n: 1 })] });
   });
 
+  it("is told what the question names, and which tool reads it (a book is not read as an article)", async () => {
+    const m = await setup();
+    const { book } = await m.services.books.upload({ data: makeEpub({ title: "指定的書", chapters: defaultChapters(1, 3) }), title: "指定的書" });
+    const paper = m.services.listedBooks.create({ title: "紙本書" });
+    const a = m.services.reading.createArticle({ title: "指定的文章", body: "字" });
+    const s = (await (await call(m, "POST", "/api/spaces", { name: "指定的白板" })).json()) as { id: string };
+    const ids = [book.id, paper.id, a.id, s.id];
+    const job = await asked(m, `${script(
+      { name: "read_other_article", input: { id: book.id } },
+      { name: "read_book", input: { id: a.id } },
+      { name: "lookup", input: { ids: [a.id] } },
+      { name: "read_other_space", input: { id: book.id } },
+      { name: "read_other_article", input: { id: "沒有這篇" } },
+    )}\n\n${ids.map((id) => `[[${id}|名稱]]`).join(" ")}`);
+    const request = claude.requests.at(-1);
+    const said = JSON.stringify(request.messages);
+    expect(said).toContain(`- ${book.id}：書，用 read_book 讀`);
+    expect(said).toContain(`- ${paper.id}：紙本書`);
+    expect(said).toContain(`- ${a.id}：文章，用 read_other_article 讀`);
+    expect(said).toContain(`- ${s.id}：白板，用 read_other_space 讀`);
+    const got = results();
+    expect(got[0]).toBe(`「${book.id}」是書，不是文章：請改用 read_book 讀。`);
+    expect(got[1]).toBe(`「${a.id}」是文章，不是書：請改用 read_other_article 讀。`);
+    expect(got[3]).toBe(`「${book.id}」是書，不是白板：請改用 read_book 讀。`);
+    expect(got[4]).toContain("找不到文章");
+    expect(job.steps.map((x) => x.ok)).toEqual([false, false, true, false, false]);
+    expect(request.system).toContain("不要沿用以前的結論");
+  });
+
+  it("does not say an inbox article is there when the question does not name it", async () => {
+    const m = await setup();
+    const held = (await (await call(m, "POST", "/api/inbox/articles", { title: "沒指定的", body: "字" })).json()).article;
+    await asked(m, script({ name: "read_book", input: { id: held.id } }));
+    expect(results()[0]).toContain("找不到書");
+  });
+
   it("keeps threads on their own, and nothing to undo", async () => {
     const m = await setup();
     const first = await asked(m, "只回答 你好");

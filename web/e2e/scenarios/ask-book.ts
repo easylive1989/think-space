@@ -11,6 +11,7 @@ const SHOTS = process.env.E2E_SHOTS;
 /**
  * 問 AI reads a book's words (2026-12-18, Paul's ask; ADR 0060): with read_book, a book named with @ is read chapter by
  * chapter and cited; a book outside the scope is not read; a paper book (no e-book file) says why it cannot be.
+ * Read as an article by mistake, it is said to be a book and which tool reads it (ADR 0146), not just not found.
  * A citation of a chapter (「書名 · 章名」) or a page (「書名 p.2」) opens the book there (2026-12-19), once.
  */
 const TITLES = ["第 1 章 Agent 入門", "第 2 章 上下文工程", "第 3 章 RAG 與知識庫"];
@@ -66,6 +67,20 @@ export async function run(h: Harness) {
   await visible(steps().locator("li.ok", { hasText: "讀了《深入理解 AI Agent》第 2–3 章" }));
   await visible(lastAnswer().locator(".ask-reply a.ask-cite", { hasText: "1" }));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/ask-book-read.png` });
+
+  // 1b. the model is told the thing named is a book; read as an article, it is told so, and a new question reads it
+  await box.pressSequentially("@深入理解");
+  await visible(options.filter({ hasText: "深入理解 AI Agent" }));
+  await box.press("Enter");
+  await visible(tags.getByText("深入理解 AI Agent"));
+  const told = () => JSON.stringify(h.claude.requests.at(-1).messages);
+  await say(script("書裡有講到 AG-UI 嗎", [tool("read_other_article", { id: book.id }), tool("read_book", { id: book.id, find: "段落標記2-1" })]));
+  equal(told().includes(`- ${book.id}：書，用 read_book 讀`), true, "told it is a book");
+  equal(results()[0], `「${book.id}」是書，不是文章：請改用 read_book 讀。`, "told which tool reads it");
+  equal(results()[1]!.includes("段落標記2-1"), true, "read with the right tool");
+  await steps().locator("summary").click();
+  await visible(steps().locator("li.failed", { hasText: "用錯工具：這是書，不是文章" }));
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/ask-book-wrong-tool.png` });
 
   // 2. a book outside the scope (only the folder 工作) is not read
   await page.getByRole("complementary", { name: "問過的問題" }).getByRole("button", { name: "＋ 新問題" }).click();

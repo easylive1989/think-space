@@ -2,7 +2,7 @@ import { ASK_SCOPE_ID } from "@think/shared";
 import { DomainError } from "../../domain/errors";
 import type { TodoRepository } from "../../domain/repositories";
 import type { AgentHost } from "../agent-job-service";
-import type { AskReading } from "./ask-reading";
+import { READ_AGAIN, type AskReading } from "./ask-reading";
 
 /** the rules every 問 AI message is answered by (the fakes know it by its first words) */
 const ASK_AGENT_SYSTEM = `You are Think Space AI, the assistant inside Think Space, a reading and thinking workspace. 你正在回答使用者關於「他自己讀過、寫過的東西」的問題：他的文章與筆記、白板、書與畫線。
@@ -12,9 +12,10 @@ const ASK_AGENT_SYSTEM = `You are Think Space AI, the assistant inside Think Spa
 - 問到書的內容（某一章、某一段、整本在講什麼）時，用 read_book 讀書本身（先看 toc 找到那一章再讀），不要只看畫線和筆記；read_highlights 是使用者畫的重點，只是補充。書沒有電子書檔時才說讀不到。
 - 每個說法後面寫出它的出處：提及 [[id|名稱]]（id 一定要是工具給的，不要自己編；名稱用文章標題、白板名稱，書寫「書名 · 章名」（章名照 read_book 的 toc 寫全）或「書名 p.12」）。同一個出處可以引用很多次。畫線的出處寫畫線的 id，文章、白板寫它們自己的 id。
 - 找不到相關的內容時直接說找不到，並說你搜了什麼；不要硬寫。只找到一部分時，說哪些有根據、哪些沒有。
-- 使用者在問題裡用 [[id|名稱]] 指定的文章、白板、卡片、書或畫線，先讀它們（不受範圍限制），回答以它們為主。
+- 使用者在問題裡用 [[id|名稱]] 指定的文章、白板、卡片、書或畫線，先讀它們（不受範圍限制），用訊息前面寫的工具讀，回答以它們為主。
 - 問題最後用 > 引言帶著的一段，是使用者在頁面上反白選的文字：他說「這段」「這句」「這裡」指的就是它，回答以它為主，需要時再讀它所在的文章或書。
 - 工具說「不在這次問的範圍裡」時，不要再讀它，回答時可以提一句範圍外可能還有。
+${READ_AGAIN}
 - 你只能讀，不能改任何東西。使用者要你改文章或白板時，告訴他打開那篇文章或那個白板，在那裡再問你一次（問題框上要有它的標籤）。
 
 寫作：

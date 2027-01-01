@@ -83,7 +83,26 @@ export function describeWithin(
   return lines.join("\n");
 }
 
-/** what the model is told of what the question names (none: nothing) */
-export function describeNamed(named: readonly string[]): string {
-  return named.length ? `使用者指定的（不受範圍限制，先讀它們）：${named.join("、")}` : "";
+/** what something the model has the id of is; a paper book has no e-book file */
+export type NamedKind = "article" | "book" | "paper" | "space" | "card" | "highlight";
+
+/** what each kind is called to the model, and the tool that reads it */
+export const KIND_READ: Record<NamedKind, { name: string; how: string }> = {
+  article: { name: "文章", how: "用 read_other_article 讀" },
+  book: { name: "書", how: "用 read_book 讀" },
+  paper: { name: "紙本書（沒有電子書檔）", how: "用 read_highlights 讀它的畫線" },
+  space: { name: "白板", how: "用 read_other_space 讀" },
+  card: { name: "卡片", how: "用 lookup 查" },
+  highlight: { name: "畫線", how: "用 lookup 查" },
+};
+
+/**
+ * what the model is told of what the question names (none: nothing): each thing's id, what it is and the tool that
+ * reads it, as an id alone says neither (a book was read as an article, and "not found"; docs/adr/0146). Never its
+ * title: that is the owner's content, not ours to put among the instructions
+ */
+export function describeNamed(named: readonly { id: string; is?: NamedKind }[]): string {
+  if (!named.length) return "";
+  const line = ({ id, is }: { id: string; is?: NamedKind }) => `- ${id}${is ? `：${KIND_READ[is].name}，${KIND_READ[is].how}` : ""}`;
+  return ["使用者指定的（不受範圍限制，先讀它們）：", ...named.map(line)].join("\n");
 }

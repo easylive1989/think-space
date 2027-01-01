@@ -17,7 +17,23 @@ describe("問 AI's scope", () => {
     // what it does not name stays out; an inbox article not named never comes in
     expect([w.article("a3"), w.space("s2"), w.book("b2"), w.named("h2")]).toEqual([false, false, false, false]);
     expect(askWithin(undefined, look, ["a1"]).article("inbox")).toBe(false);
-    expect(describeNamed(["a1", "s1"])).toContain("a1、s1");
+  });
+
+  it("tells the model what each thing named is and the tool that reads it", () => {
+    const said = describeNamed([
+      { id: "b1", is: "book" }, { id: "p1", is: "paper" }, { id: "a1", is: "article" },
+      { id: "s1", is: "space" }, { id: "c1", is: "card" }, { id: "h1", is: "highlight" }, { id: "gone" },
+    ]);
+    expect(said.split("\n")).toEqual([
+      "使用者指定的（不受範圍限制，先讀它們）：",
+      "- b1：書，用 read_book 讀",
+      "- p1：紙本書（沒有電子書檔），用 read_highlights 讀它的畫線",
+      "- a1：文章，用 read_other_article 讀",
+      "- s1：白板，用 read_other_space 讀",
+      "- c1：卡片，用 lookup 查",
+      "- h1：畫線，用 lookup 查",
+      "- gone",
+    ]);
     expect(describeNamed([])).toBe("");
   });
 
