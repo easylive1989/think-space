@@ -2,7 +2,7 @@ import { isDay, TODO_TEXT_MAX, withoutOutsideMedia } from "@think/shared";
 import { dayBounds, isEmptyActivity, type DayActivity } from "../../domain/day-activity";
 import { DomainError } from "../../domain/errors";
 import type { DayActivityStore, ReviewChatStore, TodoRepository } from "../../domain/repositories";
-import { canReview, OFFER_MAX, offerTodos, REVIEW_FOLDER, REVIEW_QUESTIONS_MAX, REVIEW_QUESTIONS_MIN, knownMentions, reviewChatName, waitingTodos } from "../../domain/review-chat";
+import { canReview, OFFER_MAX, offerTodos, REVIEW_FOLDER, REVIEW_QUESTIONS_MAX, REVIEW_QUESTIONS_MIN, knownMentions, reviewChatName, reviewNoteTitle, waitingTodos } from "../../domain/review-chat";
 import { askingNow, daysOld, oneLine, STALE_DAYS } from "../../domain/todo";
 import type { AgentHost } from "../agent-job-service";
 import type { AgentTool, ToolOutcome } from "../agent-loop";
@@ -107,31 +107,31 @@ export function createReviewAgentHost(deps: {
         {
           spec: {
             name: "save_review_note",
-            description: `把這次回顧存成一篇筆記，放在文件的「${REVIEW_FOLDER}」資料夾。同一天再存一次會換掉那天存過的那篇（擁有者改過就不會寫）；new: true 另存一篇新的。`,
+            description: `把這次回顧存成一篇筆記，放在文件的「${REVIEW_FOLDER}」資料夾。同一天再存一次會換掉那天存過的那篇（擁有者改過就不會寫）；new: true 另存一篇新的。標題由網站取（日期），不用給，內文也不要再寫一次。`,
             schema: {
               type: "object",
-              properties: { title: { type: "string" }, markdown: { type: "string" }, new: { type: "boolean", description: "另存一篇新的" } },
-              required: ["title", "markdown"], additionalProperties: false,
+              properties: { markdown: { type: "string" }, new: { type: "boolean", description: "另存一篇新的" } },
+              required: ["markdown"], additionalProperties: false,
             },
           },
           async run(input) {
-            const { title, markdown, new: fresh } = (input ?? {}) as { title?: unknown; markdown?: unknown; new?: unknown };
-            if (typeof title !== "string" || !title.trim() || title.length > 200) return fail("title 要是 1 到 200 字的字串。", "存筆記失敗");
+            const { markdown, new: fresh } = (input ?? {}) as { markdown?: unknown; new?: unknown };
             if (typeof markdown !== "string" || !markdown.trim() || markdown.length > 50_000) return fail("markdown 要是不空的字串（最多 50,000 字）。", "存筆記失敗");
             const body = withoutOutsideMedia(knownMentions(markdown, deps.mentionable)).text;
             const chat = chats.chat(day) ?? { state: "started" as const };
-            const was = fresh !== true && chat.noteId ? deps.articles.readArticle(chat.noteId) : undefined;
+            const last = chat.noteId ? deps.articles.readArticle(chat.noteId) : undefined;
+            const was = fresh !== true ? last : undefined;
             if (was && was.version !== chat.noteVersion) {
               return fail("擁有者改過這篇回顧筆記，不要覆蓋。問他要不要另存一篇新的（new: true）。", "筆記被改過，沒有寫");
             }
             const note = deps.uow.run(() => {
               let saved;
               if (was) {
-                const result = deps.articles.updateArticle(was.id, { base: was.version, title: title.trim(), body, cause: "ai" });
+                const result = deps.articles.updateArticle(was.id, { base: was.version, body, cause: "ai" });
                 if (!result || !result.ok) return undefined;
                 saved = result.article;
               } else {
-                saved = deps.articles.createArticle({ title: title.trim(), body, folderId: folder().id });
+                saved = deps.articles.createArticle({ title: reviewNoteTitle(day, last?.title), body, folderId: folder().id });
               }
               chats.put(day, { ...chat, state: "done", noteId: saved.id, noteVersion: saved.version }, deps.now());
               return saved;
