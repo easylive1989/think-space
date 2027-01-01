@@ -98,7 +98,7 @@ export const KIND_READ: Record<NamedKind, { name: string; how: string }> = {
 
 /**
  * what the model is told of what the question names (none: nothing): each thing's id, what it is and the tool that
- * reads it, as an id alone says neither (a book was read as an article, and "not found"; docs/adr/0146). Never its
+ * reads it, as an id alone says neither (a book was read as an article, and "not found"; docs/adr/0147). Never its
  * title: that is the owner's content, not ours to put among the instructions
  */
 export function describeNamed(named: readonly { id: string; is?: NamedKind }[]): string {

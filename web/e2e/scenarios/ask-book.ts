@@ -11,7 +11,7 @@ const SHOTS = process.env.E2E_SHOTS;
 /**
  * 問 AI reads a book's words (2026-12-18, Paul's ask; ADR 0060): with read_book, a book named with @ is read chapter by
  * chapter and cited; a book outside the scope is not read; a paper book (no e-book file) says why it cannot be.
- * Read as an article by mistake, it is said to be a book and which tool reads it (ADR 0146), not just not found.
+ * Read as an article by mistake, it is said to be a book and which tool reads it (ADR 0147), not just not found.
  * A citation of a chapter (「書名 · 章名」) or a page (「書名 p.2」) opens the book there (2026-12-19), once.
  */
 const TITLES = ["第 1 章 Agent 入門", "第 2 章 上下文工程", "第 3 章 RAG 與知識庫"];
