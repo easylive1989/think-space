@@ -48,7 +48,7 @@ export const FAKE_SEARCH_URL = "https://search.example/fake";
 export const FAKE_REVIEW_NEXT = "下一題：這件事你想怎麼試試看？";
 /** what 「好了」 with 「想做的事」 offers for the list, about the day's first article */
 export const FAKE_REVIEW_TODOS = ["把慢慢讀的三個重點畫成一張圖", "關掉手機的通知一個星期", "找朋友聊這篇文章"];
-export const FAKE_REVIEW_NOTE = { title: "回顧筆記", markdown: "- 想慢慢讀，少切去看訊息。" };
+export const FAKE_REVIEW_NOTE = { markdown: "- 想慢慢讀，少切去看訊息。" };
 
 /** 搜尋網路 in the owner's words: the first step searches the web (with the provider's tool) before the rest */
 export function fakeAgentAnswer(seen: AgentSeen, waitMs = 6_000): AgentAnswer {

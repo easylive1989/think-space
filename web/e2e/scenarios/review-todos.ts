@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { equal, eventually, gone, visible } from "../assert";
 import { pressSend } from "../ai-dialog";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
-import { FAKE_REVIEW_NOTE, FAKE_REVIEW_TODOS } from "../fake-agent";
+import { FAKE_REVIEW_TODOS } from "../fake-agent";
 import { keepAiKeys } from "../fixtures";
 import type { Harness } from "../harness";
 
@@ -74,7 +74,7 @@ export async function run(h: Harness) {
   await say(page, "好了，把我想做的事也列出來");
   const offer = offerOf(page);
   await visible(offer);
-  await visible(dialogOf(page).locator(".ask-review-note-title", { hasText: FAKE_REVIEW_NOTE.title }));
+  await visible(dialogOf(page).locator(".ask-review-note-title", { hasText: `${short(day)} 回顧` }));
   equal(await texts(page), FAKE_REVIEW_TODOS, "what was offered");
   await eventually(() => offer.getByText("慢慢讀", { exact: true }).count(), 2, "what two of them are about");
   await visible(offer.getByRole("button", { name: "加入 3 件" }));
