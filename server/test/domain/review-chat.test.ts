@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyActivity } from "../../src/domain/day-activity";
-import { activityCounts, answerOffer, canReview, inviteDays, knownMentions, offerTodos, reviewChatName, stillAsked, type ReviewChat } from "../../src/domain/review-chat";
+import { activityCounts, answerOffer, canReview, inviteDays, knownMentions, offerTodos, reviewChatName, reviewNoteTitle, stillAsked, type ReviewChat } from "../../src/domain/review-chat";
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -34,6 +34,14 @@ describe("a review conversation", () => {
   it("is named by its day", () => {
     expect(reviewChatName("2026-12-22")).toBe("12/22 的回顧");
     expect(reviewChatName("2027-01-05")).toBe("1/5 的回顧");
+  });
+
+  it("has its note titled by its day, numbered beside another of that day", () => {
+    expect(reviewNoteTitle("2026-12-29")).toBe("12/29 回顧");
+    expect(reviewNoteTitle("2027-01-05")).toBe("1/5 回顧");
+    expect(reviewNoteTitle("2026-12-29", "12/29 回顧")).toBe("12/29 回顧（2）");
+    expect(reviewNoteTitle("2026-12-29", "12/29 回顧（2）")).toBe("12/29 回顧（3）");
+    expect(reviewNoteTitle("2026-12-29", "我改的標題（9）")).toBe("12/29 回顧（2）");
   });
 
   it("counts what the day had", () => {

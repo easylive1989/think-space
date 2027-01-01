@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { equal, eventually, gone, visible } from "../assert";
 import { pressSend } from "../ai-dialog";
 import { FAKE_CLAUDE_KEY } from "../fake-claude";
-import { FAKE_REVIEW_NEXT, FAKE_REVIEW_NOTE } from "../fake-agent";
+import { FAKE_REVIEW_NEXT } from "../fake-agent";
 import { makePdf } from "../book-fixtures";
 import { keepAiKeys, uploadEbook } from "../fixtures";
 import type { Harness } from "../harness";
@@ -218,7 +218,7 @@ export async function run(h: Harness) {
   await visible(dialog.getByText("我想試著關掉通知。"));
   await dialog.getByRole("group", { name: "快速回覆" }).getByRole("button", { name: "好了，幫我整理" }).click();
   const note = dialog.locator(".ask-review-note");
-  await visible(note.getByText(FAKE_REVIEW_NOTE.title));
+  await visible(note.getByText(`${short(day)} 回顧`, { exact: true }));
   await visible(note.getByText("文件 › 回顧"));
   await visible(dialog.getByText("已完成"));
   equal(await dialog.locator(".ask-message").last().locator("details.ask-steps summary").textContent(), "存了回顧筆記", "what it did");
@@ -226,7 +226,7 @@ export async function run(h: Harness) {
   if (SHOTS) { await note.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/review-done.png` }); }
   await note.getByRole("link", { name: "打開筆記" }).click();
   await eventually(async () => new URL(page.url()).pathname.startsWith("/read/"), true, "the note opened");
-  await visible(page.getByRole("heading", { name: FAKE_REVIEW_NOTE.title }));
+  await visible(page.getByRole("heading", { name: `${short(day)} 回顧`, exact: true }));
   equal(await dialog.evaluate((el: HTMLDialogElement) => el.open), false, "the dialog makes way for the note");
   const folders = await json("/api/folders");
   const noteId = decodeURIComponent(new URL(page.url()).pathname.split("/").at(-1)!);

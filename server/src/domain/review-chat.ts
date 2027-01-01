@@ -103,10 +103,24 @@ export const stillAsked = (chat: Pick<ReviewChat, "state"> | undefined) => !chat
 export const canReview = (day: string, now: number, chat: Pick<ReviewChat, "state"> | undefined, hadSomething: () => boolean) =>
   (!!chat && chat.state !== "dismissed") || (day <= lastReviewDay(now) && hadSomething());
 
-/** 12/22 的回顧 */
-export function reviewChatName(day: string): string {
+/** 12/22 */
+function shortDay(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
-  return `${d.getUTCMonth() + 1}/${d.getUTCDate()} 的回顧`;
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+}
+
+/** 12/22 的回顧 */
+export const reviewChatName = (day: string) => `${shortDay(day)} 的回顧`;
+
+/**
+ * A review note's title, which the AI has no say in: 12/22 回顧. One saved beside the day's last one (`besides`: that
+ * one's title) is numbered: 12/22 回顧（2）, （3）.
+ */
+export function reviewNoteTitle(day: string, besides?: string): string {
+  const title = `${shortDay(day)} 回顧`;
+  if (besides === undefined) return title;
+  const n = besides.startsWith(`${title}（`) ? Number(/（(\d+)）$/.exec(besides)?.[1] ?? 1) : 1;
+  return `${title}（${n + 1}）`;
 }
 
 export interface ActivityCounts { articles: number; books: number; spaces: number; highlights: number; notes: number }
