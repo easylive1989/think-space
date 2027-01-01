@@ -22,6 +22,7 @@ import { timeAgo } from "../ui/TimeAgo";
 import { Loading } from "../ui/Loading";
 import { t } from "../i18n";
 import { bookPlace, type BookPlace } from "./book-place";
+import { keepWebChoice, lastSentWeb, readWebChoices } from "./web-choice";
 import { citationsOf, citeView, nameView, noteOf, stepCounts, type Citation } from "./citations";
 import { keepAskDraft, keepAskNamed, readAskDraft, readAskNamed } from "./draft";
 import { NAMED_MAX, namedQuery, splitNamed, withNamed, type Named } from "./named";
@@ -153,10 +154,11 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   // (2026-12-11, Paul's ask) what the page shows goes with every question unless taken away with ×, until the dialog opens
   // again or the page changes; not kept with the draft, so it never outlives its page
   const [hereOn, setHereOn] = useState(true);
-  // 搜尋網路: off whenever the dialog opens (turned off as it closes) or a new conversation starts; kept as set from one
-  // message to the next
-  const [webOn, setWebOn] = useState(false);
-  useEffect(() => { if (!open) setWebOn(false); }, [open]);
+  // 搜尋網路 stays with each conversation (docs/adr/0146-web-search-per-conversation.md, webOn below); a new one starts
+  // off, and is off again when the dialog opens
+  const [newWeb, setNewWeb] = useState(false);
+  useEffect(() => { if (!open) setNewWeb(false); }, [open]);
+  const [webChoices, setWebChoices] = useState(readWebChoices);
   useEffect(() => { if (open) setHereOn(true); }, [open, hereId]);
   // (a day's review is not about the page under it, nor is a todo's first message: its tag is neither offered nor sent)
   const hereKnown = !doing && current?.scope !== "review" && hereId && hereLabel !== undefined && !named.some((n) => n.id === hereId) ? { id: hereId, label: hereLabel } : null;
@@ -273,6 +275,14 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
   const away = useAgent(awayOn?.scope ?? "ask", awayOn?.scopeId ?? "", { open, off: !awayOn, onWrote: () => {}, first: awayFirst });
   const agent: Agent = on.scope === "ask" ? askAgent : onHere ? placeHere!.agent : away;
   const reviewDay = on.scope === "review" ? on.scopeId : null;
+  const webOn = agent.threadId ? webChoices[agent.threadId] ?? lastSentWeb(agent.jobs, agent.threadId) : newWeb;
+  /** the globe's last press while a message is sent: it is for the one after */
+  const webPressed = useRef<{ threadId: string | null; on: boolean } | null>(null);
+  const pressWeb = () => {
+    webPressed.current = { threadId: agent.threadId, on: !webOn };
+    if (agent.threadId) setWebChoices(keepWebChoice(agent.threadId, !webOn));
+    else setNewWeb(!webOn);
+  };
   /** a day's review: the questions planned, the note saved, the todos asked about and offered, read again as each message ends (and when `again` goes up) */
   const [reviewInfo, setReviewInfo] = useState<({ day: string } & Pick<ReviewThreads, "planned" | "note" | "todos" | "asks">) | null>(null);
   const [again, setAgain] = useState(0);
@@ -367,10 +377,18 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
       // a quick reply (or a review's first message) is only its words: what the draft has (tags, files, a quote) stays for it
       const quick = words !== undefined;
       const sent = filesRef.current;
-      await agent.send({
+      const threadId = agent.threadId;
+      webPressed.current = null;
+      // sent before the conversation is read: as its last message was, which the globe does not show yet
+      const web = !reviewDay && (threadId && agent.opening && webChoices[threadId] === undefined
+        ? lastSentWeb((await api.agentThread(on.scope, on.scopeId, threadId)).jobs, threadId) : webOn);
+      const job = await agent.send({
         text: quick ? said : withNamed(withQuote(said, quote), asked), files: quick ? [] : sent.map((f) => f.attachment),
-        ...(within ? { within } : {}), ...(webOn && !reviewDay ? { webSearch: true } : {}), ...(lent?.context?.() ?? {}), ...(doing ? { todo: doing.id } : {}),
+        ...(within ? { within } : {}), ...(web ? { webSearch: true } : {}), ...(lent?.context?.() ?? {}), ...(doing ? { todo: doing.id } : {}),
       });
+      // the message says it from now on, unless the globe was pressed meanwhile
+      const pressed = webPressed.current as { threadId: string | null; on: boolean } | null;
+      if (!reviewDay) setWebChoices(keepWebChoice(job.threadId, pressed && pressed.threadId === threadId && pressed.on !== web ? pressed.on : undefined));
       if (on.scope !== "ask") sentHere.current = true;
       if (doing) todosChanged();
       if (doingNow.current?.id !== doing?.id) {
@@ -420,7 +438,7 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
       setNamedState(todo.named.slice(0, NAMED_MAX));
     }
     askAgent.fresh();
-    setWebOn(false);
+    setNewWeb(false);
     setCurrent({ scope: "ask", scopeId: ASK_SCOPE_ID });
     box.current?.focus();
   };
@@ -434,7 +452,7 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
     setNamedState(readAskNamed());
     setFiles(left.files);
   };
-  const fresh = () => { leaveTodo(); askAgent.fresh(); placeHere?.agent.fresh(); setCurrent(null); setHereOn(true); setWebOn(false); setProblem(null); setHistory(false); box.current?.focus(); };
+  const fresh = () => { leaveTodo(); askAgent.fresh(); placeHere?.agent.fresh(); setCurrent(null); setHereOn(true); setNewWeb(false); setProblem(null); setHistory(false); box.current?.focus(); };
   /** 和 AI 一起回顧: that day's conversation, begun when it has none (unless only looked at) */
   const startReview = (day: string, begin = true) => {
     leaveTodo();
@@ -462,7 +480,8 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
     if (thread.scope === "ask") { await askAgent.remove(thread.id); todosChanged(); }
     else if (onHere && thread.scope === on.scope && thread.scopeId === on.scopeId) await agent.remove(thread.id);
     else await api.deleteAgentThread(thread.scope, thread.scopeId, thread.id);
-    if (thread.id === agent.threadId) { agent.fresh(); setCurrent(null); }
+    setWebChoices(keepWebChoice(thread.id, undefined));
+    if (thread.id === agent.threadId) { agent.fresh(); setCurrent(null); setNewWeb(false); }
     readThreads();
   });
 
@@ -722,7 +741,7 @@ export function AskPage({ open, want, quote: selected, here, onClose, onAnswered
                   rows={2} aria-autocomplete="list" />
                 <div className="ask-box-bar">
                   {!reviewDay && <button type="button" className="icon-only sm ask-web" aria-label={t("ask.web")} aria-pressed={webOn}
-                    title={webOn ? t("ask.webOn") : t("ask.webOff")} onClick={() => setWebOn(!webOn)}><GlobeIcon /></button>}
+                    title={webOn ? t("ask.webOn") : t("ask.webOff")} onClick={pressWeb}><GlobeIcon /></button>}
                   {reviewDay ? <span className="ask-scope-room" /> : <button ref={scopeButton} type="button" className="ask-scope-button" aria-expanded={scopeOpen} aria-controls={scopeOpen ? "ask-scope-pop" : undefined} disabled={!sources}
                     onClick={() => setScopeOpen(!scopeOpen)}>
                     <FolderIcon /><span className="ask-scope-text">{t("ask.scopeLine", { scope: scopeLine })}</span><Down />

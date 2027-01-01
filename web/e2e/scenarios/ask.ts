@@ -20,7 +20,7 @@ const SHOTS = process.env.E2E_SHOTS;
  * Since 2026-12-03 a dialog over any page, from a floating button (or ⌘/Ctrl+J), not a page of its own: Esc, × and a
  * click outside close it; an answer goes on while it is closed; the old /ask addresses open it; the page's article is
  * offered as a tag. Since 2026-12-20 搜尋網路 (docs/adr/0092-ask-web-search.md): a globe first on the box's line turns the
- * provider's web search on for the questions sent with it; off whenever the dialog opens or a new question starts.
+ * provider's web search on for the questions sent with it; each conversation keeps it as it was left (docs/adr/0146-web-search-per-conversation.md), a new one starts off.
  */
 export async function run(h: Harness) {
   const json = async (path: string, init?: RequestInit) => (await h.api(path, init)).json();
@@ -372,22 +372,58 @@ export async function run(h: Harness) {
   await say("搜尋網路 只回答 又關了");
   await done();
   equal(searchOffered(), false, "turned off: no web search offered");
-  // W4. ＋ 新問題, and the dialog closed and opened again: off
-  await web.click();
+  // W4. ＋ 新問題, and the dialog closed and opened again on it: off
   await page.getByRole("complementary", { name: "問過的問題" }).getByRole("button", { name: "＋ 新問題" }).click();
   equal(await web.getAttribute("aria-pressed"), "false", "a new question: off");
   await web.click();
   await page.keyboard.press("Escape");
   await closed(dialog);
   await openAsk();
-  equal(await web.getAttribute("aria-pressed"), "false", "opened again: off");
-  // W5. reloaded and picked from the ones before: only the question that searched is marked
-  await page.reload();
-  await openAsk();
-  await page.getByRole("navigation", { name: "之前問過的" }).getByRole("button", { name: /^搜尋網路 只回答 關著/ }).click();
-  await visible(page.locator(".ask-said", { hasText: "又關了" }));
+  equal(await web.getAttribute("aria-pressed"), "false", "a new question, opened again: off");
+  // W5. reloaded and picked from the ones before: only the question that searched is marked, and off as it was left
+  const askedBefore = page.getByRole("navigation", { name: "之前問過的" });
+  const pickWeb = async () => {
+    await page.reload();
+    await openAsk();
+    await askedBefore.getByRole("button", { name: /^搜尋網路 只回答 關著/ }).click();
+    await visible(page.locator(".ask-said", { hasText: "又關了" }));
+  };
+  await pickWeb();
   equal(await page.locator(".ask-said .ask-said-web").count(), 1, "one question marked");
   await visible(page.locator(".ask-said", { hasText: "打開" }).locator(".ask-said-web"));
+  equal(await web.getAttribute("aria-pressed"), "false", "off as its last question was");
+  // W7 (2027-01-01). the conversation keeps it: used once, on when the dialog opens again and after a reload, and it searches
+  await web.click();
+  await say("搜尋網路 只回答 留著");
+  await done();
+  await page.keyboard.press("Escape");
+  await closed(dialog);
+  await openAsk();
+  equal(await web.getAttribute("aria-pressed"), "true", "opened again: still on");
+  if (SHOTS) await dialog.screenshot({ path: `${SHOTS}/ask-web-kept-on.png` });
+  await pickWeb();
+  await eventually(() => web.getAttribute("aria-pressed"), "true", "after a reload: still on");
+  await say("搜尋網路 只回答 接著問");
+  await done();
+  equal(searchOffered(), true, "the next question may search, the globe not pressed again");
+  // W8. turned off with nothing sent: off when the dialog opens again and after a reload; then nothing is searched
+  await web.click();
+  await page.keyboard.press("Escape");
+  await closed(dialog);
+  await openAsk();
+  equal(await web.getAttribute("aria-pressed"), "false", "opened again: still off");
+  if (SHOTS) await dialog.screenshot({ path: `${SHOTS}/ask-web-kept-off.png` });
+  await pickWeb();
+  equal(await web.getAttribute("aria-pressed"), "false", "after a reload: still off");
+  await say("搜尋網路 只回答 不搜了");
+  await done();
+  equal(searchOffered(), false, "off: no web search offered");
+  // W9. another conversation is not touched by it
+  await web.click();
+  await page.getByRole("complementary", { name: "問過的問題" }).getByRole("button", { name: "＋ 新問題" }).click();
+  equal(await web.getAttribute("aria-pressed"), "false", "a new question: off");
+  await askedBefore.getByRole("button", { name: /^搜尋網路 只回答 關著/ }).click();
+  await eventually(() => web.getAttribute("aria-pressed"), "true", "back on it: on as it was left");
 
   // 14–19. @ names what to read first, whatever the scope
   const sticky = stickyCard("sticky", "便利貼上的習慣迴圈", { x: 0, y: 0 });
