@@ -26,7 +26,7 @@ function measureTop(bar: HTMLDivElement | null) {
  * 被提到、畫線與大綱 and 白板 (AI 生成 and 被提到 take turns: one opened closes the other). Each column's toggle is on its side of the bar, as the column is on its side of the article.
  * While the article is read the bar stays at the top of the page as it scrolls (styles.css, 2026-12-02, Paul's ask).
  */
-export function ArticleTop({ done, onHistory, path, title, readOnly = false, onEdit, onRename, onMove, onSource, onPublication, onCopyLink, onDelete, onDevice, onTree, treeOpen, onSide, sideOpen, onTranscribe, onSpacePanel, spacePanelOpen }: {
+export function ArticleTop({ done, onHistory, path, title, readOnly = false, onEdit, onRename, onMove, onPlace, onSource, onPublication, onCopyLink, onDelete, onDevice, onTree, treeOpen, onSide, sideOpen, onTranscribe, onSpacePanel, spacePanelOpen }: {
   /** the names of its folder and the folder's ancestors, from the top; empty for 未分類, null while not known */
   path: string[] | null;
   /**
@@ -43,6 +43,7 @@ export function ArticleTop({ done, onHistory, path, title, readOnly = false, onE
   onRename?(): void;
   onEdit(): void;
   onMove(): void;
+  onPlace(): void;
   /** sets or clears where it came from */
   onSource(): void;
   /** 文章的版本歷史: its past versions (none in the trial, nor for an HTML article) */
@@ -79,6 +80,7 @@ export function ArticleTop({ done, onHistory, path, title, readOnly = false, onE
     // the trial has no blog
     ...(onRename ? [{ label: t("reader.renameTitle"), run: onRename }] : []),
     { label: t("reader.moveTo"), run: onMove },
+    { label: "插入白板…", run: onPlace },
     ...(readOnly ? [] : [{ label: t("reader.sourceUrl"), run: onSource }]),
     ...(onHistory && !readOnly && !done ? [{ label: t("history.open"), run: onHistory, ...(__TRIAL__ ? { badge: t("siteOnly.badge") } : {}) }] : []),
     ...(onPublication && !readOnly && !__TRIAL__ ? [{ label: t("reader.publication"), run: onPublication }] : []),

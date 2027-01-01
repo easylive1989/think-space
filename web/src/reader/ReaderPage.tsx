@@ -38,6 +38,7 @@ import { RenameDialog } from "./RenameDialog";
 import type { Heading } from "./outline";
 import { FolderTree, type TreeActions } from "./FolderTree";
 import { MoveDialog } from "./MoveDialog";
+import { PlaceArticleDialog } from "./PlaceArticleDialog";
 import { SourceDialog } from "./SourceDialog";
 import { PublicationDialog } from "./PublicationDialog";
 import { ancestorIds, buildTree, folderAndBelow, folderContents, folderPath } from "./folder-tree";
@@ -147,6 +148,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
     return () => clearTimeout(timer);
   }, [done]);
   const [moving, setMoving] = useState(false);
+  const [placing, setPlacing] = useState(false);
   /** files being uploaded into a folder: which of how many, by name */
   const [uploading, setUploading] = useState<{ name: string; index: number; count: number } | null>(null);
   const [renaming, setRenaming] = useState<{ problem: string | null; busy: boolean } | null>(null);
@@ -745,7 +747,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
       {...(treeBeside ? {} : { onTree: showTree, treeOpen: drawer === "tree" })} onSide={toggleSide} sideOpen={sideShown}
       {...(fixed ? { onRename: () => setRenaming({ problem: null, busy: false }) } : {})}
       {...(!fixed ? { onHistory: __TRIAL__ ? () => showSiteOnly("history") : () => navigate(`${articleHref(article.id)}?history`) } : {})}
-      onMove={() => setMoving(true)} onSource={() => setSourcing({ problem: null, busy: false })} onPublication={() => setPublishing({ busy: false })} onCopyLink={() => void copyLink(article.id)} onDelete={() => void actions.deleteArticle(article)}
+      onMove={() => setMoving(true)} onPlace={() => setPlacing(true)} onSource={() => setSourcing({ problem: null, busy: false })} onPublication={() => setPublishing({ busy: false })} onCopyLink={() => void copyLink(article.id)} onDelete={() => void actions.deleteArticle(article)}
       {...(!pdf && !done && offlineOn() ? { onDevice: { held: heldHere, run: () => void keepOnDevice(article.id) } } : {})}
       {...(panel.available ? { onSpacePanel: panel.toggle, spacePanelOpen: panel.open } : {})}
       {...(canTranscribe ? { onTranscribe: () => void transcribe() } : {})}
@@ -795,6 +797,7 @@ function Reader({ articleId: wanted }: { articleId?: string }) {
           {highlights.notice} <button type="button" className="link" onClick={highlights.dismiss}>{t("ui.close")}</button>
         </div>
       )}
+      {placing && article && <PlaceArticleDialog title={article.title} on={["職涯回顧"]} onClose={() => setPlacing(false)} />}
       {moving && article && (
         <MoveDialog moving={{ type: "article", id: article.id }} title={article.title} folders={folders} folderId={article.folderId} onClose={() => setMoving(false)}
           onMove={(into) => { setMoving(false); void actions.move({ type: "article", id: article.id }, into); }} />
