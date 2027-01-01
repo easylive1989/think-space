@@ -1,5 +1,5 @@
 import { describeElements, articleWords, MENTION_RE, spaceBounds, type HighlightItem, type SearchResult } from "@think/shared";
-import type { AskScope } from "../../domain/ask-within";
+import { KIND_READ, type AskScope, type NamedKind } from "../../domain/ask-within";
 import type { BookText } from "../../domain/book-text";
 import type { Ebook } from "../../domain/ebook";
 import { DomainError } from "../../domain/errors";
@@ -83,12 +83,28 @@ const short = (s: string, n = 20) => (s.length > n ? `${s.slice(0, n)}…` : s);
  * web search aside).
  */
 export function createAgentSiteTools(readers: AgentSiteReaders) {
+  /** what an id is; undefined: nothing there, or an inbox article (only `article` knows which of those may be told) */
+  const kindOf = (id: string, article: (id: string) => unknown): NamedKind | undefined => {
+    const book = readers.ebookOf(id);
+    if (book) return book === "paper" ? "paper" : "book";
+    if (article(id)) return "article";
+    const found = readers.lookup([id])[0] as { status?: string; kind?: string } | undefined;
+    if (found?.status !== "ok" || !found.kind) return undefined;
+    return found.kind === "space" || found.kind === "highlight" ? found.kind : found.kind === "article" || found.kind === "book" ? undefined : "card";
+  };
   return {
+    /** what something the question names is (an inbox article too: naming it lets it in) */
+    namedKind: (id: string) => kindOf(id, readers.article),
     /** the tools; ask: as 問 AI reads (its scope, no inbox, and read_highlights) */
     tools(ask?: AskReading): AgentTool[] {
       const scope = ask?.scope;
       // 問 AI: 文件 only, and an inbox article the question names (the one read under the dialog, 2026-12-09 Paul's ask)
       const readArticle = (id: string) => (!scope ? readers.article(id) : readers.docArticle(id) ?? (scope.named(id) ? readers.article(id) : undefined));
+      /** an id given to a tool that reads something else: which tool reads it (undefined: nothing is there) */
+      const otherTool = (id: string, wanted: string): ToolOutcome | undefined => {
+        const is = kindOf(id, readArticle);
+        return is && fail(`「${id}」是${KIND_READ[is].name}，不是${wanted}：請改${KIND_READ[is].how}。`, `用錯工具：這是${KIND_READ[is].name}，不是${wanted}`);
+      };
       const tools: AgentTool[] = [
         {
           spec: {
@@ -143,7 +159,7 @@ export function createAgentSiteTools(readers: AgentSiteReaders) {
             const { id, from } = (input ?? {}) as { id?: unknown; from?: unknown };
             if (typeof id !== "string") return fail("id 要是文章的 id。", "讀文章失敗");
             const article = readArticle(id);
-            if (!article) return fail(`找不到文章「${id}」（用 search 找 id）。`, "找不到文章");
+            if (!article) return otherTool(id, "文章") ?? fail(`找不到文章「${id}」（用 search 找 id）。`, "找不到文章");
             if (scope && !scope.article(id)) return fail(OUTSIDE, "不在範圍裡");
             const html = article.format === "html";
             const pdf = article.format === "pdf";
@@ -172,7 +188,7 @@ export function createAgentSiteTools(readers: AgentSiteReaders) {
             if (typeof id !== "string") return fail("id 要是白板的 id。", "讀白板失敗");
             if (scope && !scope.space(id)) return fail(OUTSIDE, "不在範圍裡");
             const opened = readers.canvas.open(id);
-            if (!opened) return fail(`找不到白板「${id}」（用 search 找 id）。`, "找不到白板");
+            if (!opened) return otherTool(id, "白板") ?? fail(`找不到白板「${id}」（用 search 找 id）。`, "找不到白板");
             return {
               content: json({ id: opened.space.id, name: opened.space.name, bounds: spaceBounds(opened.elements), elements: describeElements(opened.elements, false, opened.sharedCards) }),
               summary: `讀了白板「${short(opened.space.name)}」`,
@@ -225,7 +241,7 @@ export function createAgentSiteTools(readers: AgentSiteReaders) {
           const { id, from, at, find } = (input ?? {}) as { id?: unknown; from?: unknown; at?: unknown; find?: unknown };
           if (typeof id !== "string" || !id) return fail("id 要是書的 id。", "讀書失敗");
           const of = readers.ebookOf(id);
-          if (!of) return fail(`找不到書「${id}」（用 search 找 id）。`, "找不到書");
+          if (!of) return otherTool(id, "書") ?? fail(`找不到書「${id}」（用 search 找 id）。`, "找不到書");
           if (!scope.book(id) && (of === "paper" || !scope.book(of.ebookId))) return fail(OUTSIDE, "不在範圍裡");
           if (of === "paper") return fail("這本書沒有電子書檔（是紙本書），讀不到內容；可以用 read_highlights 讀它的畫線。", "沒有電子書檔");
           try {
