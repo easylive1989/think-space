@@ -59,6 +59,7 @@ claude mcp add --transport http think-space "https://<你的網址>/mcp" --heade
 | `list_folders`、`list_articles`、`read_article` | 文件的資料夾、文章清單、讀一篇（`read_article` 也讀得到收件匣裡抓了全文的文章，`inbox: true`） |
 | `lookup` | 查 `[[id|…]]` 提及指到什麼 |
 | `list_inbox` | 收件匣：訂閱帶來的條目與送進來的文章，帶有沒有全文、翻譯過沒、還剩幾天 |
+| `list_todos` | 待辦：要做的（預設），或已結束的（`state: "ended"`，最近 200 件：做完了的帶 `result`、不做了的） |
 | `list_books`、`read_book`、`list_highlights` | 書庫與畫線：`read_book` 讀有電子書檔的書的內容（PDF 一頁一頁、EPUB 一章一章，`find` 找字） |
 | `list_library` | 素材庫（白板上的 Excalidraw 素材庫）：每個素材的 id、名稱、大小、組成的圖形、裡面的字、能不能放；`query` 依名稱與字篩選 |
 
@@ -70,6 +71,7 @@ claude mcp add --transport http think-space "https://<你的網址>/mcp" --heade
 | `edit_article`、`move_article` | 改文章的標題或內文（要帶讀到的 version，別人先改過就衝突、不寫入）、搬到別的資料夾或未分類 |
 | `save_url` | 存網址成文章：不給資料夾放進收件匣（「存網址」），給了放進文件的那個資料夾；存過的回那篇；YouTube 影片要在網站上存 |
 | `add_to_inbox` | 把任何格式的內容（markdown 或 HTML）送進收件匣，列在自己的名稱下（例如「每日新聞」）；同一個 key 還在收件匣就取代它 |
+| `add_todo` | 新增一件待辦：`{ text }`，一句話，最多 300 字，直接加進清單。標成做完、改字要在網站上做 |
 | `save_inbox_item`、`keep_article`、`skip_inbox_item`、`unskip_inbox_item` | 收件匣的抓全文（留在收件匣）、放到文件（資料夾或未分類）、略過與一小時內的復原；30 天內沒放到文件的會被刪掉，略過的一小時後刪掉 |
 | `create_space` | 新增白板；`kind: "mindmap"` 是心智圖（中心主題是白板名稱），`kind: "loops"` 是系統循環圖（空的） |
 | `add_to_space` | 在白板上加便利貼、框、嵌入、素材庫的素材（`{ type: "library", item: <id 或完整名稱>, x, y }`，照原本大小、整組一起選取；箭頭接在它最大的形狀上）、箭頭（可以有 `label`、`stroke`），以及 Excalidraw 的原生元件：`shape`（矩形、菱形、橢圓，可以有置中的 `label`）、`text`（獨立文字）、`line`（直線、折線，可以有箭頭）、`draw`（手繪線）、`image`（`upload_image` 給的 id）、`page`（互動頁卡：`{ type: "page", page: <upload_page 給的 id>, title?, cover?: <upload_image 給的 id>, x, y, width?, height? }`）；顏色用名稱（`stroke`：black、gray、red、orange、green、blue、purple；`fill`：yellow、orange、green、blue、pink、white、gray）。一次寫入 |
@@ -85,7 +87,7 @@ claude mcp add --transport http think-space "https://<你的網址>/mcp" --heade
 
 connector 改**現有的**文章（`edit_article`）與白板（`add_to_space`、`update_card`、四種圖的 `add_to_*`、`update_*`）不會直接寫入：它提出一份提議，工具回答 `proposed: true` 與網址，等你在網站上看差異、按「套用」（可以一處一處接受或拒絕，套用後可以「復原這次」）。導覽列的「提議」列出所有在等的。AI 沒有辦法自己同意。
 
-- 新的東西照舊直接做：`create_note`、`create_space`、`create_folder`、`save_url`、`add_to_inbox`、收件匣的處理、`upload_image`、`upload_page`、`move_article`；HTML 文章的內文也照舊。
+- 新的東西照舊直接做：`create_note`、`create_space`、`create_folder`、`save_url`、`add_to_inbox`、`add_todo`、收件匣的處理、`upload_image`、`upload_page`、`move_article`；HTML 文章的內文也照舊。
 - `read_article`、`read_space` 讀到的是含提議的內容（`proposed: true`），所以 AI 可以接著改同一份提議。
 - 那篇文章或那個白板有別人的提議在等（網站的 AI 生成或另一個連線）時，工具會被拒絕並說明原因。
 - 用 API token 連 `/mcp` 的腳本也一樣是提議；請求帶 header `x-think-apply: yes` 才直接寫。

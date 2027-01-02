@@ -4,7 +4,7 @@ import { describeElements, describeLoopDiagram, describeLibraryItem, describeMin
 import type { Services } from "../services";
 import type { Searcher } from "../search/search";
 import type { RelationsReader } from "../infrastructure/sqlite/relations";
-import { answer, bookFailure, findEbook, findFolder, findSpace as findSpaceIn, pathOf, refusal } from "./common";
+import { answer, bookFailure, findEbook, findFolder, findSpace as findSpaceIn, pathOf, refusal, todoRow, todosUrl } from "./common";
 import { findInBook, readBook } from "../application/book-reading";
 import { BOOK_FIND_MAX, BOOK_READ_DEFAULT, BOOK_READ_MAX } from "../domain/book-text";
 import { registerWriteTools, type ImageUploads, type PageUploads } from "./write-tools";
@@ -44,14 +44,14 @@ export function createMcpServer({ services, search, relations, site, canWrite, i
     { instructions:
       "Think Space 是使用者的閱讀與思考工作區：白板（程式裡叫 space，裡面有便利貼、框、箭頭、嵌入、畫線卡）、文件（資料夾與文章、筆記）、"
       + "收件匣（RSS 訂閱、存的網址與送進來的內容：30 天內沒放到文件就刪掉；放到文件後才能編輯、提及、畫線）、書庫與畫線。文字裡的 [[id|顯示文字]] 是提及，用 lookup 查它指到什麼。回答時附上網址讓使用者點。"
-      + "可以新增筆記與資料夾、改文章、存網址、把內容送進收件匣（add_to_inbox）、處理收件匣（放到文件、略過）、建白板（自由白板；心智圖：用 add_to_mindmap、update_mindmap 加與改節點；系統循環圖：用 add_to_loopdiagram、update_loopdiagram 加與改變數、連線和迴路的名稱）、在白板上加卡片、箭頭與 Excalidraw 的圖形、文字、線、手繪、放素材庫的元件（list_library 列出）、上傳圖片（upload_image：放上白板或寫進文章）、改卡片（使用者授權時允許修改才行）；不能刪除任何東西。"
+      + "可以新增筆記與資料夾、改文章、存網址、把內容送進收件匣（add_to_inbox）、處理收件匣（放到文件、略過）、新增待辦（add_todo；list_todos 列出）、建白板（自由白板；心智圖：用 add_to_mindmap、update_mindmap 加與改節點；系統循環圖：用 add_to_loopdiagram、update_loopdiagram 加與改變數、連線和迴路的名稱）、在白板上加卡片、箭頭與 Excalidraw 的圖形、文字、線、手繪、放素材庫的元件（list_library 列出）、上傳圖片（upload_image：放上白板或寫進文章）、改卡片（使用者授權時允許修改才行）；不能刪除任何東西。"
       + "書庫：read_book 讀有電子書檔的書（PDF 一頁一頁、EPUB 一章一章，find 找字），add_highlights 照原文劃下句子（直接建立，畫在書的那個位置）；"
       + "把一本書的畫線整理成心智圖時，節點的字寫 [[畫線 id|短的引文]] 提及畫線，自由白板可以用 add_to_space 的 {type: \"highlight\"} 放畫線卡。"
       + "在白板上畫東西時，優先用 Excalidraw 的原生元件（矩形、菱形、橢圓與裡面的字、獨立文字、線、箭頭）與素材庫的元件（先用 list_library 看有沒有合適的，例如人物、伺服器、資料庫）；卡片（便利貼）只在那個概念非常重要時才用，例如整張圖的核心想法、要被搜尋到或被提及的重點。"
       + "改文章或卡片要帶讀到的 version：別人先改過就是衝突、什麼都不寫，重讀再改。"
       + (proposes === undefined ? "" : "改既有的文章、在既有的白板上加或改東西，都不會直接寫入：會變成一份提議（工具的回答帶 proposed: true），"
         + "使用者在 Think Space 打開那篇文章或那個白板、看過差異並同意後才套用。之後 read_article、read_space 讀到的是含提議的內容（proposed: true），可以接著改同一份。"
-        + "提議之後要告訴使用者：還沒有寫入，請到回答裡的網址看並同意。新增的東西（新筆記、新白板、收件匣、上傳的圖片）照舊直接建立。") },
+        + "提議之後要告訴使用者：還沒有寫入，請到回答裡的網址看並同意。新增的東西（新筆記、新白板、收件匣、待辦、上傳的圖片）照舊直接建立。") },
   );
   const spaceUrl = (id: string) => `${site}/s/${id}`;
   const articleUrl = (id: string) => `${site}/read/${id}`;
@@ -222,6 +222,12 @@ export function createMcpServer({ services, search, relations, site, canWrite, i
     })));
   });
 
+  server.registerTool("list_todos", {
+    title: "列出待辦",
+    description: "列出使用者的待辦（想做的事，一件一句話），新的在前。預設是要做的；state ended 是已結束的（最近 200 件）：done 做完了（可能有 result，一句結果）、dropped 不做了。",
+    inputSchema: { state: z.enum(["open", "ended"]).optional().describe("open 要做的（預設）、ended 已結束的") },
+    annotations: READ_ONLY,
+  }, ({ state }) => answer({ url: todosUrl(site), todos: (state === "ended" ? services.todos.ended() : services.todos.open()).map(todoRow) }));
 
   server.registerTool("list_books", {
     title: "列出書庫",

@@ -48,7 +48,7 @@ describe("/mcp writing: who may", () => {
     const tools = (await res.json()).result.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
     const writing = tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name).sort();
     expect(writing).toEqual([
-      "add_highlights", "add_to_inbox", "add_to_loopdiagram", "add_to_mindmap", "add_to_space", "create_folder", "create_note", "create_space",
+      "add_highlights", "add_to_inbox", "add_to_loopdiagram", "add_to_mindmap", "add_to_space", "add_todo", "create_folder", "create_note", "create_space",
       "edit_article", "keep_article", "move_article", "save_inbox_item", "save_url", "skip_inbox_item", "unskip_inbox_item", "update_card",
       "update_loopdiagram", "update_mindmap", "upload_image", "upload_page",
     ]);
@@ -71,6 +71,7 @@ describe("/mcp writing: who may", () => {
       ["save_inbox_item", { id: item!.id }],
       ["keep_article", { id: item!.id }],
       ["add_to_inbox", { body: "x" }],
+      ["add_todo", { text: "不該出現的待辦" }],
       ["skip_inbox_item", { id: item!.id }],
       ["unskip_inbox_item", { id: item!.id }],
       ["create_space", { name: "新白板" }],
@@ -90,6 +91,7 @@ describe("/mcp writing: who may", () => {
     expect(services.spaces.list().map((s) => s.name)).toEqual(["白板"]);
     expect(services.canvas.open(space.id)?.elements).toEqual([]);
     expect(services.feeds.inbox()).toHaveLength(3);
+    expect(services.todos.open()).toEqual([]);
   });
 
   it("lets a connection allowed to write, and the site's API token, write", async () => {
@@ -98,6 +100,24 @@ describe("/mcp writing: who may", () => {
     expect((await call(app, tokens.access_token, "create_note", { title: "來自 Claude", body: "內容" })).isError).toBe(false);
     expect((await call(app, API_TOKEN, "create_note", { title: "來自 Claude Code", body: "內容" })).isError).toBe(false);
     expect(services.reading.listArticles().map((a) => a.title).sort()).toEqual(["來自 Claude", "來自 Claude Code"]);
+  });
+});
+
+describe("/mcp writing: 待辦", () => {
+  it("adds one at once, on one line, and lists it as the site does", async () => {
+    const { app, services } = setup();
+    const { tokens } = await connect(app, { allowWrite: true });
+    const added = (await call(app, tokens.access_token, "add_todo", { text: "  整理\n讀書筆記 " })).value;
+    const [todo] = services.todos.open();
+    expect(todo).toMatchObject({ text: "整理 讀書筆記", state: "open" });
+    expect(added).toEqual({ id: todo!.id, text: "整理 讀書筆記", state: "open", createdAt: new Date(todo!.createdAt).toISOString(), url: "https://localhost/inbox/todos" });
+  });
+
+  it("refuses one with no words or too many, writing nothing", async () => {
+    const { app, services } = setup();
+    for (const text of ["", " \n ", "字".repeat(301)]) expect((await call(app, API_TOKEN, "add_todo", { text })).isError, text.slice(0, 5)).toBe(true);
+    expect(services.todos.open()).toEqual([]);
+    expect((await call(app, API_TOKEN, "add_todo", { text: "字".repeat(300) })).isError).toBe(false);
   });
 });
 

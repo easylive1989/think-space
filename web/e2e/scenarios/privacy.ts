@@ -326,7 +326,8 @@ export async function run(h: Harness) {
     await refused("GET", `/api/articles/${secretPdf.id}`);
     // the Claude connector: /mcp takes a bearer token alone; nothing, the owner's cookie and a made-up token: one 401
     for (const headers of [{}, { cookie: cookieOfOwner }, { authorization: "Bearer tsa_madeup" }] as Record<string, string>[]) {
-      for (const [name, args] of [["search", { query: "ZQX" }], ["create_note", { title: "訪客寫的", body: "x" }]] as const) {
+      for (const [name, args] of [["search", { query: "ZQX" }], ["create_note", { title: "訪客寫的", body: "x" }],
+        ["list_todos", {}], ["add_todo", { text: "訪客寫的" }]] as const) {
         const res = await page.request.fetch(`${h.baseUrl}/mcp`, {
           method: "POST", headers: { ...headers, "content-type": "application/json", accept: "application/json, text/event-stream" },
           data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },

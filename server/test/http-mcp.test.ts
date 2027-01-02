@@ -91,7 +91,7 @@ describe("/mcp: tools", () => {
     const body = await (await rpc(app, API_TOKEN, "tools/list")).json();
     const tools = body.result.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
     expect(tools.filter((t) => t.annotations.readOnlyHint).map((t) => t.name).sort()).toEqual([
-      "list_articles", "list_books", "list_folders", "list_highlights", "list_inbox", "list_library", "list_spaces", "lookup", "read_article",
+      "list_articles", "list_books", "list_folders", "list_highlights", "list_inbox", "list_library", "list_spaces", "list_todos", "lookup", "read_article",
       "read_book", "read_space", "search",
     ]);
   });
@@ -146,6 +146,24 @@ describe("/mcp: tools", () => {
     const { app, space } = setup();
     const [found] = (await call(app, API_TOKEN, "lookup", { ids: ["c1"] })).value;
     expect(found).toMatchObject({ id: "c1", status: "ok", spaceId: space.id });
+  });
+
+  it("lists the todos to do, or the ended ones with what came of those done", async () => {
+    const { app, services } = setup();
+    const open = services.todos.add("還沒做的");
+    const done = services.todos.add("做完的");
+    const dropped = services.todos.add("不做的");
+    services.todos.change(done.id, 1, { state: "done", result: "寫好了" });
+    services.todos.change(dropped.id, 1, { state: "done", result: "其實沒有" });
+    services.todos.change(dropped.id, 2, { state: "dropped" });
+    const { tokens } = await connect(app);
+    const toDo = (await call(app, tokens.access_token, "list_todos")).value;
+    expect(toDo).toEqual({ url: "https://localhost/inbox/todos", todos: [{ id: open.id, text: "還沒做的", state: "open", createdAt: expect.any(String) }] });
+    const ended = (await call(app, tokens.access_token, "list_todos", { state: "ended" })).value.todos as { id: string }[];
+    expect(ended).toHaveLength(2);
+    expect(ended.find((t) => t.id === done.id)).toMatchObject({ state: "done", result: "寫好了", endedAt: expect.any(String) });
+    expect(ended.find((t) => t.id === dropped.id)).toMatchObject({ state: "dropped" });
+    expect(ended.find((t) => t.id === dropped.id)).not.toHaveProperty("result");
   });
 
   it("reads the inbox, the books and the highlights", async () => {
