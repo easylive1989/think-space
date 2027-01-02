@@ -1,4 +1,4 @@
-import type { FolderRecord } from "@think/shared";
+import type { FolderRecord, TodoRecord } from "@think/shared";
 import { BookTextError } from "../application/book-texts";
 import { DomainError } from "../domain/errors";
 import type { Services } from "../services";
@@ -9,6 +9,14 @@ import type { Services } from "../services";
 export const answer = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] });
 /** a tool that could not do what was asked, in words Claude can act on */
 export const refusal = (message: string) => ({ content: [{ type: "text" as const, text: message }], isError: true });
+
+/** a 待辦 as the tools say it; what came of it only once it is done, as on the site */
+export const todoRow = (t: TodoRecord) => ({
+  id: t.id, text: t.text, state: t.state, ...(t.state === "done" && t.result ? { result: t.result } : {}),
+  createdAt: new Date(t.createdAt).toISOString(), ...(t.endedAt === undefined ? {} : { endedAt: new Date(t.endedAt).toISOString() }),
+});
+/** where the site lists them */
+export const todosUrl = (site: string) => `${site}/inbox/todos`;
 
 /** a folder's path in the tree, e.g. 讀書/心理學 */
 export const pathOf = (f: FolderRecord, all: FolderRecord[]): string => {

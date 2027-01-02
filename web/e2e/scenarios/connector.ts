@@ -150,7 +150,7 @@ export async function run(h: Harness) {
   // 4, 5. Claude reads Think Space: the same as the site shows
   const mcp = await mcpClient(h, tokens.access_token);
   const { tools } = await mcp.listTools();
-  equal(tools.filter((t) => t.annotations?.readOnlyHint === true).length, 12, "twelve reading tools (read_news is gone, list_library and read_book are new)");
+  equal(tools.filter((t) => t.annotations?.readOnlyHint === true).length, 13, "thirteen reading tools (read_news is gone; list_library, read_book and list_todos are new)");
   equal(tools.some((t) => /delete|remove/.test(t.name)), false, "no tool deletes");
   const found = await callJson(mcp, "search", { query: "QQZ" });
   const site = await (await h.api(`/api/search?q=QQZ`)).json();
@@ -172,6 +172,7 @@ export async function run(h: Harness) {
     ["create_note", { title: "不該出現的筆記", body: "x" }], ["edit_article", { article: article.id, version: read.version, body: "改掉" }],
     ["add_to_space", { space: spaceId, items: [{ type: "sticky", text: "不該出現的便利貼" }] }], ["create_space", { name: "不該出現的白板" }],
     ["add_to_space", { space: spaceId, items: [{ type: "library", item: "資料庫", x: 0, y: 0 }] }],
+    ["add_todo", { text: "不該出現的待辦" }],
     ["upload_image", { svg: SVG }],
     ["upload_page", { html: "<p>不該出現的互動頁</p>" }],
     ["add_to_space", { space: spaceId, items: [{ type: "page", page: "anypage", x: 0, y: 0 }] }],
@@ -191,6 +192,10 @@ export async function run(h: Harness) {
   equal(storedFiles(h), filesBefore, "no image stored by a read-only connection");
   equal(storedPages(h), pagesBefore, "no 互動頁 stored by a read-only connection");
   equal(await waitingFor(h), [], "nothing proposed by a read-only connection either");
+  //    待辦: a read-only connection lists them, and added none
+  const mine = await (await h.api("/api/todos", { method: "POST", body: JSON.stringify({ text: "網站上加的待辦" }) })).json();
+  equal((await callJson(mcp, "list_todos", {})).todos.map((t: { id: string; text: string }) => [t.id, t.text]), [[mine.id, "網站上加的待辦"]],
+    "a read-only connection lists the todos, none of them its own");
   //    reading the library is reading: a read-only connection may
   equal((await callJson(mcp, "list_library", {})).total, LIBRARY.length, "a read-only connection lists the library");
   await mcp.close();
@@ -449,6 +454,22 @@ async function writing(h: Harness) {
     await callJson(mcp, "edit_article", { article: note.id, version: fresh.version, body: "Claude 改好的內文" });
     await page.reload();
     await visible(page.getByText("Claude 改好的內文"));
+
+    // 待辦: one added is on the site's list; done there, it goes from what is to be done to the ended ones
+    const todo = await callJson(mcp, "add_todo", { text: "把這次的討論\n畫成一張圖" });
+    equal([todo.text, todo.url], ["把這次的討論 畫成一張圖", `${h.baseUrl}/inbox/todos`], "add_todo");
+    await page.goto(todo.url);
+    const todoCard = page.locator(".inbox-item", { hasText: todo.text });
+    await visible(todoCard);
+    if (SHOTS) {
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: `${SHOTS}/connector-待辦.png` });
+    }
+    const todoIds = async (state: string) => (await callJson(mcp, "list_todos", { state })).todos.map((t: { id: string }) => t.id) as string[];
+    equal([(await todoIds("open")).includes(todo.id), (await todoIds("ended")).includes(todo.id)], [true, false], "listed as to be done");
+    await todoCard.getByRole("button", { name: "做完了" }).click();
+    await gone(todoCard);
+    equal([(await todoIds("open")).includes(todo.id), (await todoIds("ended")).includes(todo.id)], [false, true], "done on the site: listed as ended");
 
     // a web page saved into the inbox (存網址), once; with a folder, kept in 文件
     const saved = await callJson(mcp, "save_url", { url: at("/page") });

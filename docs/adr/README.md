@@ -156,3 +156,4 @@
 | [0145](0145-article-to-board.md) | 2027-01-01 | 從文章的選單插入白板 | 採用 |
 | [0146](0146-web-search-per-conversation.md) | 2027-01-01 | 「搜尋網路」的開關跟著每段對話 | 採用 |
 | [0147](0147-ask-knows-what-is-named.md) | 2027-01-01 | 告訴 AI 指定的東西是什麼、用哪個工具讀 | 採用 |
+| [0148](0148-connector-todos.md) | 2027-01-02 | connector 可以列出與新增待辦 | 採用 |

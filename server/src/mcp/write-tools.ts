@@ -1,12 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { DraftError, HIGHLIGHT_COLORS, LoopDraft, MindDraft, parseEmbedUrl, SpaceDraft, type HighlightColor, type HighlightDoc, type HighlightInput, type MindDraftNode, type SaveBatch, type SaveResult, SPACE_KINDS, type SpaceKind } from "@think/shared";
+import { DraftError, HIGHLIGHT_COLORS, LoopDraft, MindDraft, parseEmbedUrl, SpaceDraft, type HighlightColor, type HighlightDoc, type HighlightInput, type MindDraftNode, type SaveBatch, type SaveResult, SPACE_KINDS, type SpaceKind, TODO_TEXT_MAX } from "@think/shared";
 import { fitsArticleBody } from "../domain/article";
 import { DomainError } from "../domain/errors";
+import { oneLine } from "../domain/todo";
 import { ImportError, type ImportErrorCode } from "../application/page-reader";
 import type { Services } from "../services";
-import { answer, bookFailure, findEbook, findFolder, findSpace, pathOf, refusal } from "./common";
+import { answer, bookFailure, findEbook, findFolder, findSpace, pathOf, refusal, todoRow, todosUrl } from "./common";
 import { addItems, cardTitleInput, color, coordinate, ITEM, nativeText, size, text, updateElement, type Item } from "../application/space-editing";
 import { changeNodes, emptyChange, MIND_ADD, MIND_CHANGES, type MindChangeInput } from "../application/mind-editing";
 import {
@@ -255,6 +256,19 @@ export function registerWriteTools(server: McpServer, { services, site, canWrite
       ...(a.key ? { key: a.key } : {}), ...(a.url ? { sourceUrl: a.url } : {}),
     });
     return answer({ id: article.id, title: article.title, replaced, url: inboxUrl(article.id) });
+  }));
+
+  server.registerTool("add_todo", {
+    title: "新增待辦",
+    description: "在使用者的待辦加一件想做的事，直接加進清單。一件就是一句話，沒有期限、優先順序或標籤；換行會併成一行。"
+      + "好幾件就呼叫好幾次。不會檢查重複：不確定有沒有時先用 list_todos 看。",
+    inputSchema: { text: z.string().describe(`要做的事，一句話，最多 ${TODO_TEXT_MAX} 字`) },
+    annotations: ADDS,
+  }, writing(({ text: given }: { text: string }) => {
+    const words = oneLine(given);
+    if (!words) return refusal("待辦要有內容。什麼都沒有新增。");
+    if (words.length > TODO_TEXT_MAX) return refusal(`待辦最多 ${TODO_TEXT_MAX} 字，這件有 ${words.length} 字。什麼都沒有新增。`);
+    return answer({ ...todoRow(services.todos.add(words)), url: todosUrl(site) });
   }));
 
   server.registerTool("keep_article", {
