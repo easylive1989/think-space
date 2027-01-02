@@ -129,6 +129,8 @@ export async function run(h: Harness) {
   await visible(page.getByRole("heading", { name: "允許 Claude 使用你的 Think Space？" }));
   equal(new URL(page.url()).pathname, "/oauth/authorize", "back on the authorization page after logging in");
   await visible(page.getByText(/只有你自己剛才從 Claude 發起的連線，才按「允許」。.*請按「拒絕」，不然對方的 Claude 會讀得到你的內容。/));
+  await visible(page.getByText(/可以讀取你看得到的所有內容：.*收件匣、待辦、書庫與畫線/));
+  await visible(page.getByText(/也允許修改：.*新增待辦/));
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/授權頁.png` });
